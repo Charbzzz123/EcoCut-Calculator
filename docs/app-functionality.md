@@ -195,7 +195,8 @@
   - Linked job mode auto-fills label/address/schedule and keeps those fields read-only.
   - Manual mode keeps fields editable.
 - **Linked job picker feed**:
-  - Linked jobs now expose lifecycle status: `Scheduled`, `Late`, or `Completed`.
+  - Only accepted jobs with a calendar date are offered for crew dispatch; open leads, not-proceeding jobs, and accepted jobs without a date stay out of the picker.
+  - Linked jobs expose employee-history status: `Scheduled`, `Late`, or `Completed`.
   - Default picker groups show `Scheduled + late jobs` first.
   - `Completed` jobs stay hidden unless operators explicitly enable `Show completed jobs (advanced)` in Step 2.
 - **Completed-job continuity flow**:
@@ -212,12 +213,13 @@
 - **Progressive disclosure refresh**: Step 2 advanced controls and Step 3 analytics details stay collapsible, while scheduled-history lifecycle actions live in their own dedicated history step.
 - **Review-first save action**: primary `Save assignment` now sits in Step 3 review so validation blockers, conflicts, and analytics context are visible when confirming.
 - **Crew history context**: selected crew history list is sourced from `/employees/history` so schedulers can verify recent assignments before confirming.
-- **Persistence wiring**: `Save assignment` now calls `/employees/assignments/start-next-job`, which writes scheduled history rows plus assignment-source hours entries for each selected employee and refreshes readiness/history immediately after save.
+- **Persistence wiring**: `Save assignment` calls `/employees/assignments/start-next-job`, which writes history rows and assignment-source hours entries for each selected employee. `Schedule later` records planned crew. `Start now` records the actual server start and crew clock-ins, then syncs the linked client job to In progress in the same operation; a failed client sync rolls back the employee snapshot. The board refreshes readiness/history after save.
 - **Linked job sync**: Step 2 now supports selecting a saved client job from `/employees/job-options`. When linked, draft site/address/schedule auto-fill from the entry and the saved assignment persists `jobEntryId` into both history + assignment hours records so employee operations stay tied to the source client job.
 - **Completion workflow**: scheduled history entries can still be marked complete through lifecycle controls (`/employees/history/:entryId/complete`) for exception handling, while day-to-day execution now follows `Start job` -> `End job`.
 - **Lifecycle controls**: scheduled history cards now support `Edit schedule` and `Cancel assignment` actions. Edits call `/employees/history/:entryId/schedule`; cancel calls `/employees/history/:entryId/cancel`. Both flows refresh readiness/history and keep linked assignment-hours entries aligned with schedule changes.
 - **Reassignment controls**: scheduled cards support `Reassign to ...` when exactly one different active crew member is selected. Reassign calls `/employees/history/:entryId/reassign`, runs overlap checks, and moves linked assignment-hours entries to the new employee.
 - **Run lifecycle controls**: scheduled history cards now expose explicit runtime controls: `Start job` (opens an active run) and `End job` (closes the run and auto-clocks out remaining crew for that assignment).
+- **Crew timing**: accepted, dated client jobs need no employee assignment in advance. At Start Next Job, operators choose active crew at dispatch; the server validates availability against the actual start time. Start-now creates the crew history and clock-in together with the client execution update, avoiding a saved-but-not-started crew assignment.
 - **Mid-run crew clock-out**: while a run is active, each employee card now exposes `Clock out member` so one person can leave early without ending the full run; optional note text is saved for payroll/audit context.
 - **Active-run guardrails**:
   - Operators cannot select a crew member for a new assignment when that employee is already active on another run.

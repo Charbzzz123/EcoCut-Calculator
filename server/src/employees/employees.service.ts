@@ -228,6 +228,12 @@ export class EmployeesService implements OnModuleInit {
   listLoggedJobOptions(): EmployeeLoggedJobOption[] {
     return this.entriesService
       .listEntries()
+      .filter(
+        (entry) =>
+          (entry.salesStatus ??
+            (entry.variant === 'customer' ? 'accepted' : 'open')) ===
+            'accepted' && Boolean(entry.calendar?.start && entry.calendar?.end),
+      )
       .map((entry) => this.toLoggedJobOption(entry))
       .sort((left, right) => {
         const rankDiff =
@@ -309,13 +315,34 @@ export class EmployeesService implements OnModuleInit {
     this.assertOwnerOrManager(actorRole);
     const normalized = this.normalizeStartNextJobPayload(payload);
     const selectedJob = this.resolveJobSelection(normalized.jobEntryId);
+    if (
+      normalized.startImmediately &&
+      selectedJob &&
+      this.snapshot.history.some(
+        (entry) =>
+          entry.jobEntryId === selectedJob.entryId && this.isRunActive(entry),
+      )
+    ) {
+      throw new ConflictException(
+        'This linked job already has an active crew run.',
+      );
+    }
     const continuityContext = this.resolveAssignmentContinuityContext(
       selectedJob,
       normalized,
     );
+    const nowIso = new Date().toISOString();
+    if (normalized.startImmediately) {
+      this.validateStartNextJobPayload({
+        ...normalized,
+        jobLabel: selectedJob?.siteLabel ?? normalized.jobLabel,
+        address: selectedJob?.address ?? normalized.address,
+      });
+    }
     const assignmentWindow = this.resolveAssignmentWindow(
       normalized,
       selectedJob,
+      nowIso,
     );
     this.validateStartNextJobPayload({
       ...normalized,
@@ -336,12 +363,12 @@ export class EmployeesService implements OnModuleInit {
     }
 
     const assignmentId = `assign-${Date.now()}`;
-    const nowIso = new Date().toISOString();
     const durationHours = Math.max(
       0.25,
       Math.round(((endTimestamp - startTimestamp) / 3_600_000) * 4) / 4,
     );
 
+    const runStartedAt = normalized.startImmediately ? nowIso : null;
     const createdHistory = normalized.employeeIds.map((employeeId, index) => ({
       id: `${assignmentId}-history-${index + 1}`,
       employeeId,
@@ -351,7 +378,7 @@ export class EmployeesService implements OnModuleInit {
       scheduledEnd: assignmentWindow.scheduledEnd,
       hoursWorked: durationHours,
       status: 'scheduled' as const,
-      runStartedAt: null,
+      runStartedAt,
       runEndedAt: null,
       runClockOutReason: null,
       continuitySourceHistoryEntryId:
@@ -373,12 +400,13 @@ export class EmployeesService implements OnModuleInit {
       correctionNote: this.buildContinuityCorrectionNote(continuityContext),
       assignmentId,
       historyEntryId: entry.id,
-      clockInAt: null,
+      clockInAt: runStartedAt,
       clockOutAt: null,
       updatedByRole: actorRole,
       updatedAt: nowIso,
     }));
 
+    const previousSnapshot = this.snapshot;
     this.snapshot = {
       ...this.snapshot,
       history: [...createdHistory, ...this.snapshot.history],
@@ -389,10 +417,26 @@ export class EmployeesService implements OnModuleInit {
           : record,
       ),
     };
-    await this.persistSnapshot();
+    if (runStartedAt) {
+      await this.persistSnapshotAndSyncLinkedEntry(previousSnapshot, () =>
+        this.syncLinkedEntryExecution(
+          assignmentId,
+          runStartedAt,
+          actorRole,
+          null,
+        ),
+      );
+    } else {
+      if (runStartedAt) {
+        await this.persistSnapshotWithRollback(previousSnapshot);
+      } else {
+        await this.persistSnapshot();
+      }
+    }
 
     return {
       assignmentId,
+      runStartedAt,
       createdHistory,
       createdHours,
     };
@@ -1510,6 +1554,7 @@ export class EmployeesService implements OnModuleInit {
             .filter(Boolean),
         ),
       ),
+      startImmediately: payload.startImmediately === true,
       jobEntryId: normalizedJobEntryId || null,
       continuityCategory: payload.continuityCategory ?? null,
       continuityReason: normalizedContinuityReason || null,
@@ -1519,10 +1564,30 @@ export class EmployeesService implements OnModuleInit {
   private resolveAssignmentWindow(
     payload: CreateStartNextJobAssignmentDto,
     selectedJob: EmployeeLoggedJobOption | null,
+    dispatchedAt: string,
   ): Pick<
     CreateStartNextJobAssignmentDto,
     'jobLabel' | 'address' | 'scheduledStart' | 'scheduledEnd'
   > {
+    if (payload.startImmediately) {
+      const requestedStart = toTimestamp(
+        selectedJob?.scheduledStart ?? payload.scheduledStart,
+      );
+      const requestedEnd = toTimestamp(
+        selectedJob?.scheduledEnd ?? payload.scheduledEnd,
+      );
+      const durationMs =
+        requestedStart && requestedEnd && requestedEnd > requestedStart
+          ? requestedEnd - requestedStart
+          : 3_600_000;
+      const dispatchedTimestamp = toTimestamp(dispatchedAt);
+      return {
+        jobLabel: selectedJob?.siteLabel ?? payload.jobLabel,
+        address: selectedJob?.address ?? payload.address,
+        scheduledStart: dispatchedAt,
+        scheduledEnd: new Date(dispatchedTimestamp + durationMs).toISOString(),
+      };
+    }
     if (!selectedJob) {
       return {
         jobLabel: payload.jobLabel,
@@ -1839,12 +1904,31 @@ export class EmployeesService implements OnModuleInit {
     if (!normalizedEntryId) {
       return null;
     }
-    const entry = this.entriesService
-      .listEntries()
-      .find((record) => record.id === normalizedEntryId);
+    const allEntries = this.entriesService.listEntries();
+    const entry = allEntries.find((record) => record.id === normalizedEntryId);
     if (!entry) {
       throw new NotFoundException(
         `Linked job "${normalizedEntryId}" not found.`,
+      );
+    }
+    const salesStatus =
+      entry.salesStatus ?? (entry.variant === 'customer' ? 'accepted' : 'open');
+    if (salesStatus !== 'accepted') {
+      throw new ConflictException(
+        'Only accepted client jobs can be assigned to a crew.',
+      );
+    }
+    if (!entry.calendar?.start || !entry.calendar.end) {
+      throw new ConflictException(
+        'Schedule this accepted job before assigning a crew.',
+      );
+    }
+    if (entry.execution?.status === 'running') {
+      throw new ConflictException('This linked job is already in progress.');
+    }
+    if (entry.execution?.status === 'completed') {
+      throw new ConflictException(
+        'This linked job is already completed. Create a new job to schedule more work.',
       );
     }
     return this.toLoggedJobOption(entry);
@@ -1873,6 +1957,7 @@ export class EmployeesService implements OnModuleInit {
       scheduledStart,
       scheduledEnd,
       status,
+      executionStatus: entry.execution?.status ?? 'scheduled',
     };
   }
 
@@ -2234,9 +2319,16 @@ export class EmployeesService implements OnModuleInit {
     previousSnapshot: EmployeesSnapshot,
     syncLinkedEntry: () => Promise<void>,
   ): Promise<void> {
+    await this.persistSnapshotWithRollback(previousSnapshot, syncLinkedEntry);
+  }
+
+  private async persistSnapshotWithRollback(
+    previousSnapshot: EmployeesSnapshot,
+    afterPersist?: () => Promise<void>,
+  ): Promise<void> {
     try {
       await this.persistSnapshot();
-      await syncLinkedEntry();
+      await afterPersist?.();
     } catch (error) {
       this.snapshot = previousSnapshot;
       try {

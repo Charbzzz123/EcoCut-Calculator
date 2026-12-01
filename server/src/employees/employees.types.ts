@@ -10,6 +10,10 @@ export type EmployeeHoursSource = 'manual' | 'clock' | 'assignment';
 
 export type EmployeeClockAction = 'clock_in' | 'clock_out';
 export type EmployeeLoggedJobStatus = 'scheduled' | 'late' | 'completed';
+export type EmployeeLinkedExecutionStatus =
+  | 'scheduled'
+  | 'running'
+  | 'completed';
 export type EmployeeContinuityCategory =
   | 'issue_return'
   | 'touch_up'
@@ -26,6 +30,7 @@ export interface EmployeeLoggedJobOption {
   scheduledStart: string;
   scheduledEnd: string;
   status: EmployeeLoggedJobStatus;
+  executionStatus?: EmployeeLinkedExecutionStatus;
 }
 
 export interface EmployeeProfileRecord {
@@ -97,6 +102,7 @@ export interface EmployeeAvailabilityWindow {
 
 export interface EmployeeStartNextJobAssignmentResult {
   assignmentId: string;
+  runStartedAt: string | null;
   createdHistory: EmployeeJobHistoryRecord[];
   createdHours: EmployeeHoursRecord[];
 }

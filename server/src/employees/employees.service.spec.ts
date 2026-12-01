@@ -11,6 +11,7 @@ import type { EntriesService } from '../entries/entries.service';
 import type { StoredEntry } from '../entries/entries.types';
 
 class FakeEmployeesRepository {
+  failNextSaves = 0;
   snapshot: EmployeesSnapshot = {
     roster: [
       {
@@ -96,6 +97,10 @@ class FakeEmployeesRepository {
   }
 
   saveSnapshot(snapshot: EmployeesSnapshot): Promise<void> {
+    if (this.failNextSaves > 0) {
+      this.failNextSaves -= 1;
+      return Promise.reject(new Error('Could not persist employee snapshot'));
+    }
     this.snapshot = JSON.parse(JSON.stringify(snapshot)) as EmployeesSnapshot;
     return Promise.resolve();
   }
@@ -162,8 +167,16 @@ class FakeEntriesService {
   failExecutionStart = false;
   failExecutionCompletion = false;
 
-  listEntries(): StoredEntry[] {
-    return this.entries.map(
+  listEntries(salesStatus?: string): StoredEntry[] {
+    const filteredEntries = salesStatus
+      ? this.entries.filter(
+          (entry) =>
+            (entry.salesStatus ??
+              (entry.variant === 'customer' ? 'accepted' : 'open')) ===
+            salesStatus,
+        )
+      : this.entries;
+    return filteredEntries.map(
       (entry) => JSON.parse(JSON.stringify(entry)) as StoredEntry,
     );
   }
@@ -361,6 +374,80 @@ describe('EmployeesService', () => {
     expect(lateOption?.address).toBe('1450 Pine Ave W');
     expect(lateOption?.status).toBe('late');
     expect(completedOption?.status).toBe('completed');
+  });
+
+  it('offers accepted dated jobs and keeps finished-job metadata for history labels', () => {
+    entriesService.entries.push({
+      id: 'entry-open',
+      createdAt: '2026-03-20T10:00:00.000Z',
+      variant: 'warm-lead',
+      form: {
+        firstName: 'Taylor',
+        lastName: 'Lead',
+        address: '1 New St',
+        phone: '4385550100',
+        jobType: 'Hedge trim',
+        jobValue: '250',
+      },
+      hedges: {},
+      calendar: {
+        start: '2099-03-20T13:00:00.000Z',
+        end: '2099-03-20T14:00:00.000Z',
+      },
+    });
+    entriesService.entries.push({
+      id: 'entry-no-date',
+      createdAt: '2026-03-20T10:00:00.000Z',
+      variant: 'customer',
+      form: {
+        firstName: 'Casey',
+        lastName: 'Customer',
+        address: '2 New St',
+        phone: '4385550101',
+        jobType: 'Hedge trim',
+        jobValue: '250',
+      },
+      hedges: {},
+    });
+    entriesService.entries.push({
+      id: 'entry-finished',
+      createdAt: '2026-03-20T10:00:00.000Z',
+      variant: 'customer',
+      form: {
+        firstName: 'Morgan',
+        lastName: 'Finished',
+        address: '3 New St',
+        phone: '4385550102',
+        jobType: 'Hedge trim',
+        jobValue: '250',
+      },
+      hedges: {},
+      calendar: {
+        start: '2099-03-20T15:00:00.000Z',
+        end: '2099-03-20T16:00:00.000Z',
+      },
+      execution: {
+        status: 'completed',
+        startedAt: '2099-03-20T15:00:00.000Z',
+        endedAt: '2099-03-20T15:30:00.000Z',
+        totalHours: 0.5,
+        crew: [],
+        updatedAt: '2099-03-20T15:30:00.000Z',
+      },
+    });
+
+    const options = service.listLoggedJobOptions();
+    expect(options.map((option) => option.entryId)).toEqual(
+      expect.arrayContaining(['entry-1', 'entry-completed', 'entry-finished']),
+    );
+    expect(options.map((option) => option.entryId)).not.toContain('entry-open');
+    expect(options.map((option) => option.entryId)).not.toContain(
+      'entry-no-date',
+    );
+    expect(
+      options.find((option) => option.entryId === 'entry-finished')
+        ?.executionStatus,
+    ).toBe('completed');
   });
 
   it('allows manager to create profile and hours', async () => {
@@ -898,6 +985,216 @@ describe('EmployeesService', () => {
     expect(createdHours?.jobEntryId).toBe('entry-1');
     expect(createdHours?.siteLabel).toBe('Westmount Cedar Hedge');
     expect(createdHours?.workDate).toBe('2026-03-20');
+  });
+
+  it('starts an accepted calendar job atomically with the crew selected for today', async () => {
+    const secondCrewMember = await service.createEmployeeProfile(
+      {
+        firstName: 'Sam',
+        lastName: 'Dispatch',
+        phone: '(438) 555-9001',
+        role: 'Crew',
+        hourlyRate: 25,
+      },
+      'owner',
+    );
+    const startedAt = new Date();
+    const start = startedAt.toISOString();
+    const end = new Date(startedAt.getTime() + 60 * 60 * 1000).toISOString();
+    const result = await service.createStartNextJobAssignment(
+      {
+        jobLabel: 'Ignored linked label',
+        address: 'Ignored linked address',
+        scheduledStart: start,
+        scheduledEnd: end,
+        employeeIds: ['emp-owner', 'emp-owner', secondCrewMember.id],
+        jobEntryId: 'entry-1',
+        startImmediately: true,
+      },
+      'owner',
+    );
+
+    expect(result.runStartedAt).toBeTruthy();
+    const history = result.createdHistory[0];
+    expect(history?.jobEntryId).toBe('entry-1');
+    expect(history?.runStartedAt).toBe(result.runStartedAt);
+    expect(history?.scheduledStart).toBe(result.runStartedAt);
+    expect(Date.parse(history?.scheduledStart ?? '')).toBeGreaterThanOrEqual(
+      startedAt.getTime(),
+    );
+    expect(
+      Date.parse(history?.scheduledEnd ?? '') -
+        Date.parse(history?.scheduledStart ?? ''),
+    ).toBe(4 * 60 * 60 * 1000);
+    expect(result.createdHours[0]?.clockInAt).toBe(result.runStartedAt);
+    expect(result.createdHistory).toHaveLength(2);
+    expect(result.createdHistory.map((entry) => entry.runStartedAt)).toEqual([
+      result.runStartedAt,
+      result.runStartedAt,
+    ]);
+    expect(entriesService.executionStarts.at(-1)).toMatchObject({
+      entryId: 'entry-1',
+      startedAt: result.runStartedAt,
+      crew: [{ employeeId: 'emp-owner' }, { employeeId: secondCrewMember.id }],
+    });
+    const historyCount = service.listJobHistoryEntries().length;
+    await expect(
+      service.createStartNextJobAssignment(
+        {
+          jobLabel: 'Ignored linked label',
+          address: 'Ignored linked address',
+          scheduledStart: new Date().toISOString(),
+          scheduledEnd: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+          employeeIds: ['emp-owner'],
+          jobEntryId: 'entry-1',
+          startImmediately: true,
+        },
+        'owner',
+      ),
+    ).rejects.toThrow('This linked job is already in progress.');
+    expect(service.listJobHistoryEntries()).toHaveLength(historyCount);
+  });
+
+  it('uses the server dispatch time for immediate manual jobs too', async () => {
+    const requestedDurationMs = 90 * 60 * 1000;
+    const requestedStart = new Date('2099-03-20T13:00:00.000Z');
+    const result = await service.createStartNextJobAssignment(
+      {
+        jobLabel: 'Manual dispatch',
+        address: '8 Manual St',
+        scheduledStart: requestedStart.toISOString(),
+        scheduledEnd: new Date(
+          requestedStart.getTime() + requestedDurationMs,
+        ).toISOString(),
+        employeeIds: ['emp-owner'],
+        startImmediately: true,
+      },
+      'owner',
+    );
+
+    expect(result.runStartedAt).toBeTruthy();
+    expect(result.createdHistory[0]?.scheduledStart).toBe(result.runStartedAt);
+    expect(
+      Date.parse(result.createdHistory[0]?.scheduledStart ?? ''),
+    ).toBeLessThan(requestedStart.getTime());
+    expect(
+      Date.parse(result.createdHistory[0]?.scheduledEnd ?? '') -
+        Date.parse(result.createdHistory[0]?.scheduledStart ?? ''),
+    ).toBe(requestedDurationMs);
+    expect(result.createdHours[0]?.workDate).toBe(
+      result.runStartedAt?.slice(0, 10),
+    );
+    expect(result.createdHours[0]?.clockInAt).toBe(result.runStartedAt);
+  });
+
+  it('rolls back an immediate manual job if employee persistence fails', async () => {
+    const originalHistory = service.listJobHistoryEntries();
+    const originalHours = service.listHoursEntries();
+    repository.failNextSaves = 1;
+
+    await expect(
+      service.createStartNextJobAssignment(
+        {
+          jobLabel: 'Manual dispatch',
+          address: '8 Manual St',
+          scheduledStart: '2099-03-20T13:00:00.000Z',
+          scheduledEnd: '2099-03-20T14:00:00.000Z',
+          employeeIds: ['emp-owner'],
+          startImmediately: true,
+        },
+        'owner',
+      ),
+    ).rejects.toThrow('Could not persist employee snapshot');
+
+    expect(service.listJobHistoryEntries()).toEqual(originalHistory);
+    expect(service.listHoursEntries()).toEqual(originalHours);
+    expect(repository.snapshot.history).toEqual(originalHistory);
+    expect(repository.snapshot.hours).toEqual(originalHours);
+  });
+
+  it('rolls back the crew assignment if linked job execution cannot be started', async () => {
+    const originalHistoryCount = service.listJobHistoryEntries().length;
+    const originalHoursCount = service.listHoursEntries().length;
+    entriesService.failExecutionStart = true;
+
+    await expect(
+      service.createStartNextJobAssignment(
+        {
+          jobLabel: 'Ignored linked label',
+          address: 'Ignored linked address',
+          scheduledStart: new Date().toISOString(),
+          scheduledEnd: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+          employeeIds: ['emp-owner'],
+          jobEntryId: 'entry-1',
+          startImmediately: true,
+        },
+        'owner',
+      ),
+    ).rejects.toThrow('Could not sync running status');
+
+    expect(service.listJobHistoryEntries()).toHaveLength(originalHistoryCount);
+    expect(service.listHoursEntries()).toHaveLength(originalHoursCount);
+    expect(repository.snapshot.history).toHaveLength(originalHistoryCount);
+    expect(
+      entriesService.entries.find((entry) => entry.id === 'entry-1')?.execution,
+    ).toBeUndefined();
+  });
+
+  it('rejects open and unscheduled linked jobs before creating crew history', async () => {
+    entriesService.entries.push({
+      id: 'entry-open',
+      createdAt: '2026-03-20T10:00:00.000Z',
+      variant: 'warm-lead',
+      form: {
+        firstName: 'Taylor',
+        lastName: 'Lead',
+        address: '1 New St',
+        phone: '4385550100',
+        jobType: 'Hedge trim',
+        jobValue: '250',
+      },
+      hedges: {},
+      calendar: {
+        start: '2099-03-20T13:00:00.000Z',
+        end: '2099-03-20T14:00:00.000Z',
+      },
+    });
+    entriesService.entries.push({
+      id: 'entry-no-date',
+      createdAt: '2026-03-20T10:00:00.000Z',
+      variant: 'customer',
+      form: {
+        firstName: 'Casey',
+        lastName: 'Customer',
+        address: '2 New St',
+        phone: '4385550101',
+        jobType: 'Hedge trim',
+        jobValue: '250',
+      },
+      hedges: {},
+    });
+    const originalHistoryCount = service.listJobHistoryEntries().length;
+    const basePayload = {
+      jobLabel: 'Linked job',
+      address: '1 New St',
+      scheduledStart: '2099-03-20T13:00:00.000Z',
+      scheduledEnd: '2099-03-20T14:00:00.000Z',
+      employeeIds: ['emp-owner'],
+    };
+
+    await expect(
+      service.createStartNextJobAssignment(
+        { ...basePayload, jobEntryId: 'entry-open' },
+        'owner',
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      service.createStartNextJobAssignment(
+        { ...basePayload, jobEntryId: 'entry-no-date' },
+        'owner',
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(service.listJobHistoryEntries()).toHaveLength(originalHistoryCount);
   });
 
   it('requires continuity metadata when creating assignments from completed linked jobs', async () => {

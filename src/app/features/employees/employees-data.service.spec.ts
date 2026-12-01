@@ -160,9 +160,7 @@ describe('EmployeesDataService', () => {
     const reassignScheduleReq = httpMock.expectOne(`${baseUrl}/history/job-1/reassign`);
     const startRunReq = httpMock.expectOne(`${baseUrl}/history/job-1/start`);
     const endRunReq = httpMock.expectOne(`${baseUrl}/history/job-1/end`);
-    const clockOutRunMemberReq = httpMock.expectOne(
-      `${baseUrl}/history/job-1/clock-out`,
-    );
+    const clockOutRunMemberReq = httpMock.expectOne(`${baseUrl}/history/job-1/clock-out`);
     const hoursByIdReqs = httpMock.match(`${baseUrl}/hours/hours-1`);
     expect(hoursByIdReqs).toHaveLength(2);
     const updateHoursReq = hoursByIdReqs.find((req) => req.request.method === 'PATCH');
@@ -201,9 +199,7 @@ describe('EmployeesDataService', () => {
     expect(endRunReq.request.body).toEqual({
       completionNote: 'Finished with gate cleanup.',
     });
-    expect(clockOutRunMemberReq.request.headers.get('x-operator-role')).toBe(
-      'manager',
-    );
+    expect(clockOutRunMemberReq.request.headers.get('x-operator-role')).toBe('manager');
     expect(updateHoursReq?.request.headers.get('x-operator-role')).toBe('owner');
     expect(removeHoursReq?.request.headers.get('x-operator-role')).toBe('manager');
 
@@ -213,7 +209,12 @@ describe('EmployeesDataService', () => {
     restoreReq.flush({ id: 'emp-1', status: 'active' });
     createHoursReq.flush({ id: 'hours-1' });
     clockReq.flush({ id: 'clock-1' });
-    assignmentReq.flush({ assignmentId: 'assign-1', createdHistory: [], createdHours: [] });
+    assignmentReq.flush({
+      assignmentId: 'assign-1',
+      runStartedAt: null,
+      createdHistory: [],
+      createdHours: [],
+    });
     completeHistoryReq.flush({ id: 'job-1', status: 'completed' });
     updateScheduleReq.flush({ id: 'job-1', status: 'scheduled' });
     cancelScheduleReq.flush({ id: 'job-1', status: 'cancelled' });
