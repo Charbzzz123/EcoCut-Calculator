@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { backendUrl } from './support';
+import { backendUrl, uniqueClient } from './support';
 
 function localDateTime(daysAhead: number, hour: number): string {
   const date = new Date();
@@ -203,4 +203,133 @@ test('an active run supports an early crew exit before the remaining crew ends i
   expect(saved?.runEndedAt).toBeTruthy();
   expect(earlyExit).toMatchObject({ status: 'completed' });
   expect(earlyExit?.runEndedAt).toBeTruthy();
+});
+
+test('linked client history follows a job from in progress to finished', async ({
+  page,
+  request,
+}) => {
+  const client = uniqueClient();
+  const suffix = Math.floor(1000 + Math.random() * 9000).toString();
+  const employeeName = `Playwright Linked${suffix}`;
+  const scheduledStart = new Date(localDateTime(5, 10)).toISOString();
+  const scheduledEnd = new Date(localDateTime(5, 12)).toISOString();
+  const entryResponse = await request.post(`${backendUrl}/entries`, {
+    data: {
+      variant: 'customer',
+      form: {
+        firstName: client.firstName,
+        lastName: client.lastName,
+        address: client.address,
+        phone: client.phone,
+        email: client.email,
+        jobType: 'Hedge Trimming',
+        jobValue: '450',
+      },
+      hedges: {},
+      calendar: { start: scheduledStart, end: scheduledEnd, timeZone: 'America/Toronto' },
+    },
+  });
+  expect(entryResponse.ok()).toBe(true);
+  const entryId = ((await entryResponse.json()) as { id: string }).id;
+  const employeeResponse = await request.post(`${backendUrl}/employees/roster`, {
+    data: {
+      firstName: 'Playwright',
+      lastName: `Linked${suffix}`,
+      phone: `(514) 555-${suffix}`,
+      role: 'Crew',
+      hourlyRate: 25,
+    },
+  });
+  expect(employeeResponse.ok()).toBe(true);
+
+  await page.goto('/jobs/start');
+  await page.getByRole('button', { name: 'Schedule later' }).click();
+  const jobMode = page.getByLabel('Linked client job mode *');
+  await expect(jobMode.locator(`option[value="${entryId}"]`)).toBeAttached();
+  await jobMode.selectOption(entryId);
+  await page.getByRole('button', { name: 'Continue to Step 2' }).click();
+  await page.getByRole('searchbox', { name: 'Search crew' }).fill(employeeName);
+  await page
+    .locator('.crew-card')
+    .filter({ hasText: employeeName })
+    .getByRole('button', { name: 'Select', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Continue to Step 3' }).click();
+  await page.getByRole('button', { name: 'Save assignment' }).click();
+  await expect(page.getByRole('status')).toContainText('Assignment saved');
+
+  await page.getByRole('button', { name: 'Step 1 - Job' }).click();
+  await page.getByRole('button', { name: 'Schedule later' }).click();
+  await page
+    .getByLabel('Linked client job mode *')
+    .selectOption({ label: 'No specific client job (manual)' });
+  await page.getByRole('button', { name: 'Continue to Step 2' }).click();
+  await page.getByRole('searchbox', { name: 'Search crew' }).fill(employeeName);
+  await page
+    .locator('.crew-card')
+    .filter({ hasText: employeeName })
+    .getByRole('button', { name: 'Select', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Step 2 - Crew' }).click();
+  await page.getByRole('button', { name: 'Scheduled history' }).click();
+  const historyCard = page.locator('.history-card').filter({ hasText: client.fullName });
+  await historyCard.getByRole('button', { name: 'Start job' }).click();
+  await expect(historyCard).toContainText('Run active since');
+
+  const readEntry = async () => {
+    const response = await request.get(`${backendUrl}/entries`);
+    expect(response.ok()).toBe(true);
+    const entries = (await response.json()) as {
+      id: string;
+      execution?: {
+        status: string;
+        startedAt: string | null;
+        endedAt: string | null;
+        totalHours: number;
+      };
+    }[];
+    return entries.find((entry) => entry.id === entryId);
+  };
+  await expect.poll(async () => (await readEntry())?.execution?.status).toBe('running');
+  expect((await readEntry())?.execution).toMatchObject({
+    status: 'running',
+    startedAt: expect.any(String),
+    endedAt: null,
+    totalHours: 0,
+  });
+
+  const clientPage = await page.context().newPage();
+  await clientPage.goto('/clients');
+  await clientPage.getByRole('searchbox', { name: 'Search clients' }).fill(client.lastName);
+  await clientPage.getByRole('button', { name: new RegExp(client.fullName) }).click();
+  const drawer = clientPage.getByRole('dialog', { name: client.fullName });
+  await expect(drawer.getByText('In progress', { exact: true })).toBeVisible();
+  await expect(drawer).toContainText('Started');
+  await clientPage.close();
+
+  const activeHistoryCard = page.locator('.history-card').filter({ hasText: client.fullName });
+  page.on('dialog', async (dialog) => {
+    await dialog.accept(dialog.type() === 'prompt' ? 'Finished through Playwright' : undefined);
+  });
+  await activeHistoryCard.getByRole('button', { name: 'End job' }).click();
+  await expect(activeHistoryCard).toContainText('completed');
+
+  await expect.poll(async () => (await readEntry())?.execution?.status).toBe('completed');
+  expect((await readEntry())?.execution).toMatchObject({
+    status: 'completed',
+    startedAt: expect.any(String),
+    endedAt: expect.any(String),
+  });
+  const finishedClientPage = await page.context().newPage();
+  await finishedClientPage.goto('/clients');
+  await finishedClientPage.getByRole('searchbox', { name: 'Search clients' }).fill(client.lastName);
+  await finishedClientPage.getByRole('button', { name: new RegExp(client.fullName) }).click();
+  const finishedDrawer = finishedClientPage.getByRole('dialog', { name: client.fullName });
+  await expect(finishedDrawer.getByText('Finished', { exact: true })).toBeVisible();
+  await expect(finishedDrawer).toContainText('Started');
+  await expect(finishedDrawer).toContainText('Ended');
+  await finishedClientPage.close();
+
+  await request.delete(`${backendUrl}/entries/${entryId}`);
 });
