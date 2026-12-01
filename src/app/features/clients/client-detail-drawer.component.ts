@@ -184,7 +184,9 @@ export class ClientDetailDrawerComponent {
   }
 
   protected canReopen(history: ClientHistoryEntry): boolean {
-    if (history.execution?.status === 'completed') return false;
+    if (history.execution?.status === 'completed' || history.execution?.status === 'running') {
+      return false;
+    }
     if (!history.calendar?.start) return true;
     const start = new Date(history.calendar.start).getTime();
     return Number.isFinite(start) && start > Date.now();

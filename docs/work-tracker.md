@@ -161,16 +161,18 @@ The [production roadmap](production-roadmap.md) holds milestone gates. Keep this
 
 ## In Progress / Backlog
 
-| Step   | Task                                               | Owner | Notes                                                                                                                                                                                                                         |
-| ------ | -------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CH-10  | Rate/cost guardrails for chats                     | —     | Bound read and sync traffic. S11 owns removal of all outbound customer delivery.                                                                                                                                              |
-| CH-11  | Test + rollout hardening                           | —     | Add unit/integration/e2e coverage for history sync, webhooks, client links and zero outbound deliveries, then run full quality gates before staged rollout.                                                                   |
-| CH-12  | Final docs + runbook                               | —     | Document architecture, env/setup, webhook ops, failure modes, and support runbook across app docs and release checklist.                                                                                                      |
-| ADDR-1 | Address provider rollout                           | —     | Verify Google Places credentials, quota, cost, validation, and manual-entry fallback with staging data before launch.                                                                                                         |
-| ADDR-2 | Address usage + quota UI in Finance                | —     | Backend usage ledger, monthly caps, and threshold guardrails are shipped (`/addresses/usage`). Remaining work: surface this in the future Finance section with monthly cost/threshold widgets and optional auto-pause toggle. |
-| DATA-1 | Centralize job display labels                      | —     | Add canonical `displayLabel` read model (client + job type) and optional `clientNameSnapshot` on history rows so labels stay consistent across Start Next Job, history, and reports even if client names change later.        |
-| DATA-2 | Define storage migration path                      | —     | Entries already use SQLite. Normalize paths, schema migrations, backup/restore, and compare managed PostgreSQL against a single VM before changing engines.                                                                   |
-| CRM-1  | Track opportunity outcomes and client relationship | —     | Persist filterable Open / Accepted / Not proceeding statuses per opportunity; show Lead / Customer per client, open counts, status actions, and a safe legacy-data backfill. Keep calendar and execution states separate.     |
+| Step   | Task                                               | Owner | Notes                                                                                                                                                                                                                                                                                              |
+| ------ | -------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CH-10  | Rate/cost guardrails for chats                     | —     | Bound read and sync traffic. S11 owns removal of all outbound customer delivery.                                                                                                                                                                                                                   |
+| CH-11  | Test + rollout hardening                           | —     | Add unit/integration/e2e coverage for history sync, webhooks, client links and zero outbound deliveries, then run full quality gates before staged rollout.                                                                                                                                        |
+| CH-12  | Final docs + runbook                               | —     | Document architecture, env/setup, webhook ops, failure modes, and support runbook across app docs and release checklist.                                                                                                                                                                           |
+| ADDR-1 | Address provider rollout                           | —     | Verify Google Places credentials, quota, cost, validation, and manual-entry fallback with staging data before launch.                                                                                                                                                                              |
+| ADDR-2 | Address usage + quota UI in Finance                | —     | Backend usage ledger, monthly caps, and threshold guardrails are shipped (`/addresses/usage`). Remaining work: surface this in the future Finance section with monthly cost/threshold widgets and optional auto-pause toggle.                                                                      |
+| DATA-1 | Centralize job display labels                      | —     | Add canonical `displayLabel` read model (client + job type) and optional `clientNameSnapshot` on history rows so labels stay consistent across Start Next Job, history, and reports even if client names change later.                                                                             |
+| DATA-2 | Define storage migration path                      | —     | Entries already use SQLite. Normalize paths, schema migrations, backup/restore, and compare managed PostgreSQL against a single VM before changing engines.                                                                                                                                        |
+| CRM-1  | Track opportunity outcomes and client relationship | —     | Persist filterable Open / Accepted / Not proceeding statuses per opportunity; show Lead / Customer per client, open counts, status actions, and a safe legacy-data backfill. Keep calendar and execution states separate.                                                                          |
+| JX-8   | Fix live job execution status sync                 | —     | **Completed 2026-11-29.** Starting a run now shows In progress on the linked client job; early crew clock-out keeps it active; final run end syncs actual start/end, crew hours, and completion. Failed linked updates roll back the crew change. Verified unit, server, build, and browser flows. |
+| JX-9   | Support assigning crew on job day                  | —     | **Depends on JX-8.** Let accepted jobs be scheduled without a fixed crew; assign available employees when work starts, while preserving availability/conflict checks and accurate job and employee stats.                                                                                          |
 
 ### JX Plan Detail (freeze this before coding)
 
@@ -267,6 +269,21 @@ Use this as the source of truth if chat context resets.
   - Update `app-functionality.md`, `app-documentation.md`, and mark tracker rows completed with dates/notes.
 - **Done when**
   - User can execute full flow with no ambiguous state and docs match shipped behavior.
+
+#### JX-8 - Live job execution status sync
+
+- **Status**: Completed on 2026-11-29.
+
+- **Transitions**
+  - Starting an assigned run sets its linked client job to `running` immediately and records the actual start time and crew.
+  - A mid-run crew clock-out updates completed crew hours but leaves the client job `running` while any crew remains active.
+  - Ending the run sets the linked job to `completed` with actual end time, total crew hours, and completion note.
+- **Failure handling**
+  - If saving the linked job state fails, restore the prior employee assignment and hours state so the operator can retry.
+  - A completed linked job cannot be started again.
+- **Done when**
+  - Job board, client history, and stored execution state agree before and after refresh.
+  - Tests cover a full run, multiple crew, early clock-out, and linked-state write failures.
 
 ### Historical broadcast requirements (delivery retired from product scope)
 

@@ -236,49 +236,65 @@
                   <p class="history__note">{{ history.additionalDetails }}</p>
                 }
                 <div class="history__actions">
-                  @if (history.execution?.status === 'completed') {
-                    <button
-                      type="button"
-                      class="ghost"
-                      (click)="requestEntryDuplicate(history)"
-                      [attr.aria-label]="'Create next year copy of ' + history.jobType"
-                    >
-                      Create next year's copy
-                    </button>
-                  } @else if (getSalesStatus(history) === 'open') {
-                    <button
-                      type="button"
-                      class="ghost"
-                      [disabled]="updatingSalesStatusEntryId === history.entryId"
-                      (click)="requestSalesStatusChange(history, 'accepted')"
-                      [attr.aria-label]="'Mark ' + history.jobType + ' accepted'"
-                    >
-                      {{
-                        updatingSalesStatusEntryId === history.entryId
-                          ? 'Updating…'
-                          : 'Mark accepted'
-                      }}
-                    </button>
-                    <button
-                      type="button"
-                      class="ghost history__action-secondary"
-                      [disabled]="updatingSalesStatusEntryId === history.entryId"
-                      (click)="requestSalesStatusChange(history, 'not-proceeding')"
-                      [attr.aria-label]="'Mark ' + history.jobType + ' not proceeding'"
-                    >
-                      Not proceeding
-                    </button>
-                  } @else if (getSalesStatus(history) === 'accepted' && !history.calendar) {
-                    <button
-                      type="button"
-                      class="ghost"
-                      [disabled]="updatingSalesStatusEntryId === history.entryId"
-                      (click)="requestSalesStatusChange(history, 'accepted')"
-                      [attr.aria-label]="'Schedule ' + history.jobType"
-                    >
-                      To schedule · choose date
-                    </button>
-                    @if (canReopen(history)) {
+                  @if (history.execution?.status === 'running') {
+                    <span class="history__locked-status">
+                      Job in progress · finish the run before changing it
+                    </span>
+                  } @else {
+                    @if (history.execution?.status === 'completed') {
+                      <button
+                        type="button"
+                        class="ghost"
+                        (click)="requestEntryDuplicate(history)"
+                        [attr.aria-label]="'Create next year copy of ' + history.jobType"
+                      >
+                        Create next year's copy
+                      </button>
+                    } @else if (getSalesStatus(history) === 'open') {
+                      <button
+                        type="button"
+                        class="ghost"
+                        [disabled]="updatingSalesStatusEntryId === history.entryId"
+                        (click)="requestSalesStatusChange(history, 'accepted')"
+                        [attr.aria-label]="'Mark ' + history.jobType + ' accepted'"
+                      >
+                        {{
+                          updatingSalesStatusEntryId === history.entryId
+                            ? 'Updating…'
+                            : 'Mark accepted'
+                        }}
+                      </button>
+                      <button
+                        type="button"
+                        class="ghost history__action-secondary"
+                        [disabled]="updatingSalesStatusEntryId === history.entryId"
+                        (click)="requestSalesStatusChange(history, 'not-proceeding')"
+                        [attr.aria-label]="'Mark ' + history.jobType + ' not proceeding'"
+                      >
+                        Not proceeding
+                      </button>
+                    } @else if (getSalesStatus(history) === 'accepted' && !history.calendar) {
+                      <button
+                        type="button"
+                        class="ghost"
+                        [disabled]="updatingSalesStatusEntryId === history.entryId"
+                        (click)="requestSalesStatusChange(history, 'accepted')"
+                        [attr.aria-label]="'Schedule ' + history.jobType"
+                      >
+                        To schedule · choose date
+                      </button>
+                      @if (canReopen(history)) {
+                        <button
+                          type="button"
+                          class="ghost"
+                          [disabled]="updatingSalesStatusEntryId === history.entryId"
+                          (click)="requestSalesStatusChange(history, 'open')"
+                          [attr.aria-label]="'Reopen ' + history.jobType"
+                        >
+                          Reopen
+                        </button>
+                      }
+                    } @else if (canReopen(history)) {
                       <button
                         type="button"
                         class="ghost"
@@ -286,30 +302,26 @@
                         (click)="requestSalesStatusChange(history, 'open')"
                         [attr.aria-label]="'Reopen ' + history.jobType"
                       >
-                        Reopen
+                        {{
+                          updatingSalesStatusEntryId === history.entryId ? 'Updating…' : 'Reopen'
+                        }}
                       </button>
+                    } @else if (isPastScheduled(history)) {
+                      <span class="history__locked-status">
+                        Past job · create a new copy to schedule again
+                      </span>
                     }
-                  } @else if (canReopen(history)) {
+                    <button type="button" class="ghost" (click)="requestEntryEdit(history)">
+                      Edit job
+                    </button>
                     <button
                       type="button"
-                      class="ghost"
-                      [disabled]="updatingSalesStatusEntryId === history.entryId"
-                      (click)="requestSalesStatusChange(history, 'open')"
-                      [attr.aria-label]="'Reopen ' + history.jobType"
+                      class="ghost danger"
+                      (click)="requestEntryDelete(history)"
                     >
-                      {{ updatingSalesStatusEntryId === history.entryId ? 'Updating…' : 'Reopen' }}
+                      Delete job
                     </button>
-                  } @else if (isPastScheduled(history)) {
-                    <span class="history__locked-status">
-                      Past job · create a new copy to schedule again
-                    </span>
                   }
-                  <button type="button" class="ghost" (click)="requestEntryEdit(history)">
-                    Edit job
-                  </button>
-                  <button type="button" class="ghost danger" (click)="requestEntryDelete(history)">
-                    Delete job
-                  </button>
                 </div>
               </li>
             }

@@ -154,11 +154,53 @@ class FakeEntriesService {
       hoursWorked: number;
     }[];
   }[] = [];
+  executionStarts: {
+    entryId: string;
+    startedAt: string;
+    crew: { employeeId: string; fullName: string; hoursWorked: number }[];
+  }[] = [];
+  failExecutionStart = false;
+  failExecutionCompletion = false;
 
   listEntries(): StoredEntry[] {
     return this.entries.map(
       (entry) => JSON.parse(JSON.stringify(entry)) as StoredEntry,
     );
+  }
+
+  applyExecutionRunning(
+    entryId: string,
+    payload: {
+      startedAt: string;
+      crew: { employeeId: string; fullName: string; hoursWorked: number }[];
+    },
+  ): Promise<StoredEntry> {
+    if (this.failExecutionStart) {
+      return Promise.reject(new Error('Could not sync running status'));
+    }
+    const index = this.entries.findIndex((entry) => entry.id === entryId);
+    if (index < 0) {
+      throw new NotFoundException(`Entry ${entryId} not found`);
+    }
+    const updated: StoredEntry = {
+      ...this.entries[index],
+      execution: {
+        status: 'running',
+        startedAt: payload.startedAt,
+        endedAt: null,
+        completionNote: null,
+        completedByRole: null,
+        totalHours: payload.crew.reduce(
+          (sum, member) => sum + member.hoursWorked,
+          0,
+        ),
+        crew: payload.crew,
+        updatedAt: payload.startedAt,
+      },
+    };
+    this.entries[index] = updated;
+    this.executionStarts.push({ entryId, ...payload });
+    return Promise.resolve(updated);
   }
 
   applyExecutionCompletion(
@@ -175,6 +217,9 @@ class FakeEntriesService {
       }[];
     },
   ): Promise<StoredEntry> {
+    if (this.failExecutionCompletion) {
+      return Promise.reject(new Error('Could not sync completion status'));
+    }
     const index = this.entries.findIndex((entry) => entry.id === entryId);
     if (index < 0) {
       throw new NotFoundException(`Entry ${entryId} not found`);
@@ -583,6 +628,7 @@ describe('EmployeesService', () => {
       .find((entry) => entry.id === hoursId);
     expect(persistedHours?.clockInAt).toBeTruthy();
     expect(persistedHours?.clockOutAt).toBeTruthy();
+    expect(entriesService.executionStarts).toHaveLength(0);
     expect(entriesService.executionUpdates).toHaveLength(0);
   });
 
@@ -601,6 +647,9 @@ describe('EmployeesService', () => {
     const entryId = created.createdHistory[0]?.id ?? '';
 
     await service.startAssignmentRun(entryId, 'owner');
+    expect(
+      entriesService.entries.find((entry) => entry.id === 'entry-1')?.execution,
+    ).toMatchObject({ status: 'running', endedAt: null });
     const ended = await service.endAssignmentRun(
       entryId,
       'manager',
@@ -609,6 +658,19 @@ describe('EmployeesService', () => {
 
     expect(ended.updatedHistory[0]?.runClockOutReason).toBe(
       'Closed out with driveway cleanup.',
+    );
+    expect(entriesService.executionStarts).toHaveLength(1);
+    expect(entriesService.executionStarts[0]).toEqual(
+      expect.objectContaining({
+        entryId: 'entry-1',
+        crew: [
+          expect.objectContaining({
+            employeeId: 'emp-owner',
+            fullName: 'Alex Nassif',
+            hoursWorked: 0,
+          }),
+        ],
+      }),
     );
     expect(entriesService.executionUpdates).toHaveLength(1);
     expect(entriesService.executionUpdates[0]).toEqual(
@@ -624,6 +686,69 @@ describe('EmployeesService', () => {
         fullName: 'Alex Nassif',
       }),
     ]);
+    expect(
+      entriesService.entries.find((entry) => entry.id === 'entry-1')?.execution,
+    ).toMatchObject({ status: 'completed' });
+  });
+
+  it('rolls back crew clock-in when linked job status cannot be saved', async () => {
+    const created = await service.createStartNextJobAssignment(
+      {
+        jobLabel: 'Linked sync failure',
+        address: '500 Main St',
+        scheduledStart: '2099-03-27T09:00:00.000Z',
+        scheduledEnd: '2099-03-27T11:00:00.000Z',
+        employeeIds: ['emp-owner'],
+        jobEntryId: 'entry-1',
+      },
+      'owner',
+    );
+    const entryId = created.createdHistory[0]?.id ?? '';
+    entriesService.failExecutionStart = true;
+
+    await expect(service.startAssignmentRun(entryId, 'owner')).rejects.toThrow(
+      'Could not sync running status',
+    );
+
+    const history = service
+      .listJobHistoryEntries()
+      .find((entry) => entry.id === entryId);
+    const hours = service
+      .listHoursEntries()
+      .find((entry) => entry.historyEntryId === entryId);
+    expect(history).toMatchObject({ status: 'scheduled', runStartedAt: null });
+    expect(hours).toMatchObject({ clockInAt: null, clockOutAt: null });
+  });
+
+  it('keeps an active crew run retryable when linked completion sync fails', async () => {
+    const created = await service.createStartNextJobAssignment(
+      {
+        jobLabel: 'Linked completion failure',
+        address: '500 Main St',
+        scheduledStart: '2099-03-27T09:00:00.000Z',
+        scheduledEnd: '2099-03-27T11:00:00.000Z',
+        employeeIds: ['emp-owner'],
+        jobEntryId: 'entry-1',
+      },
+      'owner',
+    );
+    const entryId = created.createdHistory[0]?.id ?? '';
+    await service.startAssignmentRun(entryId, 'owner');
+    entriesService.failExecutionCompletion = true;
+
+    await expect(service.endAssignmentRun(entryId, 'owner')).rejects.toThrow(
+      'Could not sync completion status',
+    );
+
+    const history = service
+      .listJobHistoryEntries()
+      .find((entry) => entry.id === entryId);
+    expect(history?.status).toBe('scheduled');
+    expect(history?.runStartedAt).toBeTruthy();
+    expect(history?.runEndedAt).toBeNull();
+    expect(
+      entriesService.entries.find((entry) => entry.id === 'entry-1')?.execution,
+    ).toMatchObject({ status: 'running', endedAt: null });
   });
 
   it('supports manual mid-run clock-out for one employee without ending other active crew', async () => {
@@ -650,6 +775,7 @@ describe('EmployeesService', () => {
         scheduledStart: '2099-03-27T09:00:00.000Z',
         scheduledEnd: '2099-03-27T11:00:00.000Z',
         employeeIds: ['emp-owner', target?.id ?? ''],
+        jobEntryId: 'entry-1',
       },
       'owner',
     );
@@ -663,6 +789,9 @@ describe('EmployeesService', () => {
     expect(targetEntry).toBeTruthy();
 
     await service.startAssignmentRun(ownerEntry?.id ?? '', 'owner');
+    expect(
+      entriesService.entries.find((entry) => entry.id === 'entry-1')?.execution,
+    ).toMatchObject({ status: 'running' });
 
     const clockedOut = await service.clockOutAssignmentMember(
       targetEntry?.id ?? '',
@@ -693,6 +822,18 @@ describe('EmployeesService', () => {
     expect(persistedOwner?.status).toBe('scheduled');
     expect(persistedOwner?.runStartedAt).toBeTruthy();
     expect(persistedOwner?.runEndedAt).toBeNull();
+    const runningExecution = entriesService.entries.find(
+      (entry) => entry.id === 'entry-1',
+    )?.execution;
+    expect(runningExecution?.status).toBe('running');
+    expect(runningExecution?.totalHours).toBeGreaterThan(0);
+
+    await service.endAssignmentRun(ownerEntry?.id ?? '', 'owner');
+    const completedExecution = entriesService.entries.find(
+      (entry) => entry.id === 'entry-1',
+    )?.execution;
+    expect(completedExecution?.status).toBe('completed');
+    expect(completedExecution?.endedAt).toBeTruthy();
   });
 
   it('rejects manual mid-run clock-out when entry is not active', async () => {
