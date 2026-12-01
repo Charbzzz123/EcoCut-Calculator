@@ -44,6 +44,7 @@ export type EmployeeOperatorRole = 'owner' | 'manager';
 export type EmployeeHoursSource = 'manual' | 'clock' | 'assignment';
 export type EmployeeClockAction = 'clock_in' | 'clock_out';
 export type EmployeeLoggedJobStatus = 'scheduled' | 'late' | 'completed';
+export type EmployeeLinkedExecutionStatus = 'scheduled' | 'running' | 'completed';
 export type EmployeeContinuityCategory =
   | 'issue_return'
   | 'touch_up'
@@ -60,6 +61,7 @@ export interface EmployeeLoggedJobOption {
   scheduledStart: string;
   scheduledEnd: string;
   status: EmployeeLoggedJobStatus;
+  executionStatus?: EmployeeLinkedExecutionStatus;
 }
 
 export interface EmployeeHoursRecord {
@@ -91,6 +93,7 @@ export interface EmployeeStartNextJobAssignmentPayload {
   scheduledStart: string;
   scheduledEnd: string;
   employeeIds: string[];
+  startImmediately?: boolean;
   jobEntryId?: string | null;
   continuityCategory?: EmployeeContinuityCategory | null;
   continuityReason?: string | null;
@@ -109,6 +112,7 @@ export interface EmployeeScheduledHistoryReassignPayload {
 
 export interface EmployeeStartNextJobAssignmentResult {
   assignmentId: string;
+  runStartedAt: string | null;
   createdHistory: EmployeeJobHistoryRecord[];
   createdHours: EmployeeHoursRecord[];
 }

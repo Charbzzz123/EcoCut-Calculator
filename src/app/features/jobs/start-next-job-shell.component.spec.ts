@@ -813,7 +813,7 @@ describe('StartNextJobShellComponent', () => {
     linkedJobSelect.value = linkedJobSelect.options[2]?.value ?? 'entry-1';
     linkedJobSelect.dispatchEvent(new Event('change'));
     expect(facade.applyLinkedJobSelection).toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('Linked job selected:');
+    expect(fixture.nativeElement.textContent).toContain('Accepted job:');
   });
 
   it('renders saving and feedback states for assignment submit', () => {

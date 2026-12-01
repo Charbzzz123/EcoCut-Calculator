@@ -248,6 +248,11 @@
           <p class="field__hint">
             {{ facade.dispatchTimingSummary() }}
           </p>
+          @if (facade.isStartNowMode()) {
+            <p class="field__hint">
+              Crew is not reserved in advance. Choose who is available when the job starts.
+            </p>
+          }
           <div class="draft-grid">
             <label class="field">
               <span class="field__label">Linked client job mode *</span>
@@ -351,7 +356,7 @@
           </div>
           @if (facade.selectedLinkedJob(); as linkedJob) {
             <p class="field__hint">
-              Linked job selected: {{ linkedJob.clientName }} - {{ linkedJob.siteLabel }} ({{
+              Accepted job: {{ linkedJob.clientName }} - {{ linkedJob.siteLabel }} ({{
                 linkedJob.scheduledStart | date: 'MMM d, y, h:mm a'
               }}
               to {{ linkedJob.scheduledEnd | date: 'h:mm a' }}).

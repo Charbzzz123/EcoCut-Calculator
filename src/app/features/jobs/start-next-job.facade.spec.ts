@@ -78,6 +78,12 @@ class EmployeesDataServiceStub {
       throw new Error('save-failure');
     }
     this.assignmentPayloads.push(payload);
+    const startImmediately =
+      typeof payload === 'object' &&
+      payload !== null &&
+      'startImmediately' in payload &&
+      payload.startImmediately === true;
+    const runStartedAt = startImmediately ? '2026-03-21T09:00:00.000Z' : null;
     const createdHistory: EmployeeJobHistoryRecord[] = [
       {
         id: 'created-history-1',
@@ -88,11 +94,13 @@ class EmployeesDataServiceStub {
         scheduledEnd: '2026-03-21T10:00:00.000Z',
         hoursWorked: 1,
         status: 'scheduled',
+        runStartedAt,
       },
     ];
     this.history = [...createdHistory, ...this.history];
     return {
       assignmentId: 'assign-1',
+      runStartedAt,
       createdHistory,
       createdHours: [],
     };
@@ -1419,12 +1427,13 @@ describe('StartNextJobFacade', () => {
 
     await expect(facade.submitAssignment('manager')).resolves.toBe(true);
     expect(dataService.assignmentPayloads).toHaveLength(1);
-    expect(dataService.startRunCalls).toEqual(['created-history-1']);
+    expect(dataService.startRunCalls).toEqual([]);
     expect(dataService.assignmentPayloads[0]).toMatchObject({
       jobLabel: 'Westmount Cedar Hedge',
       address: '12 Crew St',
       employeeIds: ['emp-a'],
       jobEntryId: 'entry-1',
+      startImmediately: true,
     });
     expect(dataService.assignmentPayloads[0]).toEqual(
       expect.objectContaining({
@@ -1433,7 +1442,7 @@ describe('StartNextJobFacade', () => {
       }),
     );
     expect(facade.saveState()).toBe('success');
-    expect(facade.saveMessage()).toContain('Assignment started live for 1 crew member');
+    expect(facade.saveMessage()).toContain('Job started with 1 crew member');
     expect(facade.ongoingRuns()).toHaveLength(1);
     expect(facade.selectedEmployeeIds()).toEqual([]);
     expect(facade.linkedJobEntryIdControl.value).toBe('');
@@ -1479,6 +1488,35 @@ describe('StartNextJobFacade', () => {
     expect(facade.visibleLoggedJobOptions().some((option) => option.entryId === 'entry-1')).toBe(
       false,
     );
+  });
+
+  it('keeps running and finished jobs as history labels without allowing dispatch', async () => {
+    dataService.loggedJobOptions = [
+      {
+        entryId: 'entry-running',
+        clientName: 'Riley Active',
+        siteLabel: 'Active hedge trim',
+        address: '10 Active St',
+        scheduledStart: '2026-03-21T14:00:00.000Z',
+        scheduledEnd: '2026-03-21T16:00:00.000Z',
+        status: 'scheduled',
+        executionStatus: 'running',
+      },
+      {
+        entryId: 'entry-finished',
+        clientName: 'Jamie Finished',
+        siteLabel: 'Finished hedge trim',
+        address: '20 Finished St',
+        scheduledStart: '2026-03-20T14:00:00.000Z',
+        scheduledEnd: '2026-03-20T16:00:00.000Z',
+        status: 'scheduled',
+        executionStatus: 'completed',
+      },
+    ];
+    await facade.loadBoard();
+
+    expect(facade.loggedJobOptions()).toHaveLength(2);
+    expect(facade.visibleLoggedJobOptions()).toEqual([]);
   });
 
   it('marks scheduled history entries as completed and refreshes board', async () => {

@@ -226,6 +226,12 @@ export class StartNextJobFacade implements OnDestroy {
     const selectedEntryId = this.linkedJobEntryIdValue().trim();
     const activeLinkedIds = this.activeLinkedJobEntryIds();
     return this.loggedJobOptions().filter((option) => {
+      if (
+        option.executionStatus === 'running' ||
+        option.executionStatus === 'completed'
+      ) {
+        return false;
+      }
       if (activeLinkedIds.has(option.entryId)) {
         return false;
       }
@@ -1009,40 +1015,10 @@ export class StartNextJobFacade implements OnDestroy {
     try {
       const result = await this.employeesData.createStartNextJobAssignment(payload, actorRole);
       this.applyHistoryUpserts(result.createdHistory);
-      let runStarted = false;
-      if (this.isStartNowMode() && result.createdHistory.length) {
-        try {
-          const lifecycle = await this.employeesData.startAssignmentRun(
-            result.createdHistory[0]!.id,
-            actorRole,
-          );
-          this.applyHistoryUpserts(lifecycle.updatedHistory);
-          runStarted = true;
-        } catch (error) {
-          const reason = this.resolveMutationErrorMessage(
-            error,
-            'Unable to start the run automatically.',
-          );
-          this.saveState.set('success');
-          this.saveMessage.set(
-            `Assignment saved for ${result.createdHistory.length} crew member(s), but live start failed: ${reason}`,
-          );
-          this.resetDraftAfterSave();
-          await this.reconcileAfterMutation(
-            'Assignment saved, but board refresh failed. Click Retry if values look stale.',
-          );
-          return true;
-        }
-      }
       this.saveState.set('success');
-      if (runStarted) {
+      if (result.runStartedAt) {
         this.saveMessage.set(
-          `Assignment started live for ${result.createdHistory.length} crew member(s).`,
-        );
-      } else if (this.isStartNowMode()) {
-          runStarted = false;
-        this.saveMessage.set(
-          `Assignment saved for ${result.createdHistory.length} crew member(s). Start run from Scheduled history.`,
+          `Job started with ${result.createdHistory.length} crew member(s).`,
         );
       } else {
         this.saveMessage.set(`Assignment saved for ${result.createdHistory.length} crew member(s).`);
@@ -1910,6 +1886,7 @@ export class StartNextJobFacade implements OnDestroy {
       scheduledStart: toIsoDateTime(this.scheduledStartControl.value),
       scheduledEnd: toIsoDateTime(this.scheduledEndControl.value),
       employeeIds: this.selectedEmployeeIds(),
+      startImmediately: this.isStartNowMode(),
       jobEntryId: linkedEntryId && linkedEntryId !== MANUAL_JOB_MODE ? linkedEntryId : null,
       continuityCategory: includeContinuity ? continuityCategory : null,
       continuityReason: includeContinuity ? continuityReason : null,
