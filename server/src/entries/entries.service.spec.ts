@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import type { CreateEntryDto } from './dto/create-entry.dto';
 import { EntriesService } from './entries.service';
 import type { EntriesRepository } from './entries.repository';
@@ -5,12 +6,17 @@ import type { StoredEntry } from './entries.types';
 
 class FakeEntriesRepository {
   snapshot: StoredEntry[] = [];
+  failNextSave = false;
 
   loadEntries(): Promise<StoredEntry[]> {
     return Promise.resolve(this.snapshot);
   }
 
   saveEntries(entries: StoredEntry[]): Promise<void> {
+    if (this.failNextSave) {
+      this.failNextSave = false;
+      return Promise.reject(new Error('Entry save failed'));
+    }
     this.snapshot = [...entries];
     return Promise.resolve();
   }
@@ -413,5 +419,80 @@ describe('EntriesService', () => {
     expect(execution?.totalHours).toBe(6.5);
     expect(execution?.completionNote).toContain('extra cleanup');
     expect(execution?.crew).toHaveLength(2);
+  });
+
+  it('shows a linked job as running and prevents restarting a completed job', async () => {
+    const created = await service.createEntry(createPayload());
+    await service.applyExecutionRunning(created.id, {
+      startedAt: '2026-03-06T13:05:00Z',
+      crew: [{ employeeId: 'emp-1', fullName: 'Alex Stone', hoursWorked: 0 }],
+    });
+
+    expect(
+      service.getClientDetails('4385551111::123 pine').history[0]?.execution,
+    ).toMatchObject({
+      status: 'running',
+      startedAt: '2026-03-06T13:05:00Z',
+      endedAt: null,
+      totalHours: 0,
+      crew: [{ employeeId: 'emp-1', fullName: 'Alex Stone', hoursWorked: 0 }],
+    });
+
+    await service.applyExecutionCompletion(created.id, {
+      startedAt: '2026-03-06T13:05:00Z',
+      endedAt: '2026-03-06T16:22:00Z',
+      completionNote: null,
+      completedByRole: 'owner',
+      crew: [
+        { employeeId: 'emp-1', fullName: 'Alex Stone', hoursWorked: 3.25 },
+      ],
+    });
+    await expect(
+      service.applyExecutionRunning(created.id, {
+        startedAt: '2026-03-06T13:05:00Z',
+        crew: [],
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('does not expose running execution when saving it fails', async () => {
+    const created = await service.createEntry(createPayload());
+    repository.failNextSave = true;
+
+    await expect(
+      service.applyExecutionRunning(created.id, {
+        startedAt: '2026-03-06T13:05:00Z',
+        crew: [],
+      }),
+    ).rejects.toThrow('Entry save failed');
+
+    expect(service.listEntries()[0]?.execution).toBeUndefined();
+  });
+
+  it('protects a running job from editing, reopening, rescheduling, or deletion', async () => {
+    const created = await service.createEntry(
+      createPayload({
+        execution: {
+          status: 'running',
+          startedAt: '2026-03-06T13:05:00Z',
+          endedAt: null,
+          totalHours: 0,
+          crew: [],
+          updatedAt: '2026-03-06T13:05:00Z',
+        },
+      }),
+    );
+
+    await expect(
+      service.updateEntry(created.id, createPayload()),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      service.updateSalesStatus(created.id, { salesStatus: 'open' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.deleteEntry(created.id)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(service.listEntries()).toHaveLength(1);
+    expect(service.listEntries()[0]?.execution?.status).toBe('running');
   });
 });

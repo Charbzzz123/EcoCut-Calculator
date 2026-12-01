@@ -78,6 +78,15 @@ export interface UpdateSalesStatusDto {
   followUpNote?: string | null;
 }
 
+export interface EntryExecutionRunningPayload {
+  startedAt: string;
+  crew: {
+    employeeId: string;
+    fullName: string;
+    hoursWorked: number;
+  }[];
+}
+
 export interface EntryExecutionCompletionPayload {
   startedAt: string | null;
   endedAt: string;

@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  ConflictException,
   Logger,
   NotFoundException,
   OnModuleInit,
@@ -22,6 +23,7 @@ import { EntriesRepository } from './entries.repository';
 import type {
   ClientDetail,
   EntryExecutionCompletionPayload,
+  EntryExecutionRunningPayload,
   ClientMatchReason,
   ClientMatchResult,
   ClientSummary,
@@ -251,6 +253,11 @@ export class EntriesService implements OnModuleInit {
       throw new NotFoundException(`Entry ${entryId} not found`);
     }
     const preserved = this.entries[index];
+    if (preserved.execution?.status === 'running') {
+      throw new ConflictException(
+        `In-progress job ${entryId} cannot be edited until its run ends`,
+      );
+    }
     const updated: StoredEntry = {
       ...payload,
       id: preserved.id,
@@ -284,6 +291,15 @@ export class EntriesService implements OnModuleInit {
       throw new BadRequestException(`Invalid salesStatus: ${targetStatus}`);
     }
     const current = this.entries[index];
+    if (
+      current.execution?.status === 'running' &&
+      (targetStatus !== this.resolveSalesStatus(current) ||
+        update.calendar !== undefined)
+    ) {
+      throw new ConflictException(
+        'In-progress jobs cannot change status or schedule until the run ends.',
+      );
+    }
     if (
       current.execution?.status === 'completed' &&
       this.resolveSalesStatus(current) !== targetStatus
@@ -345,6 +361,45 @@ export class EntriesService implements OnModuleInit {
     return updated;
   }
 
+  async applyExecutionRunning(
+    entryId: string,
+    payload: EntryExecutionRunningPayload,
+  ): Promise<StoredEntry> {
+    const index = this.entries.findIndex((entry) => entry.id === entryId);
+    if (index === -1) {
+      throw new NotFoundException(`Entry ${entryId} not found`);
+    }
+
+    const current = this.entries[index];
+    if (current.execution?.status === 'completed') {
+      throw new ConflictException(
+        `Completed entry ${entryId} cannot be restarted`,
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    const crew = payload.crew.map((member) => ({ ...member }));
+    const updated: StoredEntry = {
+      ...current,
+      execution: {
+        status: 'running',
+        startedAt: payload.startedAt,
+        endedAt: null,
+        completionNote: null,
+        completedByRole: null,
+        totalHours: crew.reduce((sum, member) => sum + member.hoursWorked, 0),
+        crew,
+        updatedAt: nowIso,
+      },
+    };
+    const updatedEntries = [...this.entries];
+    updatedEntries[index] = updated;
+    await this.repository.saveEntries(updatedEntries);
+    this.entries = updatedEntries;
+    this.rebuildClientSummaries();
+    return updated;
+  }
+
   async applyExecutionCompletion(
     entryId: string,
     payload: EntryExecutionCompletionPayload,
@@ -377,19 +432,27 @@ export class EntriesService implements OnModuleInit {
       ...current,
       execution: nextExecution,
     };
-    this.entries[index] = updated;
-    await this.repository.saveEntries(this.entries);
+    const updatedEntries = [...this.entries];
+    updatedEntries[index] = updated;
+    await this.repository.saveEntries(updatedEntries);
+    this.entries = updatedEntries;
     this.rebuildClientSummaries();
     return updated;
   }
 
   async deleteEntry(entryId: string): Promise<void> {
-    const initialLength = this.entries.length;
-    this.entries = this.entries.filter((entry) => entry.id !== entryId);
-    if (this.entries.length === initialLength) {
+    const current = this.entries.find((entry) => entry.id === entryId);
+    if (!current) {
       throw new NotFoundException(`Entry ${entryId} not found`);
     }
-    await this.repository.saveEntries(this.entries);
+    if (current.execution?.status === 'running') {
+      throw new ConflictException(
+        `In-progress job ${entryId} cannot be deleted until its run ends`,
+      );
+    }
+    const updatedEntries = this.entries.filter((entry) => entry.id !== entryId);
+    await this.repository.saveEntries(updatedEntries);
+    this.entries = updatedEntries;
     this.rebuildClientSummaries();
   }
 

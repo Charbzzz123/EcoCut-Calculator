@@ -419,18 +419,18 @@ export class EmployeesService implements OnModuleInit {
         `Entry "${entryId}" is not part of an assignment run.`,
       );
     }
+    const assignmentId = existing.assignmentId;
 
     const assignmentEntries = this.snapshot.history.filter(
       (entry) =>
-        entry.assignmentId === existing.assignmentId &&
-        entry.status === 'scheduled',
+        entry.assignmentId === assignmentId && entry.status === 'scheduled',
     );
     const activeEntries = assignmentEntries.filter((entry) =>
       this.isRunActive(entry),
     );
     if (activeEntries.length) {
       throw new ConflictException(
-        `Assignment "${existing.assignmentId}" is already active.`,
+        `Assignment "${assignmentId}" is already active.`,
       );
     }
 
@@ -440,7 +440,7 @@ export class EmployeesService implements OnModuleInit {
     const blockingActiveEntry = this.snapshot.history.find(
       (entry) =>
         this.isRunActive(entry) &&
-        entry.assignmentId !== existing.assignmentId &&
+        entry.assignmentId !== assignmentId &&
         assignmentEmployeeIds.has(entry.employeeId),
     );
     if (blockingActiveEntry) {
@@ -452,6 +452,7 @@ export class EmployeesService implements OnModuleInit {
       );
     }
 
+    const previousSnapshot = this.snapshot;
     const nowIso = new Date().toISOString();
     const updatedHistory = assignmentEntries.map((entry) => ({
       ...entry,
@@ -493,10 +494,12 @@ export class EmployeesService implements OnModuleInit {
           : employee,
       ),
     };
-    await this.persistSnapshot();
+    await this.persistSnapshotAndSyncLinkedEntry(previousSnapshot, () =>
+      this.syncLinkedEntryExecution(assignmentId, nowIso, actorRole, null),
+    );
 
     return {
-      assignmentId: existing.assignmentId,
+      assignmentId,
       runStartedAt: nowIso,
       runEndedAt: null,
       updatedHistory,
@@ -521,19 +524,21 @@ export class EmployeesService implements OnModuleInit {
         `Entry "${entryId}" is not part of an assignment run.`,
       );
     }
+    const assignmentId = existing.assignmentId;
 
     const activeRunEntries = this.snapshot.history.filter(
       (entry) =>
-        entry.assignmentId === existing.assignmentId &&
+        entry.assignmentId === assignmentId &&
         entry.status === 'scheduled' &&
         this.isRunActive(entry),
     );
     if (!activeRunEntries.length) {
       throw new ConflictException(
-        `Assignment "${existing.assignmentId}" is not currently active.`,
+        `Assignment "${assignmentId}" is not currently active.`,
       );
     }
 
+    const previousSnapshot = this.snapshot;
     const normalizedCompletionNote = completionNote?.trim() || null;
     const nowIso = new Date().toISOString();
     const nowTimestamp = toTimestamp(nowIso);
@@ -595,16 +600,17 @@ export class EmployeesService implements OnModuleInit {
           : employee,
       ),
     };
-    await this.persistSnapshot();
-    await this.syncLinkedEntryCompletion(
-      existing.assignmentId,
-      nowIso,
-      actorRole,
-      normalizedCompletionNote,
+    await this.persistSnapshotAndSyncLinkedEntry(previousSnapshot, () =>
+      this.syncLinkedEntryExecution(
+        assignmentId,
+        nowIso,
+        actorRole,
+        normalizedCompletionNote,
+      ),
     );
 
     return {
-      assignmentId: existing.assignmentId,
+      assignmentId,
       runStartedAt: activeRunEntries[0]?.runStartedAt ?? null,
       runEndedAt: nowIso,
       updatedHistory,
@@ -629,10 +635,12 @@ export class EmployeesService implements OnModuleInit {
         `Entry "${entryId}" is not part of an assignment run.`,
       );
     }
+    const assignmentId = existing.assignmentId;
     if (!this.isRunActive(existing)) {
       throw new ConflictException(`Entry "${entryId}" is not active in a run.`);
     }
 
+    const previousSnapshot = this.snapshot;
     const nowIso = new Date().toISOString();
     const nowTimestamp = toTimestamp(nowIso);
     const runStartTimestamp =
@@ -658,7 +666,7 @@ export class EmployeesService implements OnModuleInit {
       existing.runStartedAt ??
       this.snapshot.history.find(
         (entry) =>
-          entry.assignmentId === existing.assignmentId &&
+          entry.assignmentId === assignmentId &&
           entry.status === 'scheduled' &&
           entry.runStartedAt &&
           !entry.runEndedAt,
@@ -693,25 +701,18 @@ export class EmployeesService implements OnModuleInit {
           : employee,
       ),
     };
-    await this.persistSnapshot();
+    await this.persistSnapshotAndSyncLinkedEntry(previousSnapshot, () =>
+      this.syncLinkedEntryExecution(assignmentId, nowIso, actorRole, reason),
+    );
 
     const remainingActiveEntries = this.snapshot.history.filter(
       (entry) =>
-        entry.assignmentId === existing.assignmentId &&
+        entry.assignmentId === assignmentId &&
         entry.status === 'scheduled' &&
         this.isRunActive(entry),
     );
-    if (!remainingActiveEntries.length) {
-      await this.syncLinkedEntryCompletion(
-        existing.assignmentId,
-        nowIso,
-        actorRole,
-        reason,
-      );
-    }
-
     return {
-      assignmentId: existing.assignmentId,
+      assignmentId,
       runStartedAt: assignmentRunStart,
       runEndedAt: remainingActiveEntries.length ? null : nowIso,
       updatedHistory: [updatedHistoryEntry],
@@ -2140,7 +2141,7 @@ export class EmployeesService implements OnModuleInit {
     };
   }
 
-  private async syncLinkedEntryCompletion(
+  private async syncLinkedEntryExecution(
     assignmentId: string,
     endedAt: string,
     actorRole: EmployeeOperatorRole,
@@ -2161,10 +2162,17 @@ export class EmployeesService implements OnModuleInit {
       return;
     }
 
-    const completedEntries = assignmentEntries.filter(
-      (entry) => entry.status === 'completed',
+    const activeEntries = assignmentEntries.filter((entry) =>
+      this.isRunActive(entry),
     );
-    if (!completedEntries.length) {
+    const completedEntries = assignmentEntries.filter(
+      (entry) =>
+        entry.status === 'completed' &&
+        Boolean(entry.runStartedAt) &&
+        Boolean(entry.runEndedAt),
+    );
+    const trackedEntries = [...activeEntries, ...completedEntries];
+    if (!trackedEntries.length) {
       return;
     }
 
@@ -2172,57 +2180,74 @@ export class EmployeesService implements OnModuleInit {
       string,
       { employeeId: string; fullName: string; hoursWorked: number }
     >();
-    for (const entry of completedEntries) {
+    for (const entry of trackedEntries) {
       const existingCrew = crewByEmployee.get(entry.employeeId);
       const employeeName =
         this.snapshot.roster.find(
           (employee) => employee.id === entry.employeeId,
         )?.fullName ?? entry.employeeId;
+      const hoursWorked = entry.status === 'completed' ? entry.hoursWorked : 0;
       if (!existingCrew) {
         crewByEmployee.set(entry.employeeId, {
           employeeId: entry.employeeId,
           fullName: employeeName,
-          hoursWorked: entry.hoursWorked,
+          hoursWorked,
         });
         continue;
       }
-      existingCrew.hoursWorked += entry.hoursWorked;
+      existingCrew.hoursWorked += hoursWorked;
     }
 
-    const startedAt = completedEntries.reduce<string | null>(
-      (earliest, entry) => {
-        const candidate = entry.runStartedAt ?? entry.scheduledStart;
-        if (!earliest) {
-          return candidate;
-        }
-        return toTimestamp(candidate) < toTimestamp(earliest)
-          ? candidate
-          : earliest;
-      },
-      null,
-    );
+    const startedAt = trackedEntries
+      .map((entry) => entry.runStartedAt)
+      .filter((value): value is string => Boolean(value))
+      .sort((left, right) => toTimestamp(left) - toTimestamp(right))[0];
+    if (!startedAt) {
+      throw new ConflictException(
+        `Assignment "${assignmentId}" has no recorded run start time.`,
+      );
+    }
 
     const crew = Array.from(crewByEmployee.values()).map((member) => ({
       ...member,
       hoursWorked: Math.round(member.hoursWorked * 100) / 100,
     }));
 
-    try {
-      await this.entriesService.applyExecutionCompletion(linkedJobEntryId, {
+    if (activeEntries.length) {
+      await this.entriesService.applyExecutionRunning(linkedJobEntryId, {
         startedAt,
-        endedAt,
-        completionNote,
-        completedByRole: actorRole,
         crew,
       });
+      return;
+    }
+
+    await this.entriesService.applyExecutionCompletion(linkedJobEntryId, {
+      startedAt,
+      endedAt,
+      completionNote,
+      completedByRole: actorRole,
+      crew,
+    });
+  }
+
+  private async persistSnapshotAndSyncLinkedEntry(
+    previousSnapshot: EmployeesSnapshot,
+    syncLinkedEntry: () => Promise<void>,
+  ): Promise<void> {
+    try {
+      await this.persistSnapshot();
+      await syncLinkedEntry();
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : 'Unknown completion sync error';
-      this.logger.warn(
-        `Could not sync completion details for linked entry "${linkedJobEntryId}" (${assignmentId}): ${message}`,
-      );
+      this.snapshot = previousSnapshot;
+      try {
+        await this.persistSnapshot();
+      } catch (rollbackError) {
+        this.logger.error(
+          'Could not roll back employee state after linked job synchronization failed.',
+          rollbackError instanceof Error ? rollbackError.stack : undefined,
+        );
+      }
+      throw error;
     }
   }
 
