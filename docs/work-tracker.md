@@ -172,7 +172,7 @@ The [production roadmap](production-roadmap.md) holds milestone gates. Keep this
 | DATA-2 | Define storage migration path                      | —     | Entries already use SQLite. Normalize paths, schema migrations, backup/restore, and compare managed PostgreSQL against a single VM before changing engines.                                                                                                                                        |
 | CRM-1  | Track opportunity outcomes and client relationship | —     | Persist filterable Open / Accepted / Not proceeding statuses per opportunity; show Lead / Customer per client, open counts, status actions, and a safe legacy-data backfill. Keep calendar and execution states separate.                                                                          |
 | JX-8   | Fix live job execution status sync                 | —     | **Completed 2026-11-29.** Starting a run now shows In progress on the linked client job; early crew clock-out keeps it active; final run end syncs actual start/end, crew hours, and completion. Failed linked updates roll back the crew change. Verified unit, server, build, and browser flows. |
-| JX-9   | Support assigning crew on job day                  | —     | **Depends on JX-8.** Let accepted jobs be scheduled without a fixed crew; assign available employees when work starts, while preserving availability/conflict checks and accurate job and employee stats.                                                                                          |
+| JX-9   | Support assigning crew on job day                  | —     | **Completed 2026-12-01.** Accepted dated jobs can remain unassigned until dispatch. Start Next Job now filters out open, declined, undated, active, and finished client jobs; it validates employee availability against the server start time and saves crew clock-ins with the linked In progress state as one operation. Failed client sync rolls back crew history and hours. Verified service, UI, and browser flows. |
 
 ### JX Plan Detail (freeze this before coding)
 
@@ -284,6 +284,20 @@ Use this as the source of truth if chat context resets.
 - **Done when**
   - Job board, client history, and stored execution state agree before and after refresh.
   - Tests cover a full run, multiple crew, early clock-out, and linked-state write failures.
+
+#### JX-9 - Assign crew on job day
+
+- **Status**: Completed on 2026-12-01.
+- Accepted client jobs keep their calendar booking without reserving employees; jobs without a date remain in To schedule and cannot be dispatched.
+- Start Next Job offers only accepted, dated, unfinished jobs. Open and not-proceeding opportunities cannot be linked to crew dispatch.
+- At `Start now`, the server sets the actual start time, checks every selected employee is active and has no overlapping scheduled or active work, records history and clock-ins, and synchronizes the client job to In progress.
+- Start-now persistence rolls back employee history/hours if the linked client execution update fails. `Schedule later` retains its planned-time behavior.
+- **Acceptance examples**:
+  - An accepted dated job with no crew appears in the picker and remains without employee history until dispatch.
+  - An open or declined lead, accepted job without a date, or already running/finished client job cannot be dispatched.
+  - Inactive employees, employees already running another job, and overlapping scheduled assignments block the operation; duplicate employee IDs are normalized.
+  - A successful start records one common actual start time for the crew and marks the client job In progress; sync failure leaves no new crew assignment or clock-in.
+- **Verification**: service tests cover filters, conflicts, atomic start, and rollback; focused Angular tests cover payload and feedback; Playwright verifies the accepted dated job from selection through live client execution.
 
 ### Historical broadcast requirements (delivery retired from product scope)
 

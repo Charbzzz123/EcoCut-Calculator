@@ -33,6 +33,34 @@ flowchart LR
 4. There is no declared production deployment, migration runner, global request validation policy, centralized telemetry, or operations runbook in this repository yet.
 5. CI checks frontend, server, and browser tests, but deployment and post-deploy verification have not been automated.
 
+## Starting a dated client job
+
+Accepted client calendar jobs can remain without an employee assignment until dispatch. The UI picker offers accepted, dated jobs and hides jobs that are already running or completed. The operator chooses the crew in Start Next Job; the API rechecks the client job and employee availability at the actual server start time.
+
+```mermaid
+sequenceDiagram
+  actor Operator
+  participant UI as Start Next Job
+  participant Employees as Employees API
+  participant Entries as EntriesService
+  participant StaffDB as Employees SQLite
+  participant ClientDB as Entries SQLite
+  Operator->>UI: Choose accepted dated job and available crew
+  UI->>Employees: POST assignment with startImmediately
+  Employees->>Employees: Validate job and crew availability
+  Employees->>StaffDB: Save crew history and clock-in
+  Employees->>Entries: Mark client job In progress with crew
+  alt Client update succeeds
+    Entries->>ClientDB: Save execution state
+    Employees-->>UI: Return started crew records
+  else Client update fails
+    Employees->>StaffDB: Restore previous crew snapshot
+    Employees-->>UI: Return error; no active assignment
+  end
+```
+
+The employee and client records are held in separate SQLite stores, so this is coordinated rollback rather than a cross-database transaction. If rollback persistence itself fails, the server logs an error; this remains an operational risk until storage is consolidated or coordinated transactions are introduced.
+
 ## Next architecture views
 
 ### How saving an entry works today
