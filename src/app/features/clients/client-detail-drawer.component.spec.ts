@@ -281,6 +281,37 @@ describe('ClientDetailDrawerComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('To schedule');
   });
 
+  it('shows a live run separately from accepted and finished work', () => {
+    fixture.componentInstance.state = 'ready';
+    fixture.componentInstance.client = { ...detail, relationshipStatus: 'customer' };
+    fixture.componentInstance.detail = {
+      ...detail,
+      history: [
+        {
+          ...detail.history[0],
+          salesStatus: 'accepted',
+          execution: {
+            ...detail.history[0]!.execution!,
+            status: 'running',
+            endedAt: null,
+            completionNote: null,
+            totalHours: 0,
+            crew: [{ employeeId: 'emp-1', fullName: 'Alex Stone', hoursWorked: 0 }],
+          },
+        },
+      ],
+    };
+
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('In progress');
+    expect(fixture.nativeElement.textContent).toContain('Started');
+    expect(fixture.nativeElement.textContent).toContain('finish the run before changing it');
+    expect(fixture.nativeElement.textContent).not.toContain('Finished');
+    expect(fixture.nativeElement.querySelector('[aria-label="Reopen Hedge Trimming"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.history__actions button')).toBeNull();
+  });
+
   it('emits client updates when editing form is saved', () => {
     const updateSpy = vi.fn();
     fixture.componentInstance.updateClient.subscribe(updateSpy);
