@@ -10,7 +10,7 @@ EcoCut is an internal operations workspace for recording leads and customers, sc
 
 ## Lead and customer stages
 
-An opportunity has one current `salesStatus`: **Open**, **Accepted**, or **Not proceeding**. Reopening changes its current status to Open; the client book does not keep a customer-facing timeline of status changes. Detailed change logs, if needed, belong in application audit logs. Execution states (**Scheduled**, **In progress**, **Completed**) remain separate.
+An opportunity has one current `salesStatus`: **Open**, **Accepted**, or **Not proceeding**. Reopening changes its current status to Open; the client book does not keep a customer-facing timeline of status changes. Detailed change logs, if needed, belong in application audit logs. Execution states (**Scheduled**, **In progress**, **Completed**) remain separate. Starting a crew run immediately marks its linked client job **In progress**; the job stays active if a crew member clocks out early and becomes **Completed** only when the run ends. Actual start/end times and tracked crew hours appear in the client history. While a run is active, the job cannot be edited, rescheduled, reopened, or deleted. A failed linked-job update must not leave the crew run falsely reported as started or finished.
 
 The client relationship is derived from current opportunity statuses: **Customer** if any opportunity is Accepted; otherwise **Lead** if at least one is Open; otherwise **Inactive** when all are Not proceeding. Reopening changes the relationship dynamically. A completed job cannot be reopened; create a new copy for next year instead. The copy reuses the existing job form with prior details prefilled and editable, and creates a separate accepted, scheduled job.
 
