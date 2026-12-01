@@ -6,6 +6,8 @@ export interface CreateStartNextJobAssignmentDto {
   scheduledStart: string;
   scheduledEnd: string;
   employeeIds: string[];
+  /** Starts and clocks in the selected crew immediately after validation. */
+  startImmediately?: boolean;
   jobEntryId?: string | null;
   continuityCategory?: EmployeeContinuityCategory | null;
   continuityReason?: string | null;
