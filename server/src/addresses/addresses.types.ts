@@ -1,7 +1,6 @@
 export type AddressUsageMetric =
   | 'autocomplete_requests'
-  | 'place_details_requests'
-  | 'address_validation_requests';
+  | 'place_details_requests';
 
 export interface AddressSuggestion {
   readonly id: string;
@@ -24,13 +23,11 @@ export interface NormalizedAddress {
 export interface AddressUsageCaps {
   readonly autocompleteRequests: number;
   readonly placeDetailsRequests: number;
-  readonly addressValidationRequests: number;
 }
 
 export interface AddressUsageCounts {
   readonly autocompleteRequests: number;
   readonly placeDetailsRequests: number;
-  readonly addressValidationRequests: number;
 }
 
 export interface AddressUsageSnapshot {

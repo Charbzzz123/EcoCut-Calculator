@@ -68,22 +68,28 @@ export class AddressesService {
       };
     }
 
-    if (usage.counts.autocompleteRequests >= usage.caps.autocompleteRequests) {
-      return {
-        status: 'quota_reached',
-        suggestions: [],
-        usage,
-        message:
-          'Monthly autocomplete cap reached. Address search is paused until reset.',
-      };
-    }
-
     if (!this.isGoogleConfigured()) {
       return {
         status: 'provider_unconfigured',
         suggestions: [],
         usage,
         message: 'Address provider is not configured yet.',
+      };
+    }
+
+    if (
+      !this.usageRepository.tryReserveRequest(
+        usage.monthKey,
+        'autocomplete_requests',
+        usage.caps.autocompleteRequests,
+      )
+    ) {
+      return {
+        status: 'quota_reached',
+        suggestions: [],
+        usage: this.getUsageSnapshot(),
+        message:
+          'Monthly autocomplete cap reached. Address search is paused until reset.',
       };
     }
 
@@ -117,7 +123,6 @@ export class AddressesService {
         };
       }
 
-      this.incrementUsage('autocomplete_requests');
       const payload = (await response.json()) as GoogleAutocompleteResponse;
       const suggestions = this.mapAutocompleteSuggestions(payload);
 
@@ -154,22 +159,27 @@ export class AddressesService {
       };
     }
 
-    if (usage.counts.placeDetailsRequests >= usage.caps.placeDetailsRequests) {
-      return {
-        verified: false,
-        status: 'quota_reached',
-        usage,
-        message:
-          'Monthly address validation cap reached. Try again after reset.',
-      };
-    }
-
     if (!this.isGoogleConfigured()) {
       return {
         verified: false,
         status: 'provider_unconfigured',
         usage,
         message: 'Address provider is not configured yet.',
+      };
+    }
+
+    if (
+      !this.usageRepository.tryReserveRequest(
+        usage.monthKey,
+        'place_details_requests',
+        usage.caps.placeDetailsRequests,
+      )
+    ) {
+      return {
+        verified: false,
+        status: 'quota_reached',
+        usage: this.getUsageSnapshot(),
+        message: 'Monthly address details cap reached. Try again after reset.',
       };
     }
 
@@ -204,7 +214,6 @@ export class AddressesService {
         };
       }
 
-      this.incrementUsage('place_details_requests');
       const payload = (await response.json()) as GooglePlaceDetailsResponse;
       const normalized = this.normalizeAddress(payload);
 
@@ -346,16 +355,6 @@ export class AddressesService {
     return component?.shortText?.trim() ?? component?.longText?.trim() ?? '';
   }
 
-  private incrementUsage(
-    metric:
-      | 'autocomplete_requests'
-      | 'place_details_requests'
-      | 'address_validation_requests',
-  ): void {
-    const monthKey = this.currentMonthKey();
-    this.usageRepository.increment(monthKey, metric, 1);
-  }
-
   private getUsageSnapshot(): AddressUsageSnapshot {
     const monthKey = this.currentMonthKey();
     const countsByMetric = this.usageRepository.getMonthlyCounts(monthKey);
@@ -364,13 +363,11 @@ export class AddressesService {
     const counts: AddressUsageCounts = {
       autocompleteRequests: countsByMetric.autocomplete_requests,
       placeDetailsRequests: countsByMetric.place_details_requests,
-      addressValidationRequests: countsByMetric.address_validation_requests,
     };
 
     const caps: AddressUsageCaps = {
       autocompleteRequests: capsByMetricName.autocompleteRequests.cap,
       placeDetailsRequests: capsByMetricName.placeDetailsRequests.cap,
-      addressValidationRequests: capsByMetricName.addressValidationRequests.cap,
     };
 
     const percentages = [
@@ -381,10 +378,6 @@ export class AddressesService {
       this.computePercentage(
         counts.placeDetailsRequests,
         caps.placeDetailsRequests,
-      ),
-      this.computePercentage(
-        counts.addressValidationRequests,
-        caps.addressValidationRequests,
       ),
     ];
 
@@ -418,23 +411,15 @@ export class AddressesService {
       readonly metric: 'place_details_requests';
       readonly cap: number;
     };
-    readonly addressValidationRequests: {
-      readonly metric: 'address_validation_requests';
-      readonly cap: number;
-    };
   } {
     return {
       autocompleteRequests: {
         metric: 'autocomplete_requests',
-        cap: this.readPositiveIntEnv('ADDRESS_AUTOCOMPLETE_CAP_MONTHLY', 10000),
+        cap: this.readPositiveIntEnv('ADDRESS_AUTOCOMPLETE_CAP_MONTHLY', 1000),
       },
       placeDetailsRequests: {
         metric: 'place_details_requests',
-        cap: this.readPositiveIntEnv('ADDRESS_DETAILS_CAP_MONTHLY', 10000),
-      },
-      addressValidationRequests: {
-        metric: 'address_validation_requests',
-        cap: this.readPositiveIntEnv('ADDRESS_VALIDATION_CAP_MONTHLY', 5000),
+        cap: this.readPositiveIntEnv('ADDRESS_DETAILS_CAP_MONTHLY', 1000),
       },
     };
   }

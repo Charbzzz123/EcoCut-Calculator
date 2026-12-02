@@ -20,7 +20,7 @@ export class AddressesUsageRepository implements OnModuleDestroy {
   );
   private readonly db: Database.Database;
   private readonly selectMonthlyStmt: Database.Statement;
-  private readonly upsertStmt: Database.Statement;
+  private readonly reserveStmt: Database.Statement;
 
   constructor() {
     mkdirSync(dirname(this.dbPath), { recursive: true });
@@ -43,12 +43,13 @@ export class AddressesUsageRepository implements OnModuleDestroy {
     this.selectMonthlyStmt = this.db.prepare(
       'SELECT metric, count FROM address_usage WHERE month_key = ?',
     );
-    this.upsertStmt = this.db.prepare(
+    this.reserveStmt = this.db.prepare(
       `INSERT INTO address_usage (month_key, metric, count, updated_at)
-       VALUES (?, ?, ?, ?)
+       VALUES (?, ?, 1, ?)
        ON CONFLICT(month_key, metric) DO UPDATE SET
-         count = excluded.count,
-         updated_at = excluded.updated_at`,
+         count = address_usage.count + 1,
+         updated_at = excluded.updated_at
+       WHERE address_usage.count < ?`,
     );
   }
 
@@ -57,7 +58,6 @@ export class AddressesUsageRepository implements OnModuleDestroy {
     const baseline: Record<AddressUsageMetric, number> = {
       autocomplete_requests: 0,
       place_details_requests: 0,
-      address_validation_requests: 0,
     };
 
     for (const row of rows) {
@@ -67,24 +67,28 @@ export class AddressesUsageRepository implements OnModuleDestroy {
     return baseline;
   }
 
-  increment(monthKey: string, metric: AddressUsageMetric, amount = 1): number {
-    const counts = this.getMonthlyCounts(monthKey);
-    const nextValue = counts[metric] + amount;
-    this.persist(monthKey, metric, nextValue);
-    return nextValue;
-  }
-
-  private persist(
+  tryReserveRequest(
     monthKey: string,
     metric: AddressUsageMetric,
-    value: number,
-  ): void {
+    cap: number,
+  ): boolean {
+    if (!Number.isSafeInteger(cap) || cap < 1) {
+      throw new Error(`Invalid monthly cap for ${metric}.`);
+    }
+
     try {
-      this.upsertStmt.run(monthKey, metric, value, new Date().toISOString());
+      const result = this.reserveStmt.run(
+        monthKey,
+        metric,
+        new Date().toISOString(),
+        cap,
+      );
+      return result.changes === 1;
     } catch (error) {
       this.logger.warn(
-        `Failed to persist address usage for ${metric}: ${this.stringifyError(error)}`,
+        `Failed to reserve address usage for ${metric}: ${this.stringifyError(error)}`,
       );
+      throw error;
     }
   }
 
