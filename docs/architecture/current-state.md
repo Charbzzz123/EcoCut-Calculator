@@ -1,6 +1,6 @@
 # EcoCut System Design Guide
 
-Status: observed implementation, 2026-10-02. This describes the code in the repository, not a target deployment.
+Status: observed implementation, 2026-12-02. This describes the code in the repository, not a target deployment.
 
 ```mermaid
 flowchart LR
@@ -29,8 +29,8 @@ flowchart LR
 
 1. `server/src/main.ts` creates a Nest app and listens on a port; it does not establish operator authentication. Employee endpoints accept a client-supplied `x-operator-role` header. Treat this as a demo role switch, not production authorization. Do not expose write endpoints to the public until identity and server-side permissions are implemented and verified.
 2. SQLite files need persistent storage, a single-writer deployment plan, verified online backups, and tested restore. Ephemeral service filesystems cannot be the source of truth.
-3. Seed employee data and default database paths need an explicit environment policy before production. The `.env.example` template now documents `EMPLOYEES_DB_PATH`; runtime path handling still needs verification.
-4. There is no declared production deployment, migration runner, global request validation policy, centralized telemetry, or operations runbook in this repository yet.
+3. Employee data has a code seed and each database path can be overridden through environment variables; decide whether seeded employees belong in a production environment before deployment.
+4. There is no declared production deployment, general-purpose migration runner, global request validation policy, or centralized telemetry in this repository. Operational guidance is in the [Quo Chats runbook](../runbooks/quo-chats.md); other provider-specific runbooks may still be needed as deployment is planned.
 5. CI checks frontend, server, and browser tests, but deployment and post-deploy verification have not been automated.
 
 ## Starting a dated client job
@@ -60,6 +60,37 @@ sequenceDiagram
 ```
 
 The employee and client records are held in separate SQLite stores, so this is coordinated rollback rather than a cross-database transaction. If rollback persistence itself fails, the server logs an error; this remains an operational risk until storage is consolidated or coordinated transactions are introduced.
+
+## Quo Chats mirror and webhook flow
+
+Chats is a read-only mirror. The same communications module also contains the Broadcast delivery routes; no chat reply/send route exists. Chat history sync calls Quo and persists conversations, messages, cursors, contacts, links, and request counts in the communications database. A Quo webhook can update the same mirror immediately.
+
+```mermaid
+flowchart TD
+  Operator[Operator in Chats] --> Health[GET /communications/chats/health]
+  Health --> Ready{Configured and not paused?}
+  Ready -->|No| Cached[Show provider guidance and keep cached history readable]
+  Ready -->|Yes| Sync[POST /communications/chats/sync]
+  Sync --> Guard[Quo request guard: pace, count, optional monthly cap]
+  Guard --> Allowed{Request allowed?}
+  Allowed -->|No| Cached
+  Allowed -->|Yes| Quo[Quo API: read conversations, messages, contacts]
+  Quo -->|success| Mirror[(Communications SQLite: mirror, cursors, contacts, usage)]
+  Quo -->|auth, rate limit, outage| Cached
+  Mirror --> Inbox[GET conversations and messages from local mirror]
+  Callback[Quo POST /communications/chats/webhooks/quo] --> Signature{Secret configured?}
+  Signature -->|Yes| Verify{HMAC signature valid?}
+  Signature -->|No| Event[Normalize provider event]
+  Verify -->|No| Reject[Reject callback]
+  Verify -->|Yes| Event
+  Event --> Dedupe{Provider event ID already stored?}
+  Dedupe -->|Yes| Ignore[Ignore duplicate]
+  Dedupe -->|No| Mirror
+  Inbox --> ReadOnly[Read-only thread; no chat-send route]
+  Broadcast[Broadcast dispatch] --> Send[Only EcoCut customer SMS send path]
+```
+
+Webhook signature validation is optional until `QUO_WEBHOOK_SECRET` is configured. The provider callback route and failure behavior are implemented; configure a public HTTPS endpoint and verify the provider's signing format before relying on live delivery. The diagram follows [communications routes](../../server/src/communications/communications.controller.ts), [chat mirror service](../../server/src/communications/chats/communications-chats.service.ts), [Quo guardrails](../../server/src/communications/chats/quo-api-guardrails.service.ts), and [chat repository](../../server/src/communications/chats/communications-chats.repository.ts). The [Quo Chats runbook](../runbooks/quo-chats.md) has operator steps.
 
 ## Next architecture views
 
