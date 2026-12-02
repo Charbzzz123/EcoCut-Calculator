@@ -5,6 +5,9 @@ const {
   renameSync,
   rmSync,
   copyFileSync,
+  openSync,
+  readSync,
+  closeSync,
 } = require('node:fs');
 const { basename, dirname, join, resolve } = require('node:path');
 const Database = require('better-sqlite3');
@@ -15,6 +18,22 @@ const DATABASE_FILES = [
   'address-usage.db',
   'communications.db',
 ];
+const SQLITE_FILE_HEADER = Buffer.from('SQLite format 3\0', 'ascii');
+
+const assertSqliteFileHeader = (filePath) => {
+  const descriptor = openSync(filePath, 'r');
+  const header = Buffer.alloc(SQLITE_FILE_HEADER.length);
+  let bytesRead;
+  try {
+    bytesRead = readSync(descriptor, header, 0, header.length, 0);
+  } finally {
+    closeSync(descriptor);
+  }
+
+  if (bytesRead !== SQLITE_FILE_HEADER.length || !header.equals(SQLITE_FILE_HEADER)) {
+    throw new Error(`Source is not a SQLite database: ${filePath}`);
+  }
+};
 
 const migrateSqliteFile = async (sourcePath, targetPath) => {
   if (!existsSync(sourcePath)) {
@@ -32,7 +51,15 @@ const migrateSqliteFile = async (sourcePath, targetPath) => {
 
   let source;
   try {
+    assertSqliteFileHeader(sourcePath);
     source = new Database(sourcePath, { readonly: true, fileMustExist: true });
+    const sourceIntegrity = source.pragma('integrity_check', { simple: true });
+    if (sourceIntegrity !== 'ok') {
+      throw new Error(
+        `SQLite integrity check failed for ${sourcePath}: ${sourceIntegrity}`,
+      );
+    }
+
     await source.backup(temporaryPath);
     source.close();
     source = undefined;
