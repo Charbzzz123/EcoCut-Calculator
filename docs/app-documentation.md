@@ -121,7 +121,7 @@ root/
   - Communications persistence is durable in SQLite (`COMMUNICATIONS_DB_PATH`) via `CommunicationsRepository`, covering campaigns, pending approvals, audit records, delivery events, and suppressions.
   - Provider webhook signatures are validated via HMAC when `QUO_WEBHOOK_SECRET` or `HOSTINGER_WEBHOOK_SECRET` are configured.
   - Next slices still pending: durable campaign persistence, queue workers, consent expiry enforcement, and idempotency keys.
-- **Chats foundation (CH-1..CH-8 live)**:
+- **Chats foundation (CH-1..CH-10 live)**:
   - `GET /communications/chats/health` now returns Quo provider readiness (`configured`, `connected`, from-number visibility, diagnostics text) plus mirror counters (`conversations`, `messages`, `clientLinks`, `cursors`).
   - Quo integrations now share one typed transport wrapper (`QuoChatClientService`) with retry/backoff and categorized provider errors (auth vs transient).
   - Existing SMS sends in broadcast now reuse the same Quo transport client to avoid duplicated provider logic.
@@ -132,7 +132,6 @@ root/
     - `GET /communications/chats/conversations`
     - `GET /communications/chats/search`
     - `GET /communications/chats/conversations/:conversationId/messages`
-    - `POST /communications/chats/conversations/:conversationId/messages`
     - `POST /communications/chats/conversations/:conversationId/read`
   - Client-contact sync APIs are now live:
     - `POST /communications/chats/clients/sync`
@@ -145,14 +144,16 @@ root/
   - Entries create/update and client profile edits now trigger best-effort Quo contact sync so contact links stay warm before client-aware chat deep-links ship.
   - Read-state persistence is tracked in `chat_conversation_reads` for unread-count rendering.
   - Frontend entrypoint is live at `/communications/chats` and the home dashboard exposes a `Chats` quick action that routes there.
-  - Chats UI MVP now uses `ChatsApiService` + route-scoped `ChatsFacade` to render provider/mirror status cards, searchable conversation list, unread markers, active thread view, SMS reply composer, send states, and mobile stacked list-to-thread behavior.
+  - Chats UI uses `ChatsApiService` + route-scoped `ChatsFacade` to render provider/mirror status cards, searchable conversation list, unread markers, and a read-only active thread. No reply composer or chat-send API route exists; Broadcast is the sole app SMS send path.
   - Chats manual sync UX now exposes `POST /communications/chats/sync` as a `Sync Quo chats` inbox action with progress, mirrored-count success feedback, and failure guidance for connected-but-empty mirrors.
   - Manual sync now requests a larger backfill, hydrates mirrored conversation names/emails from Quo contacts by normalized phone match, and the inbox exposes a `Load older conversations` action when more mirror rows exist.
   - Manual sync diagnostics now report contact pages/scans, matched phone numbers, hydrated conversation-name counts, provider page availability flags, and clearer provider failure detail so operators can verify what Quo returned.
   - Quo contact hydration uses a durable local cache (`chat_quo_contacts`, `chat_quo_contact_phones`) with freshness stats before falling back to provider scans, so known contact names survive restarts and routine syncs avoid unnecessary blind contact pulls.
   - Entry/client saves call the chat contact sync service, which creates or updates Quo contacts, stores the local client-contact link, and updates the same local contact cache used by chat hydration.
   - Client detail drawers can route to `/communications/chats?clientId=...`; chat summaries expose `linkedClientId`, the Chats facade auto-opens the matching linked conversation, and the thread header displays client context (jobs/last/next) for CRM continuity.
-  - Remaining chat slices (guardrails/runbook) are planned under CH-10..CH-12 in `docs/work-tracker.md`.
+  - Quo API calls pass through one request guardrail: 5 requests/second app pacing (Quo documents a limit of 10 requests/second per API key), durable attempt/success/failure/429 counts by UTC month, and an optional monthly request cap. Warnings appear at 75%, 90%, and 100%; `QUO_API_AUTO_PAUSE_AT_LIMIT=true` pauses Quo requests at a configured positive cap. No cap/pause is enabled by default. Provider health probes are cached for 60 seconds. Counts cover EcoCut's requests only; pacing is per server process, so deployments sharing one Quo key must coordinate before scaling to multiple processes.
+  - The usage counter measures API request volume, not money. Quo's current API price for US/Canada outbound SMS is $0.01 USD per segment; international destinations add a destination-specific rate. Broadcast estimates this in USD. Chats remains read-only. [Quo API pricing](https://www.quo.com/docs/mdx/pricing-support/pricing-overview)
+  - Remaining chat slices (rollout hardening and runbook) are planned under CH-11..CH-12 in `docs/work-tracker.md`.
 - **Frontend proxying & dev setup**
   - `npm start` automatically passes `--proxy-config proxy.conf.json`, so `/api/*` traffic goes to `http://localhost:3000/*`. Always run `npm run server` in a second terminal before testing calendar flows locally.
   - When the Nest server or credentials are unavailable the frontend logs the failure (via `console.warn`) and surfaces the inline banner but the form remains usable.
@@ -172,6 +173,8 @@ root/
   | `EMPLOYEES_DB_PATH` | Optional | SQLite file path for persisted employees roster/hours/history snapshot (`server/data/employees.db` by default). |
   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | Required for email sends | Hostinger SMTP credentials used by the communications module. |
   | `QUO_API_BASE_URL`, `QUO_API_KEY`, `QUO_FROM_NUMBER`, `QUO_FROM_NUMBER_ID`, `QUO_USER_ID` | Required for SMS sends | Quo API configuration used by `QuoSmsProvider`. |
+  | `QUO_API_MONTHLY_REQUEST_LIMIT` | Optional | Whole-number request cap for a UTC month; `0` or blank means no cap. The cap only pauses requests when auto-pause is enabled. |
+  | `QUO_API_AUTO_PAUSE_AT_LIMIT` | Optional | Set `true` to block Quo API calls after the configured positive monthly request cap is reached. Defaults to `false`. |
   | `QUO_WEBHOOK_SECRET`, `HOSTINGER_WEBHOOK_SECRET` | Optional (recommended for production) | Enables signature validation on provider webhook routes (`/communications/webhooks/delivery/:provider` and `/communications/chats/webhooks/quo` for Quo chat events). |
 - Failure to provide credentials disables the calendar module gracefully but the endpoints will throw a clear error�set env vars before local dev or deployments.
 - Use `.env.example` as the template for onboarding; copy it to `.env` (or export variables via your shell profile) and fill in the credential values before running `npm run server`. Never commit the real secrets.

@@ -53,7 +53,7 @@ P0 means a blocker for storing real client or employee data on an internet-reach
 - [ ] Select the host after cost, reliability, latency, and deployment review; record the topology in an ADR and deployment diagram.
 - [ ] Build separate staging and production configurations, domains, secrets, and data stores.
 - [ ] Deploy the exact build artifact checked by CI; run database migrations separately from serving traffic.
-- [ ] Verify Calendar, address lookup and read-only conversation history in staging, including unavailable and rate-limited states. Verify zero outbound customer delivery using fake transports.
+- [ ] Verify Calendar, address lookup and read-only conversation history in staging, including unavailable and rate-limited states. Verify no customer texts can be sent from Chats and only approved Broadcast sends reach the SMS transport.
 - [ ] Set API quotas, app-level monthly caps, billing alerts, and a dashboard for usage/error/latency by provider.
 
 **Exit:** staging exercises real integrations without using production customers or sending unintended messages.
