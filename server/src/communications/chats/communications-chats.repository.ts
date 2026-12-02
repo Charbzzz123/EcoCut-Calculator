@@ -3,6 +3,10 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { resolveCommunicationsDbPath } from '../communications.db-path';
+import {
+  applySqliteMigrations,
+  ensureSqliteColumn,
+} from '../../storage/sqlite-migrations';
 import type { QuoConversation, QuoMessage } from './quo-chat.types';
 
 interface CountRow {
@@ -210,7 +214,11 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
     this.db = new Database(this.dbPath);
     this.db.pragma('journal_mode = WAL');
 
-    this.db.exec(`
+    applySqliteMigrations(this.db, 'communications-chats', [
+      {
+        version: 1,
+        up: (database) => {
+          database.exec(`
       CREATE TABLE IF NOT EXISTS chat_conversations (
         conversation_id TEXT PRIMARY KEY,
         last_message_at TEXT,
@@ -294,8 +302,11 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
         rate_limited INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL
       );
-    `);
-    this.ensureColumn('chat_quo_contacts', 'stale_at', 'TEXT');
+          `);
+          ensureSqliteColumn(database, 'chat_quo_contacts', 'stale_at', 'TEXT');
+        },
+      },
+    ]);
 
     this.upsertConversationStmt = this.db.prepare(
       `INSERT INTO chat_conversations (
@@ -1240,28 +1251,6 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
   onModuleDestroy(): void {
     if (this.db.open) {
       this.db.close();
-    }
-  }
-
-  private ensureColumn(
-    tableName: string,
-    columnName: string,
-    definition: string,
-  ): void {
-    try {
-      const columns = this.db.pragma(`table_info(${tableName})`) as {
-        name?: string;
-      }[];
-      if (columns.some((column) => column.name === columnName)) {
-        return;
-      }
-      this.db.exec(
-        `ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${definition}`,
-      );
-    } catch (error) {
-      this.logger.warn(
-        `Failed to migrate ${tableName}.${columnName}: ${this.stringifyError(error)}`,
-      );
     }
   }
 

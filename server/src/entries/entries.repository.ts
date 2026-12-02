@@ -4,6 +4,7 @@ import { promises as fs, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { StoredEntry } from './entries.types';
 import { resolveSqlitePath } from '../storage/sqlite-paths';
+import { applySqliteMigrations } from '../storage/sqlite-migrations';
 
 interface DbRow {
   payload: string;
@@ -28,14 +29,16 @@ export class EntriesRepository {
     mkdirSync(dirname(this.dbPath), { recursive: true });
     this.db = new Database(this.dbPath);
     this.db.pragma('journal_mode = WAL');
-    this.db
-      .prepare(
-        `CREATE TABLE IF NOT EXISTS entries (
-          id TEXT PRIMARY KEY,
-          payload TEXT NOT NULL
-        )`,
-      )
-      .run();
+    applySqliteMigrations(this.db, 'entries', [
+      {
+        version: 1,
+        up: (database) =>
+          database.exec(`CREATE TABLE IF NOT EXISTS entries (
+            id TEXT PRIMARY KEY,
+            payload TEXT NOT NULL
+          )`),
+      },
+    ]);
 
     this.selectAllStmt = this.db.prepare(
       `SELECT payload FROM entries ORDER BY json_extract(payload, '$.createdAt') ASC`,

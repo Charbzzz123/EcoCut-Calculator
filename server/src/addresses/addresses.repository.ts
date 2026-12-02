@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { AddressUsageMetric } from './addresses.types';
 import { resolveSqlitePath } from '../storage/sqlite-paths';
+import { applySqliteMigrations } from '../storage/sqlite-migrations';
 
 interface UsageRow {
   readonly metric: AddressUsageMetric;
@@ -25,17 +26,19 @@ export class AddressesUsageRepository implements OnModuleDestroy {
     mkdirSync(dirname(this.dbPath), { recursive: true });
     this.db = new Database(this.dbPath);
     this.db.pragma('journal_mode = WAL');
-    this.db
-      .prepare(
-        `CREATE TABLE IF NOT EXISTS address_usage (
-          month_key TEXT NOT NULL,
-          metric TEXT NOT NULL,
-          count INTEGER NOT NULL,
-          updated_at TEXT NOT NULL,
-          PRIMARY KEY (month_key, metric)
-        )`,
-      )
-      .run();
+    applySqliteMigrations(this.db, 'address-usage', [
+      {
+        version: 1,
+        up: (database) =>
+          database.exec(`CREATE TABLE IF NOT EXISTS address_usage (
+            month_key TEXT NOT NULL,
+            metric TEXT NOT NULL,
+            count INTEGER NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (month_key, metric)
+          )`),
+      },
+    ]);
 
     this.selectMonthlyStmt = this.db.prepare(
       'SELECT metric, count FROM address_usage WHERE month_key = ?',

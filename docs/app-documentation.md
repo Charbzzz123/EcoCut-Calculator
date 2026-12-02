@@ -49,7 +49,7 @@ The web app opens at `http://localhost:4200`; the API listens on port 3000 by de
 
 The checked-in [`.env.example`](../.env.example) lists supported settings. Important database overrides are `ENTRIES_DB_PATH`, `EMPLOYEES_DB_PATH`, `ADDRESS_USAGE_DB_PATH`, and `COMMUNICATIONS_DB_PATH`. Defaults are rooted at the server package's `data/` directory. Explicit relative overrides resolve from the server process working directory. After upgrading, run `npm run migrate:data-paths --prefix server` from the repository root with the API stopped; it safely copies legacy SQLite files to `server/data/` and leaves the originals in `server/server/data/`. If your environment explicitly sets a database path, update it to `./data/<database>.db` after migration.
 
-Use persistent storage for any non-disposable environment. Do not copy a live SQLite `.db` file as a backup: SQLite uses WAL mode. Use SQLite's online backup mechanism, then verify the backup by restoring it to a separate location. Each database is independent; a cross-database transaction is not available.
+Each SQLite file applies sequential, transactional schema migrations when its repository opens. Fresh production employee storage starts empty; sample employees seed only non-production setups. For the verified backup and restore commands, see the [SQLite backup and restore runbook](runbooks/sqlite-backup-restore.md). Backups are currently manual local copies; automated schedules, encryption, retention, and offsite storage still need a hosting decision.
 
 ## API and integration notes
 

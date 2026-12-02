@@ -34,11 +34,11 @@ After enabling a callback, verify a signed test event appears once in the local 
 
 Do not repeatedly run reset/backfill syncs to diagnose a connection. Check health and diagnostics first to limit unnecessary API requests.
 
-## Local database backup and restore
+## Local database path migration
 
 The chat mirror, Quo request counts, Broadcast campaigns, analytics, audit events, and suppressions share `server/data/communications.db` by default. The path is anchored to the server package. Explicit relative `COMMUNICATIONS_DB_PATH` overrides resolve from the server process working directory. For existing installs, stop the API and run `npm run migrate:data-paths --prefix server` from the repository root. It copies each legacy database with SQLite's backup API, checks integrity, refuses to overwrite existing targets, and leaves old files in `server/server/data/` as safety copies. Update any explicit path override to `./data/communications.db`.
 
-Use SQLite's online backup API or a supported SQLite backup tool while the application is running. Verify the backup by restoring to a separate test path and starting the API against that copy. Do not copy only the live `.db` file while WAL mode is active. Also back up entries, employees, and address-usage databases separately; there is no all-database transaction or combined backup in the app.
+For all four database files, use the dedicated [SQLite backup and restore runbook](sqlite-backup-restore.md). It covers verified backup and restore commands and the cross-database consistency limit.
 
 ## Source references
 

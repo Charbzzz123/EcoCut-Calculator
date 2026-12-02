@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { CommunicationsStateSnapshot } from './communications.types';
 import { resolveCommunicationsDbPath } from './communications.db-path';
+import { applySqliteMigrations } from '../storage/sqlite-migrations';
 
 interface DbRow {
   payload: string;
@@ -21,15 +22,17 @@ export class CommunicationsRepository implements OnModuleDestroy {
     mkdirSync(dirname(this.dbPath), { recursive: true });
     this.db = new Database(this.dbPath);
     this.db.pragma('journal_mode = WAL');
-    this.db
-      .prepare(
-        `CREATE TABLE IF NOT EXISTS communications_state (
-          id INTEGER PRIMARY KEY CHECK (id = 1),
-          payload TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        )`,
-      )
-      .run();
+    applySqliteMigrations(this.db, 'communications-state', [
+      {
+        version: 1,
+        up: (database) =>
+          database.exec(`CREATE TABLE IF NOT EXISTS communications_state (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            payload TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          )`),
+      },
+    ]);
 
     this.selectStateStmt = this.db.prepare(
       'SELECT payload FROM communications_state WHERE id = 1',

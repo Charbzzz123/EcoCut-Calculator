@@ -40,9 +40,9 @@ P0 means a blocker for storing real client or employee data on an internet-reach
 ## Milestone 2 — choose and prove storage
 
 - [ ] Accept a [data-storage ADR](decisions/0001-data-storage.md) using cost, latency, RPO/RTO, and operator effort as criteria.
-- [ ] Normalize database paths and remove demo seed records from production startup.
-- [ ] Add explicit schema/version migrations and a pre-deploy backup step.
-- [ ] Automate consistent backups of all data stores, encryption, retention, and a separate backup destination.
+- [x] Normalize database paths (DATA-3) and prevent demo seed records on a fresh production database.
+- [x] Add transactional schema versions and verified manual backup/restore commands for all four stores.
+- [ ] Automate scheduled, encrypted backups with retention and a separate failure-domain destination after the host and recovery policy are chosen.
 - [ ] Restore into a fresh environment and verify records, chat links, campaign state, and calendar references.
 - [ ] Define idempotent retries and recovery for cross-database/external-provider operations.
 
