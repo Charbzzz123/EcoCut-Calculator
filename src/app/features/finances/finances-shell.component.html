@@ -1,0 +1,143 @@
+<main class="finance-shell" aria-labelledby="finance-heading">
+  <article class="finance-hero">
+    <app-brand-banner></app-brand-banner>
+    <header class="finance-hero__header">
+      <div class="finance-hero__copy">
+        <p class="eyebrow">Finance</p>
+        <h1 id="finance-heading">Address usage</h1>
+        <p class="subtitle">
+          Track address searches and verification requests against EcoCut’s monthly safety caps.
+        </p>
+      </div>
+      <app-back-chip routerLink="/home" label="Back to dashboard"></app-back-chip>
+    </header>
+  </article>
+
+  @if (loadState() === 'loading') {
+    <section class="finance-state" role="status" aria-live="polite">
+      <h2>Loading address usage</h2>
+      <p>Getting the latest monthly counts from EcoCut.</p>
+    </section>
+  } @else if (loadState() === 'error') {
+    <section class="finance-state finance-state--error" role="alert">
+      <div>
+        <h2>Could not load address usage</h2>
+        <p>Check that the server is running, then try again.</p>
+      </div>
+      <button type="button" class="finance-button" (click)="refreshUsage()">Try again</button>
+    </section>
+  } @else if (usage(); as snapshot) {
+    <header class="finance-toolbar">
+      <div>
+        <h2>Monthly usage</h2>
+        <p>Usage period: {{ monthLabel() }} (UTC)</p>
+      </div>
+      <button
+        type="button"
+        class="finance-button"
+        [disabled]="refreshing()"
+        [attr.aria-busy]="refreshing()"
+        (click)="refreshUsage()"
+      >
+        {{ refreshing() ? 'Refreshing…' : 'Refresh usage' }}
+      </button>
+    </header>
+
+    @if (errorMessage()) {
+      <p class="finance-inline-error" role="status">{{ errorMessage() }}</p>
+    }
+
+    @if (overallStatus(); as status) {
+      <section
+        class="finance-status"
+        [class.finance-status--healthy]="status.className === 'finance-status--healthy'"
+        [class.finance-status--warning]="status.className === 'finance-status--warning'"
+        [class.finance-status--critical]="status.className === 'finance-status--critical'"
+        [class.finance-status--paused]="status.className === 'finance-status--paused'"
+        aria-live="polite"
+      >
+        <div>
+          <h2>{{ status.title }}</h2>
+          <p>{{ status.message }}</p>
+        </div>
+      </section>
+    }
+
+    <section class="finance-metrics" aria-label="Address usage metrics">
+      @for (metric of metrics(); track metric.id) {
+        <article
+          class="usage-card"
+          [class.usage-card--warning]="metric.status === 'warning'"
+          [class.usage-card--critical]="metric.status === 'critical'"
+          [class.usage-card--paused]="metric.status === 'paused'"
+        >
+          <div class="usage-card__header">
+            <div>
+              <h3>{{ metric.label }}</h3>
+              <p>{{ metric.description }}</p>
+            </div>
+            <span class="usage-card__badge">{{ metric.status === 'paused' ? 'Paused' : 'Monthly cap' }}</span>
+          </div>
+          <p class="usage-card__count">
+            <strong>{{ metric.usedLabel }}</strong>
+            <span>of {{ metric.capLabel }} attempts</span>
+          </p>
+          <div
+            class="usage-meter"
+            role="progressbar"
+            [attr.aria-label]="metric.label + ' monthly cap'"
+            [attr.aria-valuenow]="metric.percentLabel"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <span [style.width.%]="metric.percent"></span>
+          </div>
+          <p class="usage-card__percent">{{ metric.percentLabel }}% used</p>
+        </article>
+      }
+
+      @if (costEstimate(); as estimate) {
+        <article class="usage-card usage-card--cost">
+          <div class="usage-card__header">
+            <div>
+              <h3>Estimated usage cost</h3>
+              <p>EcoCut address requests only</p>
+            </div>
+            <span class="usage-card__badge">USD</span>
+          </div>
+          <p class="usage-card__cost-range">
+            <strong>{{ estimate.lowLabel }}</strong>
+            <span>to</span>
+            <strong>{{ estimate.highLabel }}</strong>
+          </p>
+          <p class="usage-card__percent">Estimate range, not an invoice</p>
+        </article>
+      }
+    </section>
+
+    @if (snapshot.counts.autocompleteRequests + snapshot.counts.placeDetailsRequests === 0) {
+      <p class="finance-empty">No address requests have been recorded this month.</p>
+    }
+
+    <section class="finance-explanation" aria-labelledby="auto-pause-heading">
+      <h2 id="auto-pause-heading">Automatic pause</h2>
+      <p>
+        The server stops sending requests when either monthly cap is reached. This protection is
+        always on. You can still enter an address manually.
+      </p>
+    </section>
+
+    <section class="finance-cost-note" aria-labelledby="estimate-note-heading">
+      <h2 id="estimate-note-heading">About the cost estimate</h2>
+      <p>
+        The range uses EcoCut’s recorded request attempts and Google’s published first paid-tier
+        rates, checked December 2, 2026. The low estimate assumes the billing account’s free monthly
+        usage is still available; the high estimate assumes it has already been used. Session pricing,
+        failed attempts, other projects, and account pricing can change the actual bill.
+      </p>
+      <a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener noreferrer">
+        Check actual usage in Google Cloud Billing
+      </a>
+    </section>
+  }
+</main>

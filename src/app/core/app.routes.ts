@@ -15,6 +15,14 @@ export const routes: Routes = [
     title: 'EcoCut | Clients',
   },
   {
+    path: 'finances',
+    loadComponent: () =>
+      import('../features/finances/finances-shell.component.js').then(
+        (m) => m.FinancesShellComponent,
+      ),
+    title: 'EcoCut | Finances',
+  },
+  {
     path: 'communications/broadcast',
     loadComponent: () =>
       import('../features/communications/broadcast-shell.component.js').then(
