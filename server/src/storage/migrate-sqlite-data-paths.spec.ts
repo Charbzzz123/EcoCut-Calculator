@@ -8,7 +8,20 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { migrateSqliteFile } from '../../scripts/migrate-sqlite-data-paths.cjs';
+import { createRequire } from 'node:module';
+
+interface SqlitePathMigrationScript {
+  migrateSqliteFile(
+    this: void,
+    sourcePath: string,
+    targetPath: string,
+  ): Promise<'migrated' | 'target-exists'>;
+}
+
+const scriptRequire = createRequire(__filename);
+const { migrateSqliteFile } = scriptRequire(
+  '../../scripts/migrate-sqlite-data-paths.cjs',
+) as SqlitePathMigrationScript;
 
 describe('migrateSqliteFile', () => {
   let workspace: string;

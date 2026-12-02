@@ -45,6 +45,23 @@ describe('EmployeesRepository', () => {
     expect(snapshot.history.length).toBeGreaterThan(1);
   });
 
+  it('does not seed demo employees in production', async () => {
+    const originalEnvironment = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const repository = new EmployeesRepository();
+      repositories.push(repository);
+      const snapshot = await repository.loadSnapshot();
+      expect(snapshot).toEqual({ roster: [], hours: [], history: [] });
+    } finally {
+      if (originalEnvironment === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = originalEnvironment;
+      }
+    }
+  });
+
   it('persists and reloads snapshot updates', async () => {
     const repository = new EmployeesRepository();
     repositories.push(repository);

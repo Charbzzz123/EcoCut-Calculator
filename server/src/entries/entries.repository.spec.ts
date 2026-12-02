@@ -9,10 +9,27 @@ interface DbRow {
 
 const createDbMock = () => {
   const rows: DbRow[] = [];
+  const migrationVersions = new Map<string, number>();
   return {
     rows,
+    migrationVersions,
+    exec: jest.fn(),
     pragma: jest.fn(),
     prepare: jest.fn((sql: string) => {
+      if (sql.startsWith('SELECT MAX(version)')) {
+        return {
+          get: jest.fn((namespace: string) => ({
+            version: migrationVersions.get(namespace) ?? null,
+          })),
+        };
+      }
+      if (sql.startsWith('INSERT INTO ecocut_schema_migrations')) {
+        return {
+          run: jest.fn((namespace: string, version: number) => {
+            migrationVersions.set(namespace, version);
+          }),
+        };
+      }
       if (sql.startsWith('SELECT payload FROM entries')) {
         return {
           all: jest.fn(() => rows.map((row) => ({ payload: row.payload }))),
@@ -41,8 +58,10 @@ const createDbMock = () => {
         run: jest.fn(),
       };
     }),
-    transaction: jest.fn((fn: (items: StoredEntry[]) => void) => {
-      return (items: StoredEntry[]) => fn(items);
+    transaction: jest.fn((fn: (items?: StoredEntry[]) => void) => {
+      const transaction = (items?: StoredEntry[]) => fn(items);
+      transaction.immediate = transaction;
+      return transaction;
     }),
   };
 };
@@ -71,6 +90,7 @@ describe('EntriesRepository', () => {
 
   beforeEach(() => {
     dbMock.rows.length = 0;
+    dbMock.migrationVersions.clear();
     mockedFs.readFile.mockReset();
     repository = new EntriesRepository();
   });
