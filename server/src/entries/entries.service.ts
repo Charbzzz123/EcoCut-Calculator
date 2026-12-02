@@ -20,6 +20,7 @@ import type {
 } from './dto/create-entry.dto';
 import type { UpdateClientDto } from './dto/update-client.dto';
 import { EntriesRepository } from './entries.repository';
+import { buildJobDisplayLabel } from './job-display-label';
 import type {
   ClientDetail,
   EntryExecutionCompletionPayload,
@@ -78,6 +79,8 @@ export class EntriesService implements OnModuleInit {
           entry.salesStatusChangedAt !==
             this.entries[index].salesStatusChangedAt ||
           entry.acceptedAt !== this.entries[index].acceptedAt ||
+          entry.clientNameSnapshot !== this.entries[index].clientNameSnapshot ||
+          entry.displayLabel !== this.entries[index].displayLabel ||
           (entry as StoredEntry & { everAccepted?: boolean }).everAccepted !==
             undefined,
       )
@@ -89,12 +92,18 @@ export class EntriesService implements OnModuleInit {
 
   async createEntry(payload: CreateEntryDto): Promise<StoredEntry> {
     const createdAt = new Date().toISOString();
+    const clientNameSnapshot = this.resolveClientName(payload.form);
     const salesStatus: SalesStatus =
       payload.variant === 'customer' ? 'accepted' : 'open';
     const created: StoredEntry = {
       ...payload,
       id: randomUUID(),
       createdAt,
+      clientNameSnapshot,
+      displayLabel: buildJobDisplayLabel(
+        clientNameSnapshot,
+        payload.form.jobType,
+      ),
       salesStatus,
       salesStatusChangedAt: createdAt,
       acceptedAt: salesStatus === 'accepted' ? createdAt : null,
@@ -222,6 +231,13 @@ export class EntriesService implements OnModuleInit {
       .map((entry) => ({
         entryId: entry.id,
         createdAt: this.resolveJobTimestamp(entry),
+        clientNameSnapshot: entry.clientNameSnapshot,
+        displayLabel:
+          entry.displayLabel ??
+          buildJobDisplayLabel(
+            entry.clientNameSnapshot ?? this.resolveClientName(entry.form),
+            entry.form.jobType,
+          ),
         variant: entry.variant,
         salesStatus: this.resolveSalesStatus(entry),
         salesStatusChangedAt: entry.salesStatusChangedAt,
@@ -263,6 +279,12 @@ export class EntriesService implements OnModuleInit {
       id: preserved.id,
       createdAt: preserved.createdAt,
       execution: payload.execution ?? preserved.execution,
+      clientNameSnapshot:
+        preserved.clientNameSnapshot ?? this.resolveClientName(payload.form),
+      displayLabel: buildJobDisplayLabel(
+        preserved.clientNameSnapshot ?? this.resolveClientName(payload.form),
+        payload.form.jobType,
+      ),
       salesStatus: this.resolveSalesStatus(preserved),
       salesStatusChangedAt: preserved.salesStatusChangedAt,
       acceptedAt:
@@ -631,13 +653,24 @@ export class EntriesService implements OnModuleInit {
       everAccepted?: boolean;
     };
     delete currentEntry.everAccepted;
+    const clientNameSnapshot =
+      entry.clientNameSnapshot?.trim() || this.resolveClientName(entry.form);
     return {
       ...currentEntry,
+      clientNameSnapshot,
+      displayLabel: buildJobDisplayLabel(
+        clientNameSnapshot,
+        entry.form.jobType,
+      ),
       salesStatus,
       salesStatusChangedAt: entry.salesStatusChangedAt ?? entry.createdAt,
       acceptedAt:
         salesStatus === 'accepted' ? (entry.acceptedAt ?? null) : null,
     };
+  }
+
+  private resolveClientName(form: EntryFormDto): string | null {
+    return `${form.firstName} ${form.lastName}`.trim() || null;
   }
 
   private computeClientKey(entry: StoredEntry): string {

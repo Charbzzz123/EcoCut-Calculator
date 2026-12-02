@@ -71,6 +71,10 @@ describe('EntriesService', () => {
     const entries = service.listEntries();
     expect(entries).toHaveLength(1);
     expect(entries[0].id).toBe(created.id);
+    expect(created).toMatchObject({
+      clientNameSnapshot: 'Alex Stone',
+      displayLabel: 'Alex Stone - Trim',
+    });
     expect(repository.snapshot).toHaveLength(1);
     expect(syncClientContact).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -177,12 +181,16 @@ describe('EntriesService', () => {
     expect(freshService.listEntries()).toEqual([
       expect.objectContaining({
         id: 'legacy-warm',
+        clientNameSnapshot: 'Alex Stone',
+        displayLabel: 'Alex Stone - Trim',
         salesStatus: 'open',
         salesStatusChangedAt: legacyWarm.createdAt,
         acceptedAt: null,
       }),
       expect.objectContaining({
         id: 'legacy-customer',
+        clientNameSnapshot: 'Alex Stone',
+        displayLabel: 'Alex Stone - Trim',
         salesStatus: 'accepted',
         salesStatusChangedAt: legacyCustomer.createdAt,
         acceptedAt: null,
@@ -193,6 +201,36 @@ describe('EntriesService', () => {
       salesStatus: 'open',
     });
     expect(freshService.listClients()[0].relationshipStatus).toBe('lead');
+  });
+
+  it('keeps the original client name in job history after a client rename', async () => {
+    const created = await service.createEntry(
+      createPayload({ variant: 'warm-lead' }),
+    );
+    const originalSummary = service.listClients()[0];
+    expect(originalSummary).toBeDefined();
+
+    const renamedSummary = await service.updateClient(
+      originalSummary.clientId,
+      {
+        firstName: 'Alexandra',
+        lastName: 'North',
+      },
+    );
+    const renamedHistory = service.getClientDetails(renamedSummary.clientId)
+      .history[0];
+
+    expect(renamedSummary.fullName).toBe('Alexandra North');
+    expect(renamedHistory).toMatchObject({
+      entryId: created.id,
+      clientNameSnapshot: 'Alex Stone',
+      displayLabel: 'Alex Stone - Trim',
+      jobType: 'Trim',
+    });
+    expect(repository.snapshot[0]).toMatchObject({
+      clientNameSnapshot: 'Alex Stone',
+      displayLabel: 'Alex Stone - Trim',
+    });
   });
 
   it('counts accepted jobs without dates as To schedule and stores their notes', async () => {
