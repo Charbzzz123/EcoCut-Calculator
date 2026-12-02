@@ -118,6 +118,72 @@ describe('CommunicationsChatsService', () => {
     });
   });
 
+  it('caches successful provider health probes for one minute', async () => {
+    const client = {
+      isConfigured: jest.fn(() => true),
+      listPhoneNumbers: jest.fn(() =>
+        Promise.resolve({ data: [{ number: '+14388007177' }] }),
+      ),
+      getFromNumber: jest.fn(() => '+14388007177'),
+      getApiUsageSummary: jest.fn(() => ({
+        month: '2026-12',
+        requests: 1,
+        successes: 1,
+        failures: 0,
+        rateLimited: 0,
+        monthlyLimit: null,
+        percentUsed: null,
+        warningLevel: 'unconfigured' as const,
+        autoPauseEnabled: false,
+        paused: false,
+        configurationError: null,
+      })),
+    };
+    const repository = createRepository();
+    const service = new CommunicationsChatsService(
+      client as never,
+      repository as never,
+    );
+
+    await service.getProviderHealth();
+    const cached = await service.getProviderHealth();
+
+    expect(client.listPhoneNumbers).toHaveBeenCalledTimes(1);
+    expect(cached.apiUsage.requests).toBe(1);
+  });
+
+  it('does not probe Quo while the monthly request cap is paused', async () => {
+    const client = {
+      isConfigured: jest.fn(() => true),
+      listPhoneNumbers: jest.fn(),
+      getFromNumber: jest.fn(() => '+14388007177'),
+      getApiUsageSummary: jest.fn(() => ({
+        month: '2026-12',
+        requests: 100,
+        successes: 100,
+        failures: 0,
+        rateLimited: 0,
+        monthlyLimit: 100,
+        percentUsed: 100,
+        warningLevel: 'limit-reached' as const,
+        autoPauseEnabled: true,
+        paused: true,
+        configurationError: null,
+      })),
+    };
+    const repository = createRepository();
+    const service = new CommunicationsChatsService(
+      client as never,
+      repository as never,
+    );
+
+    const health = await service.getProviderHealth();
+    expect(health.connected).toBe(false);
+    expect(health.apiUsage).toMatchObject({ requests: 100, paused: true });
+    expect(health.details).toContain('paused');
+    expect(client.listPhoneNumbers).not.toHaveBeenCalled();
+  });
+
   it('maps auth errors into actionable health details', async () => {
     const client = {
       isConfigured: jest.fn(() => true),
@@ -582,54 +648,6 @@ describe('CommunicationsChatsService', () => {
     expect(repository.markConversationRead).toHaveBeenCalledWith(
       'conv-1',
       '2026-04-23T14:00:00.000Z',
-    );
-  });
-
-  it('sends messages using inferred recipient phone when dto.to is absent', async () => {
-    const client = {
-      isConfigured: jest.fn(() => true),
-      listPhoneNumbers: jest.fn(),
-      getFromNumber: jest.fn(() => '+14388007177'),
-      sendTextMessage: jest.fn(() => Promise.resolve('msg-out-1')),
-    };
-    const repository = createRepository();
-    repository.listMirrorMessages.mockReturnValue([
-      {
-        message_id: 'msg-in-1',
-        conversation_id: 'conv-1',
-        created_at: '2026-04-23T14:00:00.000Z',
-        payload: JSON.stringify({
-          direction: 'inbound',
-          from: '+15145550000',
-          content: 'Need quote update',
-        }),
-      },
-    ]);
-    const service = new CommunicationsChatsService(
-      client as never,
-      repository as never,
-    );
-
-    await expect(
-      service.sendMessage('conv-1', {
-        content: 'We are on our way',
-      }),
-    ).resolves.toMatchObject({
-      conversationId: 'conv-1',
-      messageId: 'msg-out-1',
-    });
-    expect(client.sendTextMessage).toHaveBeenCalledWith({
-      to: '+15145550000',
-      content: 'We are on our way',
-    });
-    expect(repository.upsertMessages).toHaveBeenCalledWith(
-      'conv-1',
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: 'msg-out-1',
-          direction: 'outbound',
-        }),
-      ]),
     );
   });
 

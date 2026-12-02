@@ -119,6 +119,42 @@ describe('CommunicationsChatsRepository', () => {
     expect(repository.getMirrorStats().clientLinks).toBe(0);
   });
 
+  it('counts monthly Quo API calls and enforces an atomic request cap', () => {
+    const first = repository.reserveQuoApiRequest(
+      '2026-12',
+      2,
+      '2026-12-01T12:00:00.000Z',
+    );
+    const second = repository.reserveQuoApiRequest(
+      '2026-12',
+      2,
+      '2026-12-01T12:00:01.000Z',
+    );
+    const blocked = repository.reserveQuoApiRequest(
+      '2026-12',
+      2,
+      '2026-12-01T12:00:02.000Z',
+    );
+
+    repository.recordQuoApiResponse('2026-12', 200);
+    repository.recordQuoApiResponse('2026-12', 429);
+
+    expect(first.allowed).toBe(true);
+    expect(second.allowed).toBe(true);
+    expect(blocked).toMatchObject({
+      allowed: false,
+      usage: { requests: 2 },
+    });
+    expect(repository.getQuoApiUsage('2026-12')).toEqual({
+      month: '2026-12',
+      requests: 2,
+      successes: 1,
+      failures: 1,
+      rateLimited: 1,
+    });
+    expect(repository.getQuoApiUsage('2027-01').requests).toBe(0);
+  });
+
   it('stores Quo contact cache rows for conversation name hydration', () => {
     expect(
       repository.upsertQuoContacts([

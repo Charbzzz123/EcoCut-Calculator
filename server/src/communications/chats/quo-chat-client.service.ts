@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { loadQuoSmsConfig } from '../communications.config';
+import { QuoApiGuardrailsService } from './quo-api-guardrails.service';
 import type {
   QuoContact,
   QuoConversation,
@@ -40,7 +41,7 @@ export class QuoChatClientService {
   private readonly logger = new Logger(QuoChatClientService.name);
   private readonly config = loadQuoSmsConfig();
 
-  constructor() {
+  constructor(private readonly guardrails: QuoApiGuardrailsService) {
     if (!this.config) {
       this.logger.warn(
         'Quo chat client disabled: missing QUO_API_BASE_URL/QUO_API_KEY/QUO_FROM_NUMBER/QUO_FROM_NUMBER_ID/QUO_USER_ID.',
@@ -54,6 +55,18 @@ export class QuoChatClientService {
 
   getFromNumber(): string | null {
     return this.config?.fromNumber ?? null;
+  }
+
+  getApiUsageSummary() {
+    return this.guardrails.getUsageSummary();
+  }
+
+  getProviderLimitPerSecond(): number {
+    return this.guardrails.getProviderLimitPerSecond();
+  }
+
+  getApplicationLimitPerSecond(): number {
+    return this.guardrails.getApplicationLimitPerSecond();
   }
 
   async listPhoneNumbers(limit = 1): Promise<QuoListResponse<QuoPhoneNumber>> {
@@ -187,22 +200,32 @@ export class QuoChatClientService {
 
     while (attempt < MAX_ATTEMPTS) {
       attempt += 1;
+      const usageMonth = await this.guardrails.beginRequest();
       try {
         const controller = new AbortController();
         const timeoutHandle = setTimeout(
           () => controller.abort(),
           REQUEST_TIMEOUT_MS,
         );
-        const response = await fetch(`${config.baseUrl}${path}`, {
-          ...init,
-          signal: controller.signal,
-          headers: {
-            Authorization: config.apiKey,
-            'Content-Type': 'application/json',
-            ...(init.headers ?? {}),
-          },
-        });
-        clearTimeout(timeoutHandle);
+        let response: Response;
+        try {
+          response = await fetch(`${config.baseUrl}${path}`, {
+            ...init,
+            signal: controller.signal,
+            headers: {
+              Authorization: config.apiKey,
+              'Content-Type': 'application/json',
+              ...(init.headers ?? {}),
+            },
+          });
+        } catch (error) {
+          this.guardrails.recordResponse(usageMonth, null);
+          throw error;
+        } finally {
+          clearTimeout(timeoutHandle);
+        }
+
+        this.guardrails.recordResponse(usageMonth, response.status);
 
         if (!response.ok) {
           const details = await this.readErrorBody(response);

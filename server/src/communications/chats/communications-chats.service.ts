@@ -24,6 +24,7 @@ import type {
   MarkConversationReadDto,
   MarkConversationReadResult,
   QuoChatProviderHealth,
+  QuoApiUsageSummary,
   QuoContact,
   QuoConversation,
   QuoChatSyncRequest,
@@ -32,8 +33,6 @@ import type {
   QuoChatWebhookIngestResult,
   ResolveUnlinkedConversationDto,
   ResolveUnlinkedConversationResult,
-  SendChatMessageDto,
-  SendChatMessageResult,
   SyncChatClientContactDto,
   SyncChatClientContactResult,
 } from './quo-chat.types';
@@ -45,6 +44,8 @@ import type {
 } from './communications-chats.repository';
 
 const QUO_RATE_LIMIT_PER_SECOND = 10;
+const APP_RATE_LIMIT_PER_SECOND = 5;
+const PROVIDER_HEALTH_CACHE_MS = 60_000;
 const DEFAULT_CONVERSATION_PAGE_SIZE = 40;
 const DEFAULT_MESSAGE_PAGE_SIZE = 50;
 const DEFAULT_MAX_CONVERSATIONS = 500;
@@ -109,6 +110,7 @@ interface QuoContactLookupResult {
 @Injectable()
 export class CommunicationsChatsService {
   private readonly webhookConfig = loadWebhookSignatureConfig();
+  private providerHealthCache: QuoChatProviderHealth | null = null;
 
   constructor(
     private readonly quoClient: QuoChatClientService,
@@ -120,17 +122,53 @@ export class CommunicationsChatsService {
     const lastSyncAt = this.chatsRepository.getSyncCursor(
       LAST_SYNC_AT_CURSOR_KEY,
     );
+    const initialUsage = this.getApiUsageSummary();
+    const common = {
+      provider: 'quo' as const,
+      checkedAt: new Date().toISOString(),
+      lastSyncAt,
+      rateLimitPerSecond:
+        this.quoClient.getProviderLimitPerSecond?.() ??
+        QUO_RATE_LIMIT_PER_SECOND,
+      applicationRateLimitPerSecond:
+        this.quoClient.getApplicationLimitPerSecond?.() ??
+        APP_RATE_LIMIT_PER_SECOND,
+      apiUsage: initialUsage,
+      mirror,
+    };
+
     if (!this.quoClient.isConfigured()) {
       return {
-        provider: 'quo',
+        ...common,
         configured: false,
         connected: false,
-        checkedAt: new Date().toISOString(),
-        lastSyncAt,
-        rateLimitPerSecond: QUO_RATE_LIMIT_PER_SECOND,
         phoneNumber: null,
         details:
           'QUO API credentials are missing. Configure QUO_* environment variables.',
+      };
+    }
+
+    if (initialUsage.configurationError || initialUsage.paused) {
+      return {
+        ...common,
+        configured: true,
+        connected: false,
+        phoneNumber: this.quoClient.getFromNumber(),
+        details:
+          initialUsage.configurationError ??
+          'Quo API requests are paused at the configured monthly request limit. Cached chat history remains available.',
+      };
+    }
+
+    if (
+      this.providerHealthCache &&
+      Date.now() - Date.parse(this.providerHealthCache.checkedAt) <
+        PROVIDER_HEALTH_CACHE_MS
+    ) {
+      return {
+        ...this.providerHealthCache,
+        lastSyncAt,
+        apiUsage: this.getApiUsageSummary(),
         mirror,
       };
     }
@@ -138,20 +176,19 @@ export class CommunicationsChatsService {
     try {
       const phoneNumbers = await this.quoClient.listPhoneNumbers(1);
       const first = phoneNumbers.data[0];
-      return {
-        provider: 'quo',
+      const health: QuoChatProviderHealth = {
+        ...common,
         configured: true,
         connected: true,
-        checkedAt: new Date().toISOString(),
-        lastSyncAt,
-        rateLimitPerSecond: QUO_RATE_LIMIT_PER_SECOND,
+        apiUsage: this.getApiUsageSummary(),
         phoneNumber:
           first?.formattedNumber ??
           first?.number ??
           this.quoClient.getFromNumber(),
         details: 'Connection successful. Quo chat provider is reachable.',
-        mirror,
       };
+      this.providerHealthCache = health;
+      return health;
     } catch (error) {
       const defaultDetails = 'Unable to reach Quo provider.';
       if (error instanceof QuoApiRequestError) {
@@ -159,33 +196,49 @@ export class CommunicationsChatsService {
           error.status === 401 || error.status === 403
             ? 'Authentication failed. Verify QUO_API_KEY and number/user IDs.'
             : `${defaultDetails} (${error.status})`;
-        return {
-          provider: 'quo',
+        const health: QuoChatProviderHealth = {
+          ...common,
           configured: true,
           connected: false,
-          checkedAt: new Date().toISOString(),
-          lastSyncAt,
-          rateLimitPerSecond: QUO_RATE_LIMIT_PER_SECOND,
+          apiUsage: this.getApiUsageSummary(),
           phoneNumber: this.quoClient.getFromNumber(),
           details,
-          mirror,
         };
+        this.providerHealthCache = health;
+        return health;
       }
 
-      return {
-        provider: 'quo',
+      const health: QuoChatProviderHealth = {
+        ...common,
         configured: true,
         connected: false,
-        checkedAt: new Date().toISOString(),
-        lastSyncAt,
-        rateLimitPerSecond: QUO_RATE_LIMIT_PER_SECOND,
+        apiUsage: this.getApiUsageSummary(),
         phoneNumber: this.quoClient.getFromNumber(),
         details: `${defaultDetails} ${
           error instanceof Error ? error.message : 'Unknown error.'
         }`,
-        mirror,
       };
+      this.providerHealthCache = health;
+      return health;
     }
+  }
+
+  private getApiUsageSummary(): QuoApiUsageSummary {
+    return (
+      this.quoClient.getApiUsageSummary?.() ?? {
+        month: new Date().toISOString().slice(0, 7),
+        requests: 0,
+        successes: 0,
+        failures: 0,
+        rateLimited: 0,
+        monthlyLimit: null,
+        percentUsed: null,
+        warningLevel: 'unconfigured',
+        autoPauseEnabled: false,
+        paused: false,
+        configurationError: null,
+      }
+    );
   }
 
   listConversations(
@@ -255,58 +308,6 @@ export class CommunicationsChatsService {
     return {
       conversationId,
       readAt,
-    };
-  }
-
-  async sendMessage(
-    conversationId: string,
-    dto: SendChatMessageDto,
-  ): Promise<SendChatMessageResult> {
-    this.ensureConversationExists(conversationId);
-    const content = dto.content?.trim();
-    if (!content) {
-      throw new BadRequestException('Message content is required.');
-    }
-
-    const recipient =
-      this.normalizePhone(dto.to) ??
-      this.resolveConversationRecipient(conversationId);
-    if (!recipient) {
-      throw new BadRequestException(
-        'Recipient phone is missing for this conversation.',
-      );
-    }
-
-    const messageId = await this.quoClient.sendTextMessage({
-      to: recipient,
-      content,
-    });
-    const sentAt = new Date().toISOString();
-    this.chatsRepository.upsertMessages(conversationId, [
-      {
-        id: messageId,
-        conversationId,
-        content,
-        direction: 'outbound',
-        from: this.quoClient.getFromNumber() ?? undefined,
-        to: recipient,
-        createdAt: sentAt,
-      },
-    ]);
-    this.chatsRepository.upsertConversations([
-      {
-        id: conversationId,
-        lastMessageAt: sentAt,
-      },
-    ]);
-    this.bumpCursorIfNewer(MESSAGE_CURSOR_KEY, sentAt);
-    this.bumpCursorIfNewer(CONVERSATION_CURSOR_KEY, sentAt);
-    this.bumpCursorIfNewer(LAST_SYNC_AT_CURSOR_KEY, sentAt);
-
-    return {
-      conversationId,
-      messageId,
-      sentAt,
     };
   }
 
@@ -1257,50 +1258,6 @@ export class CommunicationsChatsService {
         `Conversation "${conversationId}" was not found in chat mirror.`,
       );
     }
-  }
-
-  private resolveConversationRecipient(conversationId: string): string | null {
-    const recentRows = this.chatsRepository.listMirrorMessages({
-      conversationId,
-      limit: 25,
-      offset: 0,
-    });
-    for (const row of recentRows) {
-      const message = this.toMessageView(row);
-      if (message.direction === 'inbound') {
-        const inboundNumber = this.normalizePhone(message.from);
-        if (inboundNumber) {
-          return inboundNumber;
-        }
-      }
-      if (message.direction === 'outbound') {
-        const outboundNumber = this.normalizePhone(message.to);
-        if (outboundNumber) {
-          return outboundNumber;
-        }
-      }
-    }
-
-    const conversation =
-      this.chatsRepository.getMirrorConversationById(conversationId);
-    if (!conversation) {
-      return null;
-    }
-    const payload = this.parseJsonRecord(conversation.conversation_payload);
-    const candidates = [
-      this.readString(payload.phoneNumber),
-      this.readString(payload.phone),
-      this.readString(payload.participantPhone),
-      this.readStringArray(payload.participants).at(0) ?? null,
-      this.readString(payload.number),
-    ];
-    for (const candidate of candidates) {
-      const normalized = this.normalizePhone(candidate);
-      if (normalized) {
-        return normalized;
-      }
-    }
-    return null;
   }
 
   private toConversationSummary(

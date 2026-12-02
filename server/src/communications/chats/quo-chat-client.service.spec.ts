@@ -5,6 +5,26 @@ import {
 
 const ORIGINAL_ENV = { ...process.env };
 
+const createGuardrailsMock = () => ({
+  beginRequest: jest.fn().mockResolvedValue('2026-12'),
+  recordResponse: jest.fn(),
+  getUsageSummary: jest.fn(() => ({
+    month: '2026-12',
+    requests: 1,
+    successes: 1,
+    failures: 0,
+    rateLimited: 0,
+    monthlyLimit: null,
+    percentUsed: null,
+    warningLevel: 'unconfigured' as const,
+    autoPauseEnabled: false,
+    paused: false,
+    configurationError: null,
+  })),
+  getProviderLimitPerSecond: jest.fn(() => 10),
+  getApplicationLimitPerSecond: jest.fn(() => 5),
+});
+
 describe('QuoChatClientService', () => {
   beforeEach(() => {
     process.env = { ...ORIGINAL_ENV };
@@ -13,6 +33,8 @@ describe('QuoChatClientService', () => {
     delete process.env.QUO_FROM_NUMBER;
     delete process.env.QUO_FROM_NUMBER_ID;
     delete process.env.QUO_USER_ID;
+    delete process.env.QUO_API_MONTHLY_REQUEST_LIMIT;
+    delete process.env.QUO_API_AUTO_PAUSE_AT_LIMIT;
     jest.restoreAllMocks();
   });
 
@@ -21,7 +43,7 @@ describe('QuoChatClientService', () => {
   });
 
   it('reports not configured when mandatory env vars are missing', () => {
-    const service = new QuoChatClientService();
+    const service = new QuoChatClientService(createGuardrailsMock() as never);
     expect(service.isConfigured()).toBe(false);
     expect(service.getFromNumber()).toBeNull();
   });
@@ -43,7 +65,8 @@ describe('QuoChatClientService', () => {
       ),
     );
 
-    const service = new QuoChatClientService();
+    const guardrails = createGuardrailsMock();
+    const service = new QuoChatClientService(guardrails as never);
     await expect(service.listPhoneNumbers(1)).resolves.toEqual({
       data: [{ id: 'PN123', number: '+14388007177' }],
     });
@@ -56,6 +79,8 @@ describe('QuoChatClientService', () => {
     const requestHeaders = requestInit?.headers as Record<string, string>;
     expect(requestHeaders.Authorization).toBe('quo-key');
     expect(requestHeaders['Content-Type']).toBe('application/json');
+    expect(guardrails.beginRequest).toHaveBeenCalledTimes(1);
+    expect(guardrails.recordResponse).toHaveBeenCalledWith('2026-12', 200);
   });
 
   it('lists messages through the provider messages endpoint', async () => {
@@ -72,7 +97,7 @@ describe('QuoChatClientService', () => {
       }),
     );
 
-    const service = new QuoChatClientService();
+    const service = new QuoChatClientService(createGuardrailsMock() as never);
     await service.listMessages(
       {
         id: 'CN123',
@@ -102,7 +127,7 @@ describe('QuoChatClientService', () => {
       }),
     );
 
-    const service = new QuoChatClientService();
+    const service = new QuoChatClientService(createGuardrailsMock() as never);
     await service.listContacts();
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
@@ -121,7 +146,7 @@ describe('QuoChatClientService', () => {
       .spyOn(global, 'fetch')
       .mockResolvedValue(new Response('forbidden', { status: 403 }));
 
-    const service = new QuoChatClientService();
+    const service = new QuoChatClientService(createGuardrailsMock() as never);
     await expect(service.listPhoneNumbers(1)).rejects.toBeInstanceOf(
       QuoApiRequestError,
     );

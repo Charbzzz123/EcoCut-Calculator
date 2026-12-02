@@ -86,9 +86,33 @@ interface QuoChatProviderHealth {
   checkedAt: string;
   lastSyncAt: string | null;
   rateLimitPerSecond: number;
+  applicationRateLimitPerSecond: number;
+  apiUsage: QuoApiUsageSummary;
   phoneNumber: string | null;
   details: string;
   mirror: QuoChatMirrorStats;
+}
+
+type QuoApiUsageWarningLevel =
+  | 'normal'
+  | 'approaching'
+  | 'near-limit'
+  | 'limit-reached'
+  | 'unconfigured'
+  | 'configuration-error';
+
+interface QuoApiUsageSummary {
+  month: string;
+  requests: number;
+  successes: number;
+  failures: number;
+  rateLimited: number;
+  monthlyLimit: number | null;
+  percentUsed: number | null;
+  warningLevel: QuoApiUsageWarningLevel;
+  autoPauseEnabled: boolean;
+  paused: boolean;
+  configurationError: string | null;
 }
 
 interface QuoChatMirrorStats {
@@ -226,17 +250,6 @@ interface ListChatMessagesResult {
   offset: number;
 }
 
-interface SendChatMessageDto {
-  content: string;
-  to?: string;
-}
-
-interface SendChatMessageResult {
-  conversationId: string;
-  messageId: string;
-  sentAt: string;
-}
-
 interface MarkConversationReadDto {
   readAt?: string;
 }
@@ -338,6 +351,7 @@ export type {
   SyncChatClientContactDto,
   SyncChatClientContactResult,
   QuoChatProviderHealth,
+  QuoApiUsageSummary,
   QuoChatMirrorStats,
   QuoChatSyncMode,
   QuoChatSyncRequest,
@@ -350,8 +364,6 @@ export type {
   QuoListResponse,
   QuoMessage,
   QuoPhoneNumber,
-  SendChatMessageDto,
-  SendChatMessageResult,
   QuoSendMessageInput,
   QuoUpdateContactInput,
   UnlinkedChatConversationSummary,
