@@ -11,6 +11,10 @@ import type {
 export interface StoredEntry extends CreateEntryDto {
   id: string;
   createdAt: string;
+  /** Client name as it appeared when this job record was created. */
+  clientNameSnapshot?: string | null;
+  /** Canonical client + job type label for lists and history. */
+  displayLabel?: string;
   /** Optional only while migrating records written before the lifecycle field existed. */
   salesStatus?: SalesStatus;
   salesStatusChangedAt?: string;
@@ -38,6 +42,8 @@ export interface ClientSummary {
 export interface ClientHistoryEntry {
   entryId: string;
   createdAt: string;
+  clientNameSnapshot?: string | null;
+  displayLabel: string;
   variant: EntryVariant;
   salesStatus?: SalesStatus;
   salesStatusChangedAt?: string;

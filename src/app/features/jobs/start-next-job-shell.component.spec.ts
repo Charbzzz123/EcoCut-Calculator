@@ -112,9 +112,7 @@ const createFacadeStub = () => ({
   hasJobModeSelection: signal(false),
   isStartNowMode: signal(true),
   isScheduleLaterMode: signal(false),
-  dispatchTimingSummary: signal(
-    'Starts now: Apr 7, 2026, 3:00 PM -> Apr 7, 2026, 4:00 PM (1h).',
-  ),
+  dispatchTimingSummary: signal('Starts now: Apr 7, 2026, 3:00 PM -> Apr 7, 2026, 4:00 PM (1h).'),
   isManualJobSelection: signal(false),
   hasLinkedJobSelection: signal(false),
   requiresContinuityDetails: signal(false),
@@ -186,7 +184,7 @@ const createFacadeStub = () => ({
       completionRate: 0,
       cancellationRate: 0,
       lastScheduledStart: null,
-      lastSiteLabel: null,
+      lastJobLabel: null,
       lastAddress: null,
     },
   ]),
@@ -385,7 +383,7 @@ describe('StartNextJobShellComponent', () => {
         completionRate: 0,
         cancellationRate: 0,
         lastScheduledStart: '2026-03-21T14:00:00.000Z',
-        lastSiteLabel: 'Downtown',
+        lastJobLabel: 'Downtown',
         lastAddress: '1 Main St',
       },
     ]);
@@ -532,10 +530,7 @@ describe('StartNextJobShellComponent', () => {
     ) as HTMLButtonElement;
     clockOutButton.click();
 
-    expect(facade.clockOutHistoryMember).toHaveBeenCalledWith(
-      'job-1',
-      'Left early',
-    );
+    expect(facade.clockOutHistoryMember).toHaveBeenCalledWith('job-1', 'Left early');
   });
 
   it('renders ongoing jobs section and forwards end action', () => {
@@ -545,7 +540,7 @@ describe('StartNextJobShellComponent', () => {
         runKey: 'assignment-1',
         primaryEntryId: 'job-1',
         assignmentId: 'assignment-1',
-        displayJobLabel: 'Alex North - Downtown',
+        displayLabel: 'Alex North - Downtown',
         address: '1 Main St',
         scheduledStart: '2026-03-21T14:00:00.000Z',
         scheduledEnd: '2026-03-21T15:00:00.000Z',
@@ -567,11 +562,7 @@ describe('StartNextJobShellComponent', () => {
       '.ongoing-run-card__end-btn',
     ) as HTMLButtonElement;
     endButton.click();
-    expect(facade.endHistoryRun).toHaveBeenCalledWith(
-      'job-1',
-      'owner',
-      'Wrapped up cleanly',
-    );
+    expect(facade.endHistoryRun).toHaveBeenCalledWith('job-1', 'owner', 'Wrapped up cleanly');
   });
 
   it('keeps analytics export button disabled when no selected history exists', () => {
@@ -741,10 +732,7 @@ describe('StartNextJobShellComponent', () => {
     facade.selectedCrew.set([employee]);
     facade.draftValidation.set({
       isReady: false,
-      blockingReasons: [
-        'Select at least one employee for the crew.',
-        'Job label is required.',
-      ],
+      blockingReasons: ['Select at least one employee for the crew.', 'Job label is required.'],
     });
     fixture.detectChanges();
     setStepFocus('review', fixture);
@@ -830,9 +818,7 @@ describe('StartNextJobShellComponent', () => {
     expect(saveButton.textContent).toContain('Saving assignment');
     expect(saveButton.disabled).toBe(true);
     const toast = fixture.nativeElement.querySelector('.save-toast') as HTMLElement | null;
-    expect(toast?.textContent).toContain(
-      'Saving assignment',
-    );
+    expect(toast?.textContent).toContain('Saving assignment');
     expect(toast?.textContent).not.toContain('Dismiss');
   });
 

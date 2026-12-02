@@ -459,7 +459,9 @@
                         <option value="__manual__">No linked job (manual correction)</option>
                         @for (job of loggedJobOptions(); track job.entryId) {
                           <option [value]="job.entryId">
-                            {{ job.clientName }} — {{ job.siteLabel }} ({{ job.address }})
+                            {{ job.displayLabel ?? job.clientName + ' — ' + job.siteLabel }} ({{
+                              job.address
+                            }})
                           </option>
                         }
                       </select>
@@ -517,7 +519,7 @@
                             {{ isLinkedHoursEntry(entry) ? 'Linked job' : 'Manual correction' }}
                           </span>
                         </div>
-                        <p class="hours-card__site">{{ entry.siteLabel }}</p>
+                        <p class="hours-card__site">{{ entry.displayLabel ?? entry.siteLabel }}</p>
                         @if (linkedJob) {
                           <p class="hours-card__linked">
                             Client: {{ linkedJob.clientName }} | Address: {{ linkedJob.address }}
@@ -831,7 +833,9 @@
                         "
                       >
                         <header class="history-card__header">
-                          <p class="history-card__site">{{ historyEntry.siteLabel }}</p>
+                          <p class="history-card__site">
+                            {{ historyEntry.displayLabel ?? historyEntry.siteLabel }}
+                          </p>
                           <div class="history-card__header-actions">
                             <span
                               class="status-chip"
@@ -1104,7 +1108,9 @@
                 <option value="__manual__">No linked job (manual correction)</option>
                 @for (job of loggedJobOptions(); track job.entryId) {
                   <option [value]="job.entryId">
-                    {{ job.clientName }} — {{ job.siteLabel }} ({{ job.address }})
+                    {{ job.displayLabel ?? job.clientName + ' — ' + job.siteLabel }} ({{
+                      job.address
+                    }})
                   </option>
                 }
               </select>
@@ -1163,7 +1169,7 @@
                     {{ isLinkedHoursEntry(entry) ? 'Linked job' : 'Manual correction' }}
                   </span>
                 </div>
-                <p class="hours-card__site">{{ entry.siteLabel }}</p>
+                <p class="hours-card__site">{{ entry.displayLabel ?? entry.siteLabel }}</p>
                 @if (linkedJob) {
                   <p class="hours-card__linked">
                     Client: {{ linkedJob.clientName }} | Address: {{ linkedJob.address }}
@@ -1283,7 +1289,9 @@
             ) {
               <li class="history-card">
                 <header class="history-card__header">
-                  <p class="history-card__site">{{ historyEntry.siteLabel }}</p>
+                  <p class="history-card__site">
+                    {{ historyEntry.displayLabel ?? historyEntry.siteLabel }}
+                  </p>
                   <div class="history-card__header-actions">
                     <span
                       class="status-chip"

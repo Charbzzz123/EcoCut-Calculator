@@ -18,6 +18,7 @@ import type { UpdateEmployeeDto } from './dto/update-employee.dto';
 import type { UpdateHoursEntryDto } from './dto/update-hours-entry.dto';
 import { EmployeesRepository } from './employees.repository';
 import { EntriesService } from '../entries/entries.service';
+import { buildJobDisplayLabel } from '../entries/job-display-label';
 import type { StoredEntry } from '../entries/entries.types';
 import type {
   EmployeeAvailabilityWindow,
@@ -110,6 +111,28 @@ export class EmployeesService implements OnModuleInit {
     this.snapshot = this.normalizeSnapshot(
       await this.repository.loadSnapshot(),
     );
+    const entriesById = new Map(
+      this.entriesService.listEntries().map((entry) => [entry.id, entry]),
+    );
+    let changed = false;
+    const history = this.snapshot.history.map((entry) => {
+      const enriched = this.withLinkedJobLabel(entry, entriesById);
+      changed ||=
+        enriched.clientNameSnapshot !== entry.clientNameSnapshot ||
+        enriched.displayLabel !== entry.displayLabel;
+      return enriched;
+    });
+    const hours = this.snapshot.hours.map((entry) => {
+      const enriched = this.withLinkedJobLabel(entry, entriesById);
+      changed ||=
+        enriched.clientNameSnapshot !== entry.clientNameSnapshot ||
+        enriched.displayLabel !== entry.displayLabel;
+      return enriched;
+    });
+    if (changed) {
+      this.snapshot = { ...this.snapshot, history, hours };
+      await this.persistSnapshot();
+    }
   }
 
   listRoster(): EmployeeProfileRecord[] {
@@ -373,6 +396,8 @@ export class EmployeesService implements OnModuleInit {
       id: `${assignmentId}-history-${index + 1}`,
       employeeId,
       siteLabel: assignmentWindow.jobLabel,
+      clientNameSnapshot: selectedJob?.clientNameSnapshot ?? null,
+      displayLabel: selectedJob?.displayLabel ?? assignmentWindow.jobLabel,
       address: assignmentWindow.address,
       scheduledStart: assignmentWindow.scheduledStart,
       scheduledEnd: assignmentWindow.scheduledEnd,
@@ -394,6 +419,8 @@ export class EmployeesService implements OnModuleInit {
       employeeId: entry.employeeId,
       workDate: assignmentWindow.scheduledStart.slice(0, 10),
       siteLabel: assignmentWindow.jobLabel,
+      clientNameSnapshot: selectedJob?.clientNameSnapshot ?? null,
+      displayLabel: selectedJob?.displayLabel ?? assignmentWindow.jobLabel,
       hours: durationHours,
       source: 'assignment' as const,
       jobEntryId: selectedJob?.entryId ?? null,
@@ -835,6 +862,10 @@ export class EmployeesService implements OnModuleInit {
     const updated: EmployeeJobHistoryRecord = {
       ...existing,
       siteLabel: normalized.siteLabel ?? existing.siteLabel,
+      displayLabel: buildJobDisplayLabel(
+        existing.clientNameSnapshot,
+        normalized.siteLabel ?? existing.siteLabel,
+      ),
       address: normalized.address ?? existing.address,
       scheduledStart: normalized.scheduledStart ?? existing.scheduledStart,
       scheduledEnd: normalized.scheduledEnd ?? existing.scheduledEnd,
@@ -1192,6 +1223,8 @@ export class EmployeesService implements OnModuleInit {
       employeeId: payload.employeeId,
       workDate: draft.workDate,
       siteLabel: selectedJob?.siteLabel ?? draft.siteLabel,
+      clientNameSnapshot: selectedJob?.clientNameSnapshot ?? null,
+      displayLabel: selectedJob?.displayLabel ?? draft.siteLabel,
       hours: draft.hours,
       source: 'manual',
       jobEntryId: selectedJob?.entryId ?? null,
@@ -1262,6 +1295,8 @@ export class EmployeesService implements OnModuleInit {
       ...existing,
       workDate: draft.workDate,
       siteLabel: selectedJob?.siteLabel ?? draft.siteLabel,
+      clientNameSnapshot: selectedJob?.clientNameSnapshot ?? null,
+      displayLabel: selectedJob?.displayLabel ?? draft.siteLabel,
       hours: draft.hours,
       source: existing.source ?? 'manual',
       jobEntryId: nextJobEntryId,
@@ -1949,15 +1984,53 @@ export class EmployeesService implements OnModuleInit {
     const clientName =
       `${entry.form.firstName} ${entry.form.lastName}`.trim() ||
       'Unknown client';
+    const clientNameSnapshot = entry.clientNameSnapshot?.trim() || clientName;
+    const siteLabel = this.resolveJobSiteLabel(entry);
     return {
       entryId: entry.id,
       clientName,
-      siteLabel: this.resolveJobSiteLabel(entry),
+      clientNameSnapshot,
+      displayLabel:
+        entry.displayLabel ??
+        buildJobDisplayLabel(clientNameSnapshot, siteLabel),
+      siteLabel,
       address: entry.form.address.trim(),
       scheduledStart,
       scheduledEnd,
       status,
       executionStatus: entry.execution?.status ?? 'scheduled',
+    };
+  }
+
+  private withLinkedJobLabel<
+    T extends {
+      jobEntryId?: string | null;
+      siteLabel: string;
+      clientNameSnapshot?: string | null;
+      displayLabel?: string;
+    },
+  >(
+    record: T,
+    entriesById: ReadonlyMap<string, StoredEntry>,
+  ): T & { displayLabel: string } {
+    const linkedEntry = record.jobEntryId
+      ? entriesById.get(record.jobEntryId)
+      : undefined;
+    const clientNameSnapshot =
+      record.clientNameSnapshot?.trim() ||
+      linkedEntry?.clientNameSnapshot?.trim() ||
+      (linkedEntry
+        ? `${linkedEntry.form.firstName} ${linkedEntry.form.lastName}`.trim()
+        : null) ||
+      null;
+    const jobType = linkedEntry?.form.jobType?.trim() || record.siteLabel;
+    return {
+      ...record,
+      ...(clientNameSnapshot ? { clientNameSnapshot } : {}),
+      displayLabel:
+        record.displayLabel ??
+        linkedEntry?.displayLabel ??
+        buildJobDisplayLabel(clientNameSnapshot, jobType),
     };
   }
 
@@ -2048,6 +2121,8 @@ export class EmployeesService implements OnModuleInit {
         input.currentHistoryId ?? `job-hours-${input.employeeId}-${Date.now()}`,
       employeeId: input.employeeId,
       siteLabel: selectedJob.siteLabel,
+      clientNameSnapshot: selectedJob.clientNameSnapshot,
+      displayLabel: selectedJob.displayLabel,
       address: selectedJob.address,
       scheduledStart: startDate,
       scheduledEnd: endDate,

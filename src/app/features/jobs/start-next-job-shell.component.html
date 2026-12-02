@@ -24,7 +24,7 @@
         @for (run of ongoingRuns(); track run.runKey) {
           <li class="ongoing-run-card">
             <div class="ongoing-run-card__main">
-              <p class="ongoing-run-card__title">{{ run.displayJobLabel }}</p>
+              <p class="ongoing-run-card__title">{{ run.displayLabel }}</p>
               <p class="ongoing-run-card__meta">{{ run.address }}</p>
               <p class="ongoing-run-card__meta">
                 Started {{ run.runStartedAt | date: 'MMM d, y, h:mm a' }} | Scheduled
@@ -269,7 +269,7 @@
                   <optgroup label="Scheduled + late jobs">
                     @for (option of facade.visibleDefaultLoggedJobOptions(); track option.entryId) {
                       <option [value]="option.entryId">
-                        {{ option.clientName }} - {{ option.siteLabel }} -
+                        {{ option.displayLabel ?? option.clientName + ' - ' + option.siteLabel }} -
                         {{ option.scheduledStart | date: 'MMM d, y, h:mm a' }}
                         @if (option.status === 'late') {
                           [Late]
@@ -288,7 +288,7 @@
                       track option.entryId
                     ) {
                       <option [value]="option.entryId">
-                        {{ option.clientName }} - {{ option.siteLabel }} -
+                        {{ option.displayLabel ?? option.clientName + ' - ' + option.siteLabel }} -
                         {{ option.scheduledStart | date: 'MMM d, y, h:mm a' }} [Completed]
                       </option>
                     }
@@ -356,7 +356,8 @@
           </div>
           @if (facade.selectedLinkedJob(); as linkedJob) {
             <p class="field__hint">
-              Accepted job: {{ linkedJob.clientName }} - {{ linkedJob.siteLabel }} ({{
+              Accepted job:
+              {{ linkedJob.displayLabel ?? linkedJob.clientName + ' - ' + linkedJob.siteLabel }} ({{
                 linkedJob.scheduledStart | date: 'MMM d, y, h:mm a'
               }}
               to {{ linkedJob.scheduledEnd | date: 'h:mm a' }}).
@@ -930,9 +931,9 @@
                                   Cancellation {{ trend.cancellationRate | number: '1.0-1' }}%
                                 </p>
                                 <p>
-                                  Last site:
-                                  @if (trend.lastSiteLabel && trend.lastAddress) {
-                                    {{ trend.lastSiteLabel }} - {{ trend.lastAddress }}
+                                  Last job:
+                                  @if (trend.lastJobLabel && trend.lastAddress) {
+                                    {{ trend.lastJobLabel }} - {{ trend.lastAddress }}
                                   } @else {
                                     &mdash;
                                   }
@@ -956,7 +957,7 @@
                             @for (route of facade.routeVarianceAnalytics(); track route.routeId) {
                               <li class="route-variance-card">
                                 <header>
-                                  <h5>{{ route.siteLabel }}</h5>
+                                  <h5>{{ route.displayLabel }}</h5>
                                   <p>{{ route.address }}</p>
                                 </header>
                                 <p>
@@ -1109,7 +1110,7 @@
             <li class="history-card">
               <p class="history-card__employee">{{ item.employeeName }}</p>
               <p class="history-card__site">
-                {{ item.displayJobLabel ?? item.siteLabel }} | {{ item.address }}
+                {{ item.displayLabel ?? item.siteLabel }} | {{ item.address }}
               </p>
               <p class="history-card__window">
                 {{ item.scheduledStart | date: 'MMM d, y, h:mm a' }} -

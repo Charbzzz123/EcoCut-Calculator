@@ -56,6 +56,8 @@ export type EmployeeContinuityCategory =
 export interface EmployeeLoggedJobOption {
   entryId: string;
   clientName: string;
+  clientNameSnapshot?: string | null;
+  displayLabel?: string;
   siteLabel: string;
   address: string;
   scheduledStart: string;
@@ -69,6 +71,8 @@ export interface EmployeeHoursRecord {
   employeeId: string;
   workDate: string;
   siteLabel: string;
+  clientNameSnapshot?: string | null;
+  displayLabel?: string;
   hours: number;
   source: EmployeeHoursSource;
   jobEntryId?: string | null;
@@ -154,6 +158,8 @@ export interface EmployeeJobHistoryRecord {
   id: string;
   employeeId: string;
   siteLabel: string;
+  clientNameSnapshot?: string | null;
+  displayLabel?: string;
   address: string;
   scheduledStart: string;
   scheduledEnd: string;

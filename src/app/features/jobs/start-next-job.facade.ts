@@ -138,12 +138,9 @@ export class StartNextJobFacade implements OnDestroy {
   private readonly scheduledEndValue = toSignal(this.scheduledEndControl.valueChanges, {
     initialValue: this.scheduledEndControl.value,
   });
-  private readonly continuityCategoryValue = toSignal(
-    this.continuityCategoryControl.valueChanges,
-    {
-      initialValue: this.continuityCategoryControl.value,
-    },
-  );
+  private readonly continuityCategoryValue = toSignal(this.continuityCategoryControl.valueChanges, {
+    initialValue: this.continuityCategoryControl.value,
+  });
   private readonly continuityReasonValue = toSignal(this.continuityReasonControl.valueChanges, {
     initialValue: this.continuityReasonControl.value,
   });
@@ -226,10 +223,7 @@ export class StartNextJobFacade implements OnDestroy {
     const selectedEntryId = this.linkedJobEntryIdValue().trim();
     const activeLinkedIds = this.activeLinkedJobEntryIds();
     return this.loggedJobOptions().filter((option) => {
-      if (
-        option.executionStatus === 'running' ||
-        option.executionStatus === 'completed'
-      ) {
+      if (option.executionStatus === 'running' || option.executionStatus === 'completed') {
         return false;
       }
       if (activeLinkedIds.has(option.entryId)) {
@@ -250,9 +244,7 @@ export class StartNextJobFacade implements OnDestroy {
   readonly visibleDefaultLoggedJobOptions = computed(() =>
     this.visibleLoggedJobOptions().filter((option) => option.status !== 'completed'),
   );
-  readonly hasVisibleLoggedJobOptions = computed(
-    () => this.visibleLoggedJobOptions().length > 0,
-  );
+  readonly hasVisibleLoggedJobOptions = computed(() => this.visibleLoggedJobOptions().length > 0);
   readonly selectedLinkedJob = computed(() => {
     const entryId = this.linkedJobEntryIdValue().trim();
     if (!entryId || entryId === MANUAL_JOB_MODE) {
@@ -287,7 +279,10 @@ export class StartNextJobFacade implements OnDestroy {
     if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
       return 'Set valid start and end values.';
     }
-    const durationMinutes = Math.max(0, Math.round((endDate.getTime() - startDate.getTime()) / 60000));
+    const durationMinutes = Math.max(
+      0,
+      Math.round((endDate.getTime() - startDate.getTime()) / 60000),
+    );
     const durationText =
       durationMinutes % 60 === 0
         ? `${durationMinutes / 60}h`
@@ -335,9 +330,6 @@ export class StartNextJobFacade implements OnDestroy {
     const nameLookup = new Map(
       this.readinessSnapshot().map((employee) => [employee.employeeId, employee.fullName]),
     );
-    const linkedJobLookup = new Map(
-      this.loggedJobOptions().map((option) => [option.entryId, option]),
-    );
     const groupedRuns = new Map<string, EmployeeJobHistoryRecord[]>();
     for (const entry of history) {
       if (!this.isRunActive(entry)) {
@@ -358,17 +350,6 @@ export class StartNextJobFacade implements OnDestroy {
           left.employeeId.localeCompare(right.employeeId),
         );
         const primary = sortedEntries[0];
-        const linkedClientName = primary.jobEntryId
-          ? (linkedJobLookup.get(primary.jobEntryId)?.clientName ?? null)
-          : null;
-        const hasClientPrefix =
-          linkedClientName
-            ? normalizeText(primary.siteLabel).startsWith(`${normalizeText(linkedClientName)} - `)
-            : false;
-        const displayJobLabel =
-          linkedClientName && !hasClientPrefix
-            ? `${linkedClientName} - ${primary.siteLabel}`
-            : primary.siteLabel;
         const activeCrewNames = sortedEntries.map(
           (entry) => nameLookup.get(entry.employeeId) ?? 'Unknown employee',
         );
@@ -386,7 +367,7 @@ export class StartNextJobFacade implements OnDestroy {
           runKey,
           primaryEntryId: primary.id,
           assignmentId: primary.assignmentId ?? null,
-          displayJobLabel,
+          displayLabel: primary.displayLabel ?? primary.siteLabel,
           address: primary.address,
           scheduledStart: primary.scheduledStart,
           scheduledEnd: primary.scheduledEnd,
@@ -407,30 +388,12 @@ export class StartNextJobFacade implements OnDestroy {
     const nameLookup = new Map(
       this.readinessSnapshot().map((employee) => [employee.employeeId, employee.fullName]),
     );
-    const linkedJobLookup = new Map(
-      this.loggedJobOptions().map((option) => [option.entryId, option]),
-    );
     return this.historySignal()
       .filter((historyItem) => selectedIds.has(historyItem.employeeId))
       .map((historyItem) => {
-        const linkedClientName = historyItem.jobEntryId
-          ? (linkedJobLookup.get(historyItem.jobEntryId)?.clientName ?? null)
-          : null;
-        const hasClientPrefix =
-          linkedClientName
-            ? normalizeText(historyItem.siteLabel).startsWith(
-                `${normalizeText(linkedClientName)} - `,
-              )
-            : false;
-        const displayJobLabel =
-          linkedClientName && !hasClientPrefix
-            ? `${linkedClientName} - ${historyItem.siteLabel}`
-            : historyItem.siteLabel;
         return {
           ...historyItem,
           employeeName: nameLookup.get(historyItem.employeeId) ?? 'Unknown employee',
-          linkedClientName,
-          displayJobLabel,
         };
       })
       .sort((left, right) => right.scheduledStart.localeCompare(left.scheduledStart));
@@ -566,7 +529,7 @@ export class StartNextJobFacade implements OnDestroy {
           completionRate,
           cancellationRate,
           lastScheduledStart: latestEntry.scheduledStart,
-          lastSiteLabel: latestEntry.siteLabel,
+          lastJobLabel: latestEntry.displayLabel ?? latestEntry.siteLabel,
           lastAddress: latestEntry.address,
         };
       })
@@ -609,7 +572,7 @@ export class StartNextJobFacade implements OnDestroy {
         );
         return {
           routeId,
-          siteLabel: latestEntry.siteLabel,
+          displayLabel: latestEntry.displayLabel ?? latestEntry.siteLabel,
           address: latestEntry.address,
           totalTracked,
           scheduledCount,
@@ -628,7 +591,7 @@ export class StartNextJobFacade implements OnDestroy {
           right.totalTracked - left.totalTracked ||
           Math.abs(right.averageHoursVariance) - Math.abs(left.averageHoursVariance) ||
           right.totalHours - left.totalHours ||
-          left.siteLabel.localeCompare(right.siteLabel),
+          left.displayLabel.localeCompare(right.displayLabel),
       );
   });
   readonly crossRunTrends = computed<CrossRunTrendSnapshot[]>(() => {
@@ -723,24 +686,17 @@ export class StartNextJobFacade implements OnDestroy {
     }
     if (this.requiresContinuityDetails()) {
       if (!this.continuityCategoryValue().trim()) {
-        blockingReasons.push(
-          'Continuity category is required when using a completed linked job.',
-        );
+        blockingReasons.push('Continuity category is required when using a completed linked job.');
       }
       if (!this.continuityReasonValue().trim()) {
-        blockingReasons.push(
-          'Continuity reason is required when using a completed linked job.',
-        );
+        blockingReasons.push('Continuity reason is required when using a completed linked job.');
       }
     }
     if (this.selectedCrewConflicts().length) {
       blockingReasons.push('Resolve crew conflicts before creating the assignment draft.');
     }
     const selectedLinkedJob = this.selectedLinkedJob();
-    if (
-      selectedLinkedJob &&
-      this.activeLinkedJobEntryIds().has(selectedLinkedJob.entryId)
-    ) {
+    if (selectedLinkedJob && this.activeLinkedJobEntryIds().has(selectedLinkedJob.entryId)) {
       blockingReasons.push('Selected linked job is already running.');
     }
     return {
@@ -890,9 +846,7 @@ export class StartNextJobFacade implements OnDestroy {
         this.addressVerified.set(false);
         this.addressSelectionId = null;
         this.verifiedAddressValue = null;
-        this.addressLookupMessage.set(
-          result.message ?? 'Select a valid address from suggestions.',
-        );
+        this.addressLookupMessage.set(result.message ?? 'Select a valid address from suggestions.');
         return;
       }
 
@@ -910,9 +864,7 @@ export class StartNextJobFacade implements OnDestroy {
           'Address verified. Warning: monthly address API quota is above 90%.',
         );
       } else if (result.usage.thresholds.warn75Reached) {
-        this.addressLookupMessage.set(
-          'Address verified. Monthly address API quota is above 75%.',
-        );
+        this.addressLookupMessage.set('Address verified. Monthly address API quota is above 75%.');
       }
     } catch {
       this.addressVerified.set(false);
@@ -926,18 +878,24 @@ export class StartNextJobFacade implements OnDestroy {
     }
   }
 
-  isRunActive(entry: Pick<EmployeeJobHistoryRecord, 'status' | 'runStartedAt' | 'runEndedAt'>): boolean {
+  isRunActive(
+    entry: Pick<EmployeeJobHistoryRecord, 'status' | 'runStartedAt' | 'runEndedAt'>,
+  ): boolean {
     if (entry.status !== 'scheduled') {
       return false;
     }
     return Boolean(entry.runStartedAt && !entry.runEndedAt);
   }
 
-  canStartHistoryRun(entry: Pick<EmployeeJobHistoryRecord, 'status' | 'runStartedAt' | 'runEndedAt'>): boolean {
+  canStartHistoryRun(
+    entry: Pick<EmployeeJobHistoryRecord, 'status' | 'runStartedAt' | 'runEndedAt'>,
+  ): boolean {
     return entry.status === 'scheduled' && !this.isRunActive(entry);
   }
 
-  canEndHistoryRun(entry: Pick<EmployeeJobHistoryRecord, 'status' | 'runStartedAt' | 'runEndedAt'>): boolean {
+  canEndHistoryRun(
+    entry: Pick<EmployeeJobHistoryRecord, 'status' | 'runStartedAt' | 'runEndedAt'>,
+  ): boolean {
     return this.isRunActive(entry);
   }
 
@@ -1017,11 +975,11 @@ export class StartNextJobFacade implements OnDestroy {
       this.applyHistoryUpserts(result.createdHistory);
       this.saveState.set('success');
       if (result.runStartedAt) {
-        this.saveMessage.set(
-          `Job started with ${result.createdHistory.length} crew member(s).`,
-        );
+        this.saveMessage.set(`Job started with ${result.createdHistory.length} crew member(s).`);
       } else {
-        this.saveMessage.set(`Assignment saved for ${result.createdHistory.length} crew member(s).`);
+        this.saveMessage.set(
+          `Assignment saved for ${result.createdHistory.length} crew member(s).`,
+        );
       }
       this.resetDraftAfterSave();
       await this.reconcileAfterMutation(
@@ -1348,9 +1306,7 @@ export class StartNextJobFacade implements OnDestroy {
       this.applyHistoryUpserts(lifecycle.updatedHistory);
       this.saveState.set('success');
       if (lifecycle.runEndedAt) {
-        this.saveMessage.set(
-          'Crew member clocked out. No active crew remains on this run.',
-        );
+        this.saveMessage.set('Crew member clocked out. No active crew remains on this run.');
       } else if (normalizedReason) {
         this.saveMessage.set('Crew member clocked out with note.');
       } else {
@@ -1650,7 +1606,7 @@ export class StartNextJobFacade implements OnDestroy {
         'Entry ID',
         'Employee',
         'Status',
-        'Site',
+        'Job label',
         'Address',
         'Scheduled start',
         'Scheduled end',
@@ -1663,7 +1619,7 @@ export class StartNextJobFacade implements OnDestroy {
           entry.id,
           entry.employeeName,
           entry.status,
-          entry.siteLabel,
+          entry.displayLabel ?? entry.siteLabel,
           entry.address,
           entry.scheduledStart,
           entry.scheduledEnd,
@@ -1684,7 +1640,7 @@ export class StartNextJobFacade implements OnDestroy {
         'Completion rate',
         'Cancellation rate',
         'Last scheduled start',
-        'Last site',
+        'Last job',
         'Last address',
       ]
         .map((value) => escapeCsvCell(value))
@@ -1701,7 +1657,7 @@ export class StartNextJobFacade implements OnDestroy {
           `${trend.completionRate.toFixed(1)}%`,
           `${trend.cancellationRate.toFixed(1)}%`,
           trend.lastScheduledStart ?? '--',
-          trend.lastSiteLabel ?? '--',
+          trend.lastJobLabel ?? '--',
           trend.lastAddress ?? '--',
         ]
           .map((value) => escapeCsvCell(value))
@@ -1709,7 +1665,7 @@ export class StartNextJobFacade implements OnDestroy {
       ),
       '',
       [
-        'Route',
+        'Job label',
         'Address',
         'Tracked',
         'Scheduled',
@@ -1726,7 +1682,7 @@ export class StartNextJobFacade implements OnDestroy {
         .join(','),
       ...routeVariance.map((route) =>
         [
-          route.siteLabel,
+          route.displayLabel,
           route.address,
           route.totalTracked,
           route.scheduledCount,
@@ -1836,9 +1792,7 @@ export class StartNextJobFacade implements OnDestroy {
     return conflicts;
   }
 
-  private resolveScheduleDurationMs(
-    selectedJob: EmployeeLoggedJobOption | null,
-  ): number {
+  private resolveScheduleDurationMs(selectedJob: EmployeeLoggedJobOption | null): number {
     const linkedJobDuration = this.getLinkedJobDurationMs(selectedJob);
     if (linkedJobDuration !== null) {
       return linkedJobDuration;
@@ -1851,9 +1805,7 @@ export class StartNextJobFacade implements OnDestroy {
     return DEFAULT_SCHEDULE_DURATION_MS;
   }
 
-  private getLinkedJobDurationMs(
-    selectedJob: EmployeeLoggedJobOption | null,
-  ): number | null {
+  private getLinkedJobDurationMs(selectedJob: EmployeeLoggedJobOption | null): number | null {
     if (!selectedJob) {
       return null;
     }
@@ -1903,7 +1855,7 @@ export class StartNextJobFacade implements OnDestroy {
   }
 
   private toLinkedJobDisplayLabel(selectedJob: EmployeeLoggedJobOption): string {
-    return `${selectedJob.clientName} - ${selectedJob.siteLabel}`;
+    return selectedJob.displayLabel ?? `${selectedJob.clientName} - ${selectedJob.siteLabel}`;
   }
 
   private resolvePersistedJobLabel(): string {
@@ -1968,7 +1920,7 @@ export class StartNextJobFacade implements OnDestroy {
         const activeRunEntries = scheduledEntries.filter((entry) => this.isRunActive(entry));
         const upcomingEntries = scheduledEntries.filter(
           (entry) =>
-            this.isRunActive(entry) || ((toTimestamp(entry.scheduledEnd) ?? 0) > nowTimestamp),
+            this.isRunActive(entry) || (toTimestamp(entry.scheduledEnd) ?? 0) > nowTimestamp,
         );
         const activeEntries = activeRunEntries.length
           ? activeRunEntries
@@ -2030,9 +1982,7 @@ export class StartNextJobFacade implements OnDestroy {
       .sort((left, right) => left.fullName.localeCompare(right.fullName));
   }
 
-  private computeNextAvailabilityFromEntries(
-    entries: readonly EmployeeJobHistoryRecord[],
-  ): string {
+  private computeNextAvailabilityFromEntries(entries: readonly EmployeeJobHistoryRecord[]): string {
     const fallbackTimestamp = Date.now();
     const latestEndTimestamp = entries.reduce((latest, entry) => {
       const nextEnd = toTimestamp(entry.scheduledEnd) ?? 0;

@@ -16,8 +16,6 @@ export interface CrewConflict {
 
 export interface SelectedCrewHistoryItem extends EmployeeJobHistoryRecord {
   employeeName: string;
-  linkedClientName?: string | null;
-  displayJobLabel?: string;
 }
 
 export interface AssignmentDraftValidation {
@@ -36,7 +34,7 @@ export interface OngoingRunSnapshot {
   readonly runKey: string;
   readonly primaryEntryId: string;
   readonly assignmentId: string | null;
-  readonly displayJobLabel: string;
+  readonly displayLabel: string;
   readonly address: string;
   readonly scheduledStart: string;
   readonly scheduledEnd: string;
@@ -80,13 +78,13 @@ export interface EmployeeAssignmentTrendSnapshot {
   readonly completionRate: number;
   readonly cancellationRate: number;
   readonly lastScheduledStart: string | null;
-  readonly lastSiteLabel: string | null;
+  readonly lastJobLabel: string | null;
   readonly lastAddress: string | null;
 }
 
 export interface RouteAssignmentVarianceSnapshot {
   readonly routeId: string;
-  readonly siteLabel: string;
+  readonly displayLabel: string;
   readonly address: string;
   readonly totalTracked: number;
   readonly scheduledCount: number;

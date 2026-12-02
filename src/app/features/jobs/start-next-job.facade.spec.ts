@@ -475,6 +475,8 @@ const mockHistory: EmployeeJobHistoryRecord[] = [
     id: 'hist-2',
     employeeId: 'emp-b',
     siteLabel: 'Downtown',
+    clientNameSnapshot: 'Alex North',
+    displayLabel: 'Alex North - Downtown',
     address: '2 Main St',
     scheduledStart: '2026-03-21T14:00:00.000Z',
     scheduledEnd: '2026-03-21T17:00:00.000Z',
@@ -502,6 +504,8 @@ describe('StartNextJobFacade', () => {
       {
         entryId: 'entry-1',
         clientName: 'Alex North',
+        clientNameSnapshot: 'Alex North',
+        displayLabel: 'Alex North - Westmount Cedar Hedge',
         siteLabel: 'Westmount Cedar Hedge',
         address: '1450 Pine Ave W',
         scheduledStart: '2026-03-20T13:00:00.000Z',
@@ -549,12 +553,14 @@ describe('StartNextJobFacade', () => {
     expect(facade.scheduledEndControl.value).toBe(toLocalDateTime(expectedEnd));
   });
 
-  it('enriches selected history labels with linked client names when jobEntryId exists', async () => {
+  it('uses the saved display label for selected linked history', async () => {
     dataService.history = [
       {
         id: 'hist-linked',
         employeeId: 'emp-a',
         siteLabel: 'Westmount Cedar Hedge',
+        clientNameSnapshot: 'Alex North',
+        displayLabel: 'Alex North - Westmount Cedar Hedge',
         address: '1450 Pine Ave W',
         scheduledStart: '2026-03-20T13:00:00.000Z',
         scheduledEnd: '2026-03-20T17:00:00.000Z',
@@ -567,8 +573,7 @@ describe('StartNextJobFacade', () => {
     facade.toggleEmployeeSelection('emp-a');
 
     expect(facade.selectedCrewHistory()[0]).toMatchObject({
-      linkedClientName: 'Alex North',
-      displayJobLabel: 'Alex North - Westmount Cedar Hedge',
+      displayLabel: 'Alex North - Westmount Cedar Hedge',
     });
   });
 
@@ -1070,8 +1075,14 @@ describe('StartNextJobFacade', () => {
     expect(exportPayload?.csvContent).toContain('"hist-2","Bruno East","scheduled"');
     expect(exportPayload?.csvContent).toContain('"Employee","Tracked","Scheduled"');
     expect(exportPayload?.csvContent).toContain('"Bruno East","1","1","0","0","3.00"');
-    expect(exportPayload?.csvContent).toContain('"Route","Address","Tracked","Scheduled"');
-    expect(exportPayload?.csvContent).toContain('"Downtown","2 Main St","1","1","0","0"');
+    expect(exportPayload?.csvContent).toContain('"Job label","Address","Tracked","Scheduled"');
+    expect(exportPayload?.csvContent).toContain(
+      '"Alex North - Downtown","2 Main St","1","1","0","0"',
+    );
+    expect(exportPayload?.csvContent).toContain(
+      '"hist-2","Bruno East","scheduled","Alex North - Downtown"',
+    );
+    expect(exportPayload?.csvContent).toContain('"Last job","Last address"');
     expect(exportPayload?.csvContent).toContain(
       '"Period","Tracked","Scheduled","Completed","Cancelled","Total hours","Hours share","Completion rate","Cancellation rate"',
     );
@@ -1187,7 +1198,7 @@ describe('StartNextJobFacade', () => {
         completionRate: 0,
         cancellationRate: 0,
         lastScheduledStart: '2026-03-20T14:00:00.000Z',
-        lastSiteLabel: 'Downtown',
+        lastJobLabel: 'Downtown',
         lastAddress: '2 Main St',
       },
       {
@@ -1202,7 +1213,7 @@ describe('StartNextJobFacade', () => {
         completionRate: 100,
         cancellationRate: 0,
         lastScheduledStart: '2026-03-21T10:00:00.000Z',
-        lastSiteLabel: 'Westmount',
+        lastJobLabel: 'Westmount',
         lastAddress: '1 Main St',
       },
     ]);
@@ -1250,7 +1261,7 @@ describe('StartNextJobFacade', () => {
     expect(facade.routeVarianceAnalytics()).toEqual([
       {
         routeId: 'downtown|2 main st',
-        siteLabel: 'Downtown',
+        displayLabel: 'Downtown',
         address: '2 Main St',
         totalTracked: 2,
         scheduledCount: 1,
@@ -1265,7 +1276,7 @@ describe('StartNextJobFacade', () => {
       },
       {
         routeId: 'westmount|1 main st',
-        siteLabel: 'Westmount',
+        displayLabel: 'Westmount',
         address: '1 Main St',
         totalTracked: 1,
         scheduledCount: 0,

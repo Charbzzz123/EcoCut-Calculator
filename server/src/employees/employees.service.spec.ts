@@ -278,6 +278,10 @@ describe('EmployeesService', () => {
     expect(service.listRoster()).toHaveLength(2);
     expect(service.listHoursEntries()).toHaveLength(1);
     expect(service.listJobHistoryEntries()).toHaveLength(3);
+    expect(repository.snapshot.history[0]).toMatchObject({
+      clientNameSnapshot: 'CJ AbiNassif',
+      displayLabel: 'CJ AbiNassif - Hedge Trimming',
+    });
 
     const readiness = service.listStartNextJobReadiness();
     expect(readiness).toHaveLength(2);
@@ -371,6 +375,10 @@ describe('EmployeesService', () => {
       (option) => option.entryId === 'entry-completed',
     );
     expect(lateOption?.siteLabel).toBe('Westmount Cedar Hedge');
+    expect(lateOption?.clientNameSnapshot).toBe('Alex Nassif');
+    expect(lateOption?.displayLabel).toBe(
+      'Alex Nassif - Westmount Cedar Hedge',
+    );
     expect(lateOption?.address).toBe('1450 Pine Ave W');
     expect(lateOption?.status).toBe('late');
     expect(completedOption?.status).toBe('completed');
@@ -978,12 +986,20 @@ describe('EmployeesService', () => {
     const createdHours = result.createdHours[0];
     expect(createdHistory?.jobEntryId).toBe('entry-1');
     expect(createdHistory?.siteLabel).toBe('Westmount Cedar Hedge');
+    expect(createdHistory?.clientNameSnapshot).toBe('Alex Nassif');
+    expect(createdHistory?.displayLabel).toBe(
+      'Alex Nassif - Westmount Cedar Hedge',
+    );
     expect(createdHistory?.address).toBe('1450 Pine Ave W');
     expect(createdHistory?.scheduledStart).toBe('2026-03-20T13:00:00.000Z');
     expect(createdHistory?.scheduledEnd).toBe('2026-03-20T17:00:00.000Z');
 
     expect(createdHours?.jobEntryId).toBe('entry-1');
     expect(createdHours?.siteLabel).toBe('Westmount Cedar Hedge');
+    expect(createdHours?.clientNameSnapshot).toBe('Alex Nassif');
+    expect(createdHours?.displayLabel).toBe(
+      'Alex Nassif - Westmount Cedar Hedge',
+    );
     expect(createdHours?.workDate).toBe('2026-03-20');
   });
 
