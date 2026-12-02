@@ -428,36 +428,11 @@ Update this document whenever we clarify rules or add new functionality so imple
 - A Delete client action removes the customer (and all related jobs) via "DELETE /entries/clients/:clientId" after confirmation.
 - Search continues to ignore punctuation in phone numbers/emails, so typing raw digits (e.g., 4385551111) still matches entries stored as (438) 555-1111.
 
-### Chats workspace (planned Quo inbox replacement)
+### Chats workspace (implemented, read-only)
 
-- **Goal**: ship a first-party `Chats` section that allows EcoCut operators to handle Quo SMS traffic directly inside the app (conversation list, thread view, send/reply, contact management), while keeping the existing evergreen UX language.
-- **Data contract**:
-  - Conversations are shown newest-to-oldest (recent activity first).
-  - Threads render chronologically after loading from the mirror, with pagination-ready API contracts for older history.
-  - Sending remains channel-safe (SMS only) and reflects `sending`, `sent`, `failed` states in the thread.
-- **Client-aware workflow (locked requirement)**:
-  - Selecting a client from Client Book should deep-link into Chats and auto-open that client's linked conversation.
-  - Chat header should show client context (last completed job, next scheduled job, total jobs) plus quick actions back into client/job views.
-- **Contact sync expectations**:
-  - New/updated EcoCut clients should auto-upsert to Quo contacts using stable external linking.
-  - Unknown inbound numbers should surface as unlinked chat records with explicit link/create-client actions.
-- **Runtime safeguards**:
-  - Enforce provider rate limits with queue/throttling.
-  - Keep read-sync operations incremental and idempotent.
-  - Track usage for future Finance dashboards (cost/threshold monitoring).
-- **Current status**:
-  - **CH-1 foundation is implemented**: typed Quo client wrapper + provider health endpoint (`GET /communications/chats/health`) are live.
-  - **CH-2 mirror persistence is implemented**: conversations/messages/client-links/sync-cursors now persist in SQLite with idempotent upserts and restart-safe cursors.
-  - **CH-3 sync engine is implemented**: manual `POST /communications/chats/sync` now supports `incremental`, `backfill`, and `reset` modes with timestamp cursors and paginated pull-sync.
-  - **CH-4 webhook ingestion is implemented**: Quo chat webhooks now ingest via `POST /communications/chats/webhooks/quo` with optional HMAC validation, replay dedupe, and immediate mirror updates.
-  - **CH-5 chats API surface is implemented**: mirror-backed conversation list/search/thread/read endpoints are live under `/communications/chats/*` with pagination and unread tracking. There is no chat-send endpoint.
-  - **CH-6 client-contact sync is implemented**: client create/update now auto-syncs Quo contacts, manual link/unlink APIs are live under `/communications/chats/links/*`, and unknown inbound conversation resolution is live under `/communications/chats/conversations/unlinked` + `/resolve`.
-  - **CH-7 home entrypoint is implemented**: the dashboard has a `Chats` quick action that opens `/communications/chats`.
-  - **CH-8 chats UI MVP is implemented**: `/communications/chats` renders provider/mirror status cards, searchable conversation list, unread markers, a read-only active thread, empty/error/loading states, and mobile list-to-thread behavior. Broadcast is the only EcoCut SMS send path.
-  - **CH-8B manual sync UX is implemented**: the inbox has a `Sync Quo chats` action that runs incremental mirror sync from the UI, reports mirrored conversation/message counts, and explains the connected-but-empty state.
-  - **CH-8C contact hydration + older paging is implemented**: manual sync runs a larger backfill, mirrored conversations are labeled from matching Quo contacts when possible, and the inbox can load older conversation pages from the mirror.
-  - **CH-8D sync diagnostics are implemented**: manual sync now shows contact scans/pages, matched phone numbers, hydrated-name counts, page-availability flags, and provider failure detail in the Chats workspace.
-  - **CH-8E local Quo contact cache is implemented**: manual sync now reuses fresh cached Quo contacts for name hydration, persists contact phone/email/name metadata locally, and reports whether the contact cache was reused or refreshed.
-  - **CH-8F EcoCut client -> Quo contact source of truth is implemented**: entry/client saves create or update the matching Quo contact, persist the local client-contact link, and reconcile the local contact cache immediately.
-  - **CH-9 client-aware thread context is implemented**: Client Book can open `/communications/chats?clientId=...`, the linked conversation auto-opens, and the chat header shows client identity with total jobs, last job, and next job context.
-  - Remaining slices (guardrails, rollout hardening, runbook) are tracked in `docs/work-tracker.md` under CH-10 through CH-12.
+- Operators can search Quo conversations, read mirrored messages, mark threads read, sync newer or older history, and link or resolve conversations to EcoCut clients.
+- Client Book opens the linked conversation with client and job context. New or updated client details can sync contact data to Quo.
+- Conversations and messages are stored locally in SQLite. Incremental sync, webhook event deduplication, provider health, request counters, pacing, and optional request-count caps are implemented.
+- Chats has no reply or send action and no chat-send API route. Broadcast is the only EcoCut app feature that sends customer SMS.
+- Quo availability and configuration affect new syncs; cached history remains available during provider errors.
+- See the [Quo Chats runbook](runbooks/quo-chats.md) for provider setup, webhook operations, and troubleshooting. Source of truth for technical topology is the [System Design Guide](architecture/current-state.md).

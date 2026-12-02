@@ -166,11 +166,12 @@ The [production roadmap](production-roadmap.md) holds milestone gates. Keep this
 | Step   | Task                                               | Owner | Notes                                                                                                                                                                                                                                                                                              |
 | ------ | -------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | CH-11  | Test + rollout hardening                           | —     | **Completed 2026-12-02.** Added HTTP coverage for Quo history sync, client links, signed/idempotent webhooks, and the absent Chats send route; improved auth/rate-limit/outage guidance and verified cached chats remain readable. Full rollout gate, Playwright and E2E typecheck passed. |
-| CH-12  | Final docs + runbook                               | —     | Document architecture, env/setup, webhook ops, failure modes, and support runbook across app docs and release checklist.                                                                                                                                                                           |
+| CH-12  | Final docs + runbook                               | —     | **Completed 2026-12-02.** Rewrote setup and architecture guides, corrected shipped read-only Chats scope and Quo config, and added an operator runbook for sync, webhooks, recovery, and SQLite backups.                                                                                              |
 | ADDR-1 | Address provider rollout                           | —     | Verify Google Places credentials, quota, cost, validation, and manual-entry fallback with staging data before launch.                                                                                                                                                                              |
 | ADDR-2 | Address usage + quota UI in Finance                | —     | Backend usage ledger, monthly caps, and threshold guardrails are shipped (`/addresses/usage`). Remaining work: surface this in the future Finance section with monthly cost/threshold widgets and optional auto-pause toggle.                                                                      |
 | DATA-1 | Centralize job display labels                      | —     | Add canonical `displayLabel` read model (client + job type) and optional `clientNameSnapshot` on history rows so labels stay consistent across Start Next Job, history, and reports even if client names change later.                                                                             |
 | DATA-2 | Define storage migration path                      | —     | Entries already use SQLite. Normalize paths, schema migrations, backup/restore, and compare managed PostgreSQL against a single VM before changing engines.                                                                                                                                        |
+| DATA-3 | Normalize SQLite default paths safely              | —     | All four repositories join `process.cwd()` with `server/data`; the root `npm run server` command starts from `server/`, so defaults resolve to `server/server/data/`. Preserve or migrate the existing ignored database files before correcting paths. |
 | CRM-1  | Track opportunity outcomes and client relationship | —     | Persist filterable Open / Accepted / Not proceeding statuses per opportunity; show Lead / Customer per client, open counts, status actions, and a safe legacy-data backfill. Keep calendar and execution states separate.                                                                          |
 | JX-8   | Fix live job execution status sync                 | —     | **Completed 2026-11-29.** Starting a run now shows In progress on the linked client job; early crew clock-out keeps it active; final run end syncs actual start/end, crew hours, and completion. Failed linked updates roll back the crew change. Verified unit, server, build, and browser flows. |
 | JX-9   | Support assigning crew on job day                  | —     | **Completed 2026-12-01.** Accepted dated jobs can remain unassigned until dispatch. Start Next Job now filters out open, declined, undated, active, and finished client jobs; it validates employee availability against the server start time and saves crew clock-ins with the linked In progress state as one operation. Failed client sync rolls back crew history and hours. Verified service, UI, and browser flows. |
@@ -528,12 +529,11 @@ Use this as the source of truth if chat context resets.
 - Live provider and staging checks were not run; use the [release checklist](release-checklist.md) before a real rollout. Automated provider tests use mocks and do not send Quo messages.
 
 #### CH-12 - Documentation + runbook
-
-- Update app-functionality + app-documentation + release checklist with:
-  - architecture
-  - env/setup
-  - webhook ops
-  - troubleshooting flows
+- **Status**: Completed on 2026-12-02.
+- Replaced the stale technical overview and Nest starter README with current setup and code maps; corrected the Chats catalog from planned send/reply to its shipped read-only behavior.
+- Updated environment examples with the employee database path and current Quo API host; documented local SQLite and webhook configuration.
+- Added a Quo Chats runbook for sync, request limits, webhook signature checks, failure recovery, and database backup/restore; linked it from architecture, release, and docs index pages.
+- **Verification**: checked described routes, configuration names, database defaults, and npm commands against source/package scripts; Prettier and local-link checks passed; `git diff --check` passed. This docs-only branch did not rerun the application test suite.
 
 ## To Eventually Do
 

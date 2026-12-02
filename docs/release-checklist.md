@@ -1,6 +1,6 @@
-# Broadcast Release Checklist
+# Release Checklist
 
-Use this checklist before promoting broadcast changes from `dev` to a release branch.
+Use this checklist before promoting application changes from `DEV` to a release branch. For Quo troubleshooting and webhook setup, see the [Quo Chats runbook](runbooks/quo-chats.md).
 
 ## 1) Local Quality Gates (required)
 
@@ -20,10 +20,12 @@ Confirm required environment variables are set in the deployment target:
 
 - Calendar: `GOOGLE_CALENDAR_CREDENTIALS_PATH` (or inline JSON) and `GOOGLE_CALENDAR_ID`
 - Entries DB: `ENTRIES_DB_PATH`
+- Employees DB: `EMPLOYEES_DB_PATH`
+- Address usage DB: `ADDRESS_USAGE_DB_PATH`
 - Communications DB: `COMMUNICATIONS_DB_PATH`
 - SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`
 - Quo: `QUO_API_BASE_URL`, `QUO_API_KEY`, `QUO_FROM_NUMBER`, `QUO_FROM_NUMBER_ID`, `QUO_USER_ID`
-- Webhook signatures (recommended): `QUO_WEBHOOK_SECRET`, `HOSTINGER_WEBHOOK_SECRET`
+- Webhook signatures (recommended before public callbacks): `QUO_WEBHOOK_SECRET`, `HOSTINGER_WEBHOOK_SECRET`
 
 ## 3) Staging Dry Run (required)
 
@@ -39,6 +41,8 @@ In staging, verify:
 8. Quo authentication, rate-limit, and provider outage states give clear guidance while cached history stays readable.
 9. Delivery webhook ingestion updates analytics totals.
 10. Restart backend and confirm campaign/audit/analytics/suppressions remain persisted.
+
+For webhook callback routes, signature behavior, cached chat recovery, and Quo sync troubleshooting, follow the [Quo Chats runbook](runbooks/quo-chats.md).
 
 ## 4) Production Readiness
 

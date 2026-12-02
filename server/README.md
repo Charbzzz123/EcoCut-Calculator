@@ -1,115 +1,36 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# EcoCut API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+NestJS API for the EcoCut operations app. It serves client jobs, employees and dispatch, calendar, address lookup, Broadcast, and the read-only Quo Chats mirror.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+For setup and app topology, start with the root [technical guide](../docs/app-documentation.md) and [System Design Guide](../docs/architecture/current-state.md). Quo-specific procedures are in the [Chats runbook](../docs/runbooks/quo-chats.md).
 
-## Description
+## Setup and run
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+From the repository root, install both workspaces and start the API:
 
-## Project setup
-
-```bash
-$ npm install
+```sh
+npm ci
+npm ci --prefix server
+npm run server
 ```
 
-## Compile and run the project
+The API listens on port 3000 by default; set `PORT` to override it. Run `npm start` in another terminal to start Angular at `http://localhost:4200` with `/api` proxied to the API.
 
-```bash
-# development
-$ npm run start
+Set environment variables in the API process. See the root [`.env.example`](../.env.example); the app does not load `.env` automatically. Keep provider credentials outside Git. Google Calendar, Google Places, Quo, and SMTP configuration is optional when the related feature is not being used.
 
-# watch mode
-$ npm run start:dev
+## Data and safety
 
-# production mode
-$ npm run start:prod
+SQLite databases use the server process working directory plus `server/data/` by default. The root `npm run server` command starts Nest from `server/`, so current files are under `server/server/data/`. Override paths with `ENTRIES_DB_PATH`, `EMPLOYEES_DB_PATH`, `ADDRESS_USAGE_DB_PATH`, and `COMMUNICATIONS_DB_PATH`; relative paths resolve from that same working directory. Existing databases are stored at the current location, so a future path cleanup must migrate or preserve them. Use persistent storage outside disposable environments and SQLite's online backup mechanism for live databases; verify restores before relying on them.
+
+`x-operator-role` is a demo convention, not authentication. Do not expose write endpoints publicly until real authentication and server-side authorization are implemented and verified.
+
+## Checks
+
+From repository root:
+
+```sh
+npm run check:rollout
+npm run test:e2e
 ```
 
-## Run tests
-
-```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
-```
-
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Google Calendar integration
-
-This API can now write EcoCut jobs directly to Google Calendar via the `/calendar/events` endpoint (and remove them via `DELETE /calendar/events/:eventId`). Provide the service-account credentials before starting the server:
-
-```bash
-# Path to the downloaded JSON key (recommended)
-set GOOGLE_CALENDAR_CREDENTIALS_PATH=C:\secrets\ecocut-calendar.json
-
-# or inline the JSON document
-set GOOGLE_CALENDAR_CREDENTIALS={"client_email":"...","private_key":"..."}
-
-# optional – defaults to ecojcut@gmail.com
-set GOOGLE_CALENDAR_ID=ecojcut@gmail.com
-```
-
-Keep the JSON file out of source control (already ignored via `.gitignore`). Once the env vars are set, run the Nest server with `npm run start:dev` inside the `server` directory and call the calendar endpoints from your app.
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+The E2E suite uses isolated temporary databases and mocks external providers. Passing tests do not prove live provider connectivity. See the root [release checklist](../docs/release-checklist.md) before a real rollout.
