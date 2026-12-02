@@ -73,6 +73,23 @@ describe('AddressAutocompleteFieldComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('No results');
   });
 
+  it('offers manual entry when lookup has no results and emits the current address', () => {
+    const manualEntrySpy = vi.fn();
+    component.control.setValue('123 Main Street');
+    component.manualEntrySelected.subscribe(manualEntrySpy);
+    fixture.componentRef.setInput('allowManualEntry', true);
+    fixture.componentRef.setInput('showSuggestions', true);
+    fixture.detectChanges();
+
+    const button = fixture.nativeElement.querySelector(
+      '.address-manual-entry',
+    ) as HTMLButtonElement;
+    expect(button).toBeTruthy();
+    button.click();
+
+    expect(manualEntrySpy).toHaveBeenCalledWith('123 Main Street');
+  });
+
   it('keeps suggestion list rendered briefly while closing', () => {
     fixture.componentRef.setInput('showSuggestions', true);
     fixture.componentRef.setInput('suggestions', [suggestion]);

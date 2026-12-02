@@ -1867,6 +1867,7 @@ describe('StartNextJobFacade', () => {
     expect(facade.showAddressSuggestions()).toBe(false);
     expect(facade.addressSuggestions()).toEqual([]);
 
+    facade.handleAddressFocus();
     await privateFacade.handleAddressQuery('westmount');
     expect(facade.showAddressSuggestions()).toBe(true);
     await privateFacade.handleAddressQuery('westmount');
@@ -1881,12 +1882,10 @@ describe('StartNextJobFacade', () => {
         caps: {
           autocompleteRequests: 10_000,
           placeDetailsRequests: 10_000,
-          addressValidationRequests: 5_000,
         },
         counts: {
           autocompleteRequests: 0,
           placeDetailsRequests: 0,
-          addressValidationRequests: 0,
         },
         thresholds: {
           warn75Reached: false,
@@ -1906,12 +1905,10 @@ describe('StartNextJobFacade', () => {
         caps: {
           autocompleteRequests: 10_000,
           placeDetailsRequests: 10_000,
-          addressValidationRequests: 5_000,
         },
         counts: {
           autocompleteRequests: 9_500,
           placeDetailsRequests: 0,
-          addressValidationRequests: 0,
         },
         thresholds: {
           warn75Reached: true,
@@ -1921,7 +1918,7 @@ describe('StartNextJobFacade', () => {
       },
     });
     expect(facade.addressLookupMessage()).toBe('Address cap reached.');
-    expect(facade.showAddressSuggestions()).toBe(false);
+    expect(facade.showAddressSuggestions()).toBe(true);
 
     privateFacade.applyAddressSuggestResult({
       status: 'ok',
@@ -1938,12 +1935,10 @@ describe('StartNextJobFacade', () => {
         caps: {
           autocompleteRequests: 10_000,
           placeDetailsRequests: 10_000,
-          addressValidationRequests: 5_000,
         },
         counts: {
           autocompleteRequests: 8_500,
           placeDetailsRequests: 0,
-          addressValidationRequests: 0,
         },
         thresholds: {
           warn75Reached: true,
@@ -1957,6 +1952,21 @@ describe('StartNextJobFacade', () => {
     suggestSpy.mockRejectedValueOnce(new Error('lookup-fail'));
     await privateFacade.handleAddressQuery('montreal');
     expect(facade.addressLookupMessage()).toBe('Unable to search addresses right now.');
+  });
+
+  it('keeps a manually accepted address marked as unverified', async () => {
+    await facade.loadBoard();
+    facade.addressControl.setValue('123 Main Street');
+
+    facade.useAddressAsEntered('123 Main Street');
+
+    expect(facade.addressManuallyAccepted()).toBe(true);
+    expect(facade.addressVerified()).toBe(false);
+    expect(facade.addressEntryAccepted()).toBe(true);
+    expect(facade.addressLookupMessage()).toBe('Address entered manually. Not verified by Google.');
+
+    facade.addressControl.setValue('124 Oak Avenue');
+    expect(facade.addressManuallyAccepted()).toBe(false);
   });
 
   it('clears save feedback and exposes active job option visibility branches', async () => {

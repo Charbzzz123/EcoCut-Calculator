@@ -31,6 +31,7 @@ import { AddressAutocompleteFieldComponent } from '@shared/ui/address-autocomple
 export interface EntryDetailsFormHandlers {
   handlePhoneInput(event: Event): void;
   selectAddressSuggestion(suggestion: AddressSuggestion): void;
+  useAddressAsEntered(address: string): void;
   handleAddressFocus(): void;
   handleAddressBlur(): void;
   cycleHedge(event: MouseEvent, hedgeId: HedgeId): void;

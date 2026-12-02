@@ -2,17 +2,33 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { signal } from '@angular/core';
 import { vi } from 'vitest';
-import { EntryDetailsFormComponent, EntryDetailsFormHandlers } from './entry-details-form.component.js';
+import {
+  EntryDetailsFormComponent,
+  EntryDetailsFormHandlers,
+} from './entry-details-form.component.js';
 import { Component } from '@angular/core';
 import { HedgeId, HedgeState } from '@shared/domain/entry/entry-modal.models.js';
 
-const HEDGE_IDS: HedgeId[] = ['hedge-1', 'hedge-2', 'hedge-3', 'hedge-4', 'hedge-5', 'hedge-6', 'hedge-7', 'hedge-8'];
+const HEDGE_IDS: HedgeId[] = [
+  'hedge-1',
+  'hedge-2',
+  'hedge-3',
+  'hedge-4',
+  'hedge-5',
+  'hedge-6',
+  'hedge-7',
+  'hedge-8',
+];
 
-const HEDGE_POINTS: Record<HedgeId, string> = HEDGE_IDS.reduce((acc, id, index) => {
-  const offset = index * 10;
-  acc[id] = `${offset},${offset} ${offset + 5},${offset} ${offset + 5},${offset + 5} ${offset},${offset + 5}`;
-  return acc;
-}, {} as Record<HedgeId, string>);
+const HEDGE_POINTS: Record<HedgeId, string> = HEDGE_IDS.reduce(
+  (acc, id, index) => {
+    const offset = index * 10;
+    acc[id] =
+      `${offset},${offset} ${offset + 5},${offset} ${offset + 5},${offset + 5} ${offset},${offset + 5}`;
+    return acc;
+  },
+  {} as Record<HedgeId, string>,
+);
 
 @Component({
   selector: 'app-entry-details-host',
@@ -67,6 +83,7 @@ class EntryDetailsHostComponent {
   handlers: EntryDetailsFormHandlers = {
     handlePhoneInput: vi.fn(),
     selectAddressSuggestion: vi.fn(),
+    useAddressAsEntered: vi.fn(),
     handleAddressFocus: vi.fn(),
     handleAddressBlur: vi.fn(),
     cycleHedge: vi.fn(),
@@ -105,7 +122,9 @@ describe('EntryDetailsFormComponent', () => {
   });
 
   it('forwards phone input events to handler', () => {
-    const input: HTMLInputElement = fixture.nativeElement.querySelector('input[formcontrolname="phone"]');
+    const input: HTMLInputElement = fixture.nativeElement.querySelector(
+      'input[formcontrolname="phone"]',
+    );
     input.value = '123';
     input.dispatchEvent(new Event('input'));
     expect(host.handlers.handlePhoneInput).toHaveBeenCalled();
