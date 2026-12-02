@@ -165,7 +165,7 @@ The [production roadmap](production-roadmap.md) holds milestone gates. Keep this
 
 | Step   | Task                                               | Owner | Notes                                                                                                                                                                                                                                                                                              |
 | ------ | -------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CH-11  | Test + rollout hardening                           | —     | Add unit/integration/e2e coverage for history sync, webhooks, client links, zero Chats sends, and intentional Broadcast-only sends, then run full quality gates before staged rollout.                                                                                                            |
+| CH-11  | Test + rollout hardening                           | —     | **Completed 2026-12-02.** Added HTTP coverage for Quo history sync, client links, signed/idempotent webhooks, and the absent Chats send route; improved auth/rate-limit/outage guidance and verified cached chats remain readable. Full rollout gate, Playwright and E2E typecheck passed. |
 | CH-12  | Final docs + runbook                               | —     | Document architecture, env/setup, webhook ops, failure modes, and support runbook across app docs and release checklist.                                                                                                                                                                           |
 | ADDR-1 | Address provider rollout                           | —     | Verify Google Places credentials, quota, cost, validation, and manual-entry fallback with staging data before launch.                                                                                                                                                                              |
 | ADDR-2 | Address usage + quota UI in Finance                | —     | Backend usage ledger, monthly caps, and threshold guardrails are shipped (`/addresses/usage`). Remaining work: surface this in the future Finance section with monthly cost/threshold widgets and optional auto-pause toggle.                                                                      |
@@ -520,9 +520,12 @@ Use this as the source of truth if chat context resets.
 
 #### CH-11 - Test + rollout hardening
 
-- Add unit/integration/e2e coverage for history sync, webhooks, client links, zero Chats sends, and intentional Broadcast-only sends.
-- Run full quality gates before rollout.
-- Validate failure-mode UX (provider down, auth failure, rate limit).
+- **Status**: Completed on 2026-12-02.
+- HTTP E2E coverage uses a temporary SQLite database and mocked providers. It verifies Quo history sync, client link/unlink, signed webhook validation and deduplication, readable mirrored messages, and the missing Chats send route. The existing approved-Broadcast E2E verifies the sole SMS send path with a mock transport.
+- Unit tests verify 429 retries are counted per request attempt and provider health explains authentication failure, rate limiting, and outages without exposing low-level network errors.
+- Playwright verifies cached conversations remain readable with actionable authentication, rate-limit, and outage guidance. The Chats header now describes its read-only behavior accurately.
+- **Verification**: `npm run check:rollout` passed (frontend 628 tests, backend 16 suites / 151 tests, and server E2E 3 suites / 4 tests); `npm run test:e2e` passed (30 browser tests); `npm run typecheck:e2e` passed. Production build reports existing bundle/SCSS budget warnings.
+- Live provider and staging checks were not run; use the [release checklist](release-checklist.md) before a real rollout. Automated provider tests use mocks and do not send Quo messages.
 
 #### CH-12 - Documentation + runbook
 
