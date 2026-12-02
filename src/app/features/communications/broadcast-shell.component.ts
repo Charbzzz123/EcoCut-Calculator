@@ -27,7 +27,7 @@ import type {
 } from './broadcast.types.js';
 
 const EMAIL_ESTIMATE_COST = 0;
-const SMS_ESTIMATE_COST = 0.02;
+const SMS_ESTIMATE_COST_USD = 0.01;
 const MIN_DAILY_CAP = 1;
 const MAX_DAILY_CAP = 5000;
 
@@ -73,7 +73,9 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
 
   protected readonly headingId = 'broadcast-heading';
   protected readonly confirmationClosing = signal(false);
-  protected readonly renderedConfirmationPayload = signal<BroadcastConfirmationPayload | null>(null);
+  protected readonly renderedConfirmationPayload = signal<BroadcastConfirmationPayload | null>(
+    null,
+  );
   protected readonly emailCap = signal(80);
   protected readonly smsCap = signal(200);
   protected readonly overridePanelOpen = signal(false);
@@ -176,24 +178,34 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
     })),
   );
   private lastTemplateTarget: BroadcastTemplateTarget = 'emailBody';
-  private readonly cursorByTarget: Record<BroadcastTemplateTarget, { start: number; end: number }> = {
-    emailSubject: { start: this.emailSubjectControl.value.length, end: this.emailSubjectControl.value.length },
-    emailBody: { start: this.emailBodyControl.value.length, end: this.emailBodyControl.value.length },
-    smsBody: { start: this.smsBodyControl.value.length, end: this.smsBodyControl.value.length },
-    internalNote: { start: this.internalNoteControl.value.length, end: this.internalNoteControl.value.length },
-    overrideSubject: {
-      start: this.overrideSubjectControl.value.length,
-      end: this.overrideSubjectControl.value.length,
-    },
-    overrideEmailBody: {
-      start: this.overrideEmailBodyControl.value.length,
-      end: this.overrideEmailBodyControl.value.length,
-    },
-    overrideSmsBody: {
-      start: this.overrideSmsBodyControl.value.length,
-      end: this.overrideSmsBodyControl.value.length,
-    },
-  };
+  private readonly cursorByTarget: Record<BroadcastTemplateTarget, { start: number; end: number }> =
+    {
+      emailSubject: {
+        start: this.emailSubjectControl.value.length,
+        end: this.emailSubjectControl.value.length,
+      },
+      emailBody: {
+        start: this.emailBodyControl.value.length,
+        end: this.emailBodyControl.value.length,
+      },
+      smsBody: { start: this.smsBodyControl.value.length, end: this.smsBodyControl.value.length },
+      internalNote: {
+        start: this.internalNoteControl.value.length,
+        end: this.internalNoteControl.value.length,
+      },
+      overrideSubject: {
+        start: this.overrideSubjectControl.value.length,
+        end: this.overrideSubjectControl.value.length,
+      },
+      overrideEmailBody: {
+        start: this.overrideEmailBodyControl.value.length,
+        end: this.overrideEmailBodyControl.value.length,
+      },
+      overrideSmsBody: {
+        start: this.overrideSmsBodyControl.value.length,
+        end: this.overrideSmsBodyControl.value.length,
+      },
+    };
   private readonly templateControlByTarget: Record<BroadcastTemplateTarget, FormControl<string>> = {
     emailSubject: this.emailSubjectControl,
     emailBody: this.emailBodyControl,
@@ -209,8 +221,7 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
   /* c8 ignore next */
   protected readonly audiencePreviewRows = computed<AudiencePreviewRow[]>(() =>
     this.mergeAudienceRecipients().map((client) => {
-      const hasEmail =
-        typeof client.email === 'string' && client.email.trim().length > 0;
+      const hasEmail = typeof client.email === 'string' && client.email.trim().length > 0;
       const hasPhone = this.isSmsCapable(client.phone);
       if (hasEmail && hasPhone) {
         return { client, channelLabel: 'Email + SMS', channelClass: 'both' as const };
@@ -230,22 +241,14 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
     const smsSegmentsPerRecipient = Math.max(this.smsMetrics().segments, 1);
 
     const emailRecipients =
-      channel === 'email'
-        ? counts.emailEligible
-        : channel === 'both'
-          ? counts.bothEligible
-          : 0;
+      channel === 'email' ? counts.emailEligible : channel === 'both' ? counts.bothEligible : 0;
 
     const smsRecipients =
-      channel === 'sms'
-        ? counts.smsEligible
-        : channel === 'both'
-          ? counts.bothEligible
-          : 0;
+      channel === 'sms' ? counts.smsEligible : channel === 'both' ? counts.bothEligible : 0;
 
     const smsSegmentsTotal = smsRecipients * smsSegmentsPerRecipient;
     const emailEstimatedCost = emailRecipients * EMAIL_ESTIMATE_COST;
-    const smsEstimatedCost = smsSegmentsTotal * SMS_ESTIMATE_COST;
+    const smsEstimatedCost = smsSegmentsTotal * SMS_ESTIMATE_COST_USD;
     const totalEstimatedCost = emailEstimatedCost + smsEstimatedCost;
 
     return {
@@ -254,7 +257,7 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
       smsSegmentsPerRecipient,
       smsSegmentsTotal,
       emailUnitCost: EMAIL_ESTIMATE_COST,
-      smsUnitCost: SMS_ESTIMATE_COST,
+      smsUnitCost: SMS_ESTIMATE_COST_USD,
       emailEstimatedCost,
       smsEstimatedCost,
       totalEstimatedCost,
@@ -444,10 +447,7 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
     this.templateControlByTarget[target].setValue(value);
   }
 
-  protected onTemplateCursorChange(
-    event: Event,
-    target: BroadcastTemplateTarget,
-  ): void {
+  protected onTemplateCursorChange(event: Event, target: BroadcastTemplateTarget): void {
     const element =
       this.resolveTemplateElement(event.currentTarget) ?? this.resolveTemplateElement(event.target);
     if (!element) {
@@ -674,7 +674,8 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
   private isMessageReadyForChannel(): boolean {
     const channel = this.channelControl.value;
     const emailReady =
-      this.emailSubjectControl.value.trim().length > 0 && this.emailBodyControl.value.trim().length > 0;
+      this.emailSubjectControl.value.trim().length > 0 &&
+      this.emailBodyControl.value.trim().length > 0;
     const smsReady = this.smsBodyControl.value.trim().length > 0;
     if (channel === 'email') {
       return emailReady;
@@ -833,7 +834,9 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
 
   protected manualPickerRows(): ManualPickerRow[] {
     const query = this.manualSearchQuery().trim().toLowerCase();
-    const filteredRecipientIds = new Set(this.filteredRecipients().map((client) => client.clientId));
+    const filteredRecipientIds = new Set(
+      this.filteredRecipients().map((client) => client.clientId),
+    );
     const manualRecipientIds = new Set(this.manualRecipients().map((client) => client.clientId));
     const queuedIds = new Set(this.manualQueuedClientIds());
     return this.allRecipients()
@@ -913,7 +916,9 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
       );
       return;
     }
-    this.manualRecipientNotice.set('Selected clients are already included by filters or manual picks.');
+    this.manualRecipientNotice.set(
+      'Selected clients are already included by filters or manual picks.',
+    );
   }
 
   protected removeManualRecipient(clientId: string): void {
@@ -947,9 +952,9 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
   }
 
   protected formatCurrency(value: number): string {
-    return new Intl.NumberFormat('en-CA', {
+    return new Intl.NumberFormat('en-US', {
       style: 'currency',
-      currency: 'CAD',
+      currency: 'USD',
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(value);

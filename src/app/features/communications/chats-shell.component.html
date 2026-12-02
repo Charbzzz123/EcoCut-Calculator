@@ -41,7 +41,51 @@
       <p class="summary-card__value">{{ facade.health()?.mirror?.messages ?? 0 }}</p>
       <p class="summary-card__hint">Mirrored message records available for the inbox.</p>
     </article>
+    <article class="summary-card" aria-label="Quo API usage">
+      <p class="summary-card__label">Quo API requests this month</p>
+      @if (facade.health()?.apiUsage; as usage) {
+        <p class="summary-card__value">
+          {{ usage.requests | number }}
+          @if (usage.monthlyLimit !== null) {
+            <span class="summary-card__limit">/ {{ usage.monthlyLimit | number }}</span>
+          }
+        </p>
+        <p class="summary-card__hint">
+          {{ usage.month }} UTC ·
+          {{ facade.health()?.applicationRateLimitPerSecond }} requests/second app limit.
+        </p>
+      } @else {
+        <p class="summary-card__value">--</p>
+        <p class="summary-card__hint">Usage unavailable.</p>
+      }
+    </article>
   </section>
+
+  @if (facade.health()?.apiUsage; as usage) {
+    <p class="summary-card__hint">
+      This counter tracks API requests, not money. Quo API SMS credits are used only by Broadcast.
+    </p>
+    @if (usage.paused) {
+      <p class="state-banner state-banner--warning" role="alert">
+        Quo API calls are paused at the monthly request cap. Cached chat history is still available.
+      </p>
+    } @else if (usage.configurationError) {
+      <p class="state-banner state-banner--error" role="alert">{{ usage.configurationError }}</p>
+    } @else if (usage.warningLevel === 'limit-reached') {
+      <p class="state-banner state-banner--warning" role="status">
+        Monthly request cap reached. Calls continue because automatic pause is off.
+      </p>
+    } @else if (usage.warningLevel === 'near-limit' || usage.warningLevel === 'approaching') {
+      <p class="state-banner state-banner--warning" role="status">
+        Quo API usage reached {{ usage.percentUsed }}% of this month’s configured request cap.
+      </p>
+    } @else if (usage.warningLevel === 'unconfigured') {
+      <p class="state-banner state-banner--info" role="status">
+        Requests are counted. Set QUO_API_MONTHLY_REQUEST_LIMIT to enable cap warnings and optional
+        automatic pause.
+      </p>
+    }
+  }
 
   @if (facade.error()) {
     <p class="state-banner state-banner--error" role="alert">
@@ -234,31 +278,15 @@
           </div>
         }
 
-        <form class="composer" (submit)="sendMessage(); $event.preventDefault()">
-          <label>
-            <span>Reply by SMS</span>
-            <textarea
-              [formControl]="facade.composerControl"
-              rows="3"
-              placeholder="Type a reply..."
-            ></textarea>
-          </label>
-          <div class="composer__actions">
-            @if (facade.sendState() === 'sent') {
-              <span class="send-status send-status--sent">Message sent.</span>
-            } @else if (facade.sendState() === 'failed') {
-              <span class="send-status send-status--failed">Send failed. Try again.</span>
-            } @else if (facade.sendState() === 'sending') {
-              <span class="send-status">Sending...</span>
-            }
-            <button type="submit" class="send-btn" [disabled]="!facade.canSend()">Send</button>
-          </div>
-        </form>
+        <p class="read-only-notice">
+          Chats are read-only in EcoCut. Broadcast is the only place in EcoCut that can send
+          customer SMS.
+        </p>
       } @else {
         <div class="thread-empty">
           <p class="panel-eyebrow">Thread</p>
           <h2>Select a conversation</h2>
-          <p>Choose a Quo conversation from the inbox to read history and reply from EcoCut.</p>
+          <p>Choose a Quo conversation from the inbox to read its history.</p>
         </div>
       }
     </section>

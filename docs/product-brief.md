@@ -1,6 +1,6 @@
 # EcoCut Product Guide
 
-**Approved product rule.** Customer communications in EcoCut are permanently read-only. Operators can search and read conversations and open them from client records. Replies, test deliveries and broadcast delivery happen outside EcoCut. Existing send paths are implementation debt. Contact-record sync is a separate provider-data decision.
+**Approved product rule.** Chats in EcoCut are read-only: operators can search and read conversations and open them from client records, but cannot reply there. Client SMS may only be sent through the deliberate Broadcast workflow. Broadcast test and campaign messages can incur Quo API message-credit charges; do not send Quo texts from any other feature. Contact-record sync is a separate provider-data decision.
 
 Status: draft for business review. Last checked against the repository: 2026-11-27. Confirmed constraints: 4–10 occasional internal users and the lowest practical operating cost. There is no Canada-only hosting or processing requirement; future tax calculations must use the applicable jurisdiction.
 

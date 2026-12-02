@@ -8,7 +8,6 @@ import type {
 } from '@shared/domain/communications/chats-api.service.js';
 import { ChatsApiService } from '@shared/domain/communications/chats-api.service.js';
 import { EntryRepositoryService } from '@shared/domain/entry/entry-repository.service.js';
-import { ChatsFacade } from './chats.facade.js';
 import { ChatsShellComponent } from './chats-shell.component.js';
 
 const health: ChatProviderHealth = {
@@ -18,6 +17,20 @@ const health: ChatProviderHealth = {
   checkedAt: '2026-04-24T12:00:00.000Z',
   lastSyncAt: '2026-04-24T11:00:00.000Z',
   rateLimitPerSecond: 10,
+  applicationRateLimitPerSecond: 5,
+  apiUsage: {
+    month: '2026-04',
+    requests: 250,
+    successes: 246,
+    failures: 4,
+    rateLimited: 0,
+    monthlyLimit: null,
+    percentUsed: null,
+    warningLevel: 'unconfigured',
+    autoPauseEnabled: false,
+    paused: false,
+    configurationError: null,
+  },
   phoneNumber: '+14388007177',
   details: 'Quo is connected.',
   mirror: { conversations: 2, messages: 5, clientLinks: 1, cursors: 1 },
@@ -123,11 +136,6 @@ const createApiMock = () => ({
   searchConversations: vi.fn().mockResolvedValue(conversations),
   listMessages: vi.fn().mockResolvedValue(messages),
   markConversationRead: vi.fn().mockResolvedValue(undefined),
-  sendMessage: vi.fn().mockResolvedValue({
-    conversationId: 'conv-1',
-    messageId: 'msg-sent',
-    sentAt: '2026-04-24T12:10:00.000Z',
-  }),
 });
 
 describe('ChatsShellComponent', () => {
@@ -160,6 +168,9 @@ describe('ChatsShellComponent', () => {
     expect(compiled.textContent).toContain('Conversations');
     expect(compiled.textContent).toContain('2 unread message(s).');
     expect(compiled.textContent).toContain('Mirror');
+    expect(compiled.textContent).toContain('Quo API requests this month');
+    expect(compiled.textContent).toContain('250');
+    expect(compiled.textContent).toContain('enable cap warnings');
   });
 
   it('renders conversations and opens the selected thread', async () => {
@@ -192,8 +203,8 @@ describe('ChatsShellComponent', () => {
     await settle();
 
     const compiled = fixture.nativeElement as HTMLElement;
-    const loadMore = Array.from(compiled.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
-      button.textContent?.includes('Load older conversations'),
+    const loadMore = Array.from(compiled.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.includes('Load older conversations'),
     );
     expect(loadMore).toBeTruthy();
 
@@ -259,22 +270,15 @@ describe('ChatsShellComponent', () => {
     expect(compiled.textContent).toContain('No phone number on this thread.');
   });
 
-  it('sends replies from the active thread', async () => {
+  it('keeps customer conversations read-only', async () => {
     const compiled = fixture.nativeElement as HTMLElement;
     compiled.querySelectorAll<HTMLButtonElement>('.conversation-card')[0].click();
     fixture.detectChanges();
     await settle();
 
-    fixture.debugElement.injector.get(ChatsFacade).composerControl.setValue('Booked for tomorrow.');
-    fixture.detectChanges();
-
-    (fixture.componentInstance as unknown as { sendMessage(): void }).sendMessage();
-    fixture.detectChanges();
-    await settle();
-
-    expect(api.sendMessage).toHaveBeenCalledWith('conv-1', 'Booked for tomorrow.', '+15145550101');
-    expect(compiled.textContent).toContain('Booked for tomorrow.');
-    expect(compiled.textContent).toContain('Message sent.');
+    expect(compiled.textContent).toContain('Chats are read-only in EcoCut.');
+    expect(compiled.querySelector('textarea')).toBeNull();
+    expect(compiled.querySelector('.send-btn')).toBeNull();
   });
 
   it('closes the mobile thread view back to the inbox', async () => {
@@ -296,16 +300,22 @@ describe('ChatsShellComponent', () => {
     await settle();
     fixture.detectChanges();
 
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No mirrored Quo conversations yet.');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'No mirrored Quo conversations yet.',
+    );
 
     api.listConversations.mockRejectedValueOnce(new Error('boom'));
     clickRefresh();
     await settle();
     fixture.detectChanges();
 
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Unable to load chat conversations right now.');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Unable to load chat conversations right now.',
+    );
 
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.text-action')!.click();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('.text-action')!
+      .click();
     await settle();
     fixture.detectChanges();
 
@@ -319,11 +329,13 @@ describe('ChatsShellComponent', () => {
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('Run a sync to import existing Quo conversation history');
-
-    const syncButton = Array.from(compiled.querySelectorAll<HTMLButtonElement>('.refresh-btn')).find((button) =>
-      button.textContent?.includes('Sync Quo chats'),
+    expect(compiled.textContent).toContain(
+      'Run a sync to import existing Quo conversation history',
     );
+
+    const syncButton = Array.from(
+      compiled.querySelectorAll<HTMLButtonElement>('.refresh-btn'),
+    ).find((button) => button.textContent?.includes('Sync Quo chats'));
     syncButton?.click();
     fixture.detectChanges();
     await settle();
@@ -366,4 +378,3 @@ describe('ChatsShellComponent', () => {
     refreshButton?.click();
   }
 });
-

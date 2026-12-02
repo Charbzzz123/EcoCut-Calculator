@@ -12,7 +12,6 @@ import type { ClientDetail } from '@shared/domain/entry/entry-repository.service
 import { EntryRepositoryService } from '@shared/domain/entry/entry-repository.service.js';
 
 export type ChatsLoadState = 'idle' | 'loading' | 'ready' | 'error';
-export type ChatSendState = 'idle' | 'sending' | 'sent' | 'failed';
 export type ChatSyncState = 'idle' | 'syncing' | 'synced' | 'failed';
 
 const CONVERSATION_LIMIT = 40;
@@ -26,7 +25,6 @@ export class ChatsFacade {
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly searchControl = new FormControl('', { nonNullable: true });
-  readonly composerControl = new FormControl('', { nonNullable: true });
 
   /* c8 ignore start - Angular signal field initializers report synthetic branches. */
   private readonly healthSignal = signal<ChatProviderHealth | null>(null);
@@ -36,13 +34,11 @@ export class ChatsFacade {
   private readonly conversationTotalSignal = signal(0);
   private readonly conversationsStateSignal = signal<ChatsLoadState>('idle');
   private readonly threadStateSignal = signal<ChatsLoadState>('idle');
-  private readonly sendStateSignal = signal<ChatSendState>('idle');
   private readonly syncStateSignal = signal<ChatSyncState>('idle');
   private readonly selectedClientContextSignal = signal<ClientDetail | null>(null);
   private readonly loadingMoreConversationsSignal = signal(false);
   private readonly lastSyncResultSignal = signal<SyncChatsResult | null>(null);
   private readonly errorSignal = signal<string | null>(null);
-  private readonly composerTextSignal = signal('');
   /* c8 ignore stop */
 
   readonly health = this.healthSignal.asReadonly();
@@ -52,7 +48,6 @@ export class ChatsFacade {
   readonly conversationTotal = this.conversationTotalSignal.asReadonly();
   readonly conversationsState = this.conversationsStateSignal.asReadonly();
   readonly threadState = this.threadStateSignal.asReadonly();
-  readonly sendState = this.sendStateSignal.asReadonly();
   readonly syncState = this.syncStateSignal.asReadonly();
   readonly selectedClientContext = this.selectedClientContextSignal.asReadonly();
   readonly loadingMoreConversations = this.loadingMoreConversationsSignal.asReadonly();
@@ -62,7 +57,11 @@ export class ChatsFacade {
   /* c8 ignore start - computed signal wrappers create synthetic branch metadata. */
   readonly selectedConversation = computed(() => {
     const selectedId = this.selectedConversationIdSignal();
-    return this.conversationsSignal().find((conversation) => conversation.conversationId === selectedId) ?? null;
+    return (
+      this.conversationsSignal().find(
+        (conversation) => conversation.conversationId === selectedId,
+      ) ?? null
+    );
   });
 
   readonly hasActiveThread = computed(() => Boolean(this.selectedConversation()));
@@ -71,8 +70,9 @@ export class ChatsFacade {
     this.conversationsSignal().reduce((total, conversation) => total + conversation.unreadCount, 0),
   );
 
-  readonly hasMoreConversations = computed(() => this.conversationsSignal().length < this.conversationTotalSignal());
-  readonly canSend = computed(() => this.sendStateSignal() !== 'sending' && this.composerTextSignal().trim().length > 0);
+  readonly hasMoreConversations = computed(
+    () => this.conversationsSignal().length < this.conversationTotalSignal(),
+  );
   readonly syncSummary = computed(() => {
     const result = this.lastSyncResultSignal();
     if (!result) {
@@ -109,12 +109,6 @@ export class ChatsFacade {
 
   async init(): Promise<void> {
     this.searchControl.valueChanges.subscribe((query) => this.scheduleSearch(query));
-    this.composerControl.valueChanges.subscribe((value) => {
-      this.composerTextSignal.set(value);
-      if (this.sendStateSignal() === 'sent' || this.sendStateSignal() === 'failed') {
-        this.sendStateSignal.set('idle');
-      }
-    });
     await Promise.all([this.refreshHealth(), this.loadConversations()]);
     await this.openRequestedClientThread();
   }
@@ -190,7 +184,10 @@ export class ChatsFacade {
       this.conversationsStateSignal.set('ready');
 
       const selectedId = this.selectedConversationIdSignal();
-      if (selectedId && !result.items.some((conversation) => conversation.conversationId === selectedId)) {
+      if (
+        selectedId &&
+        !result.items.some((conversation) => conversation.conversationId === selectedId)
+      ) {
         this.clearThread();
       }
     } catch {
@@ -202,7 +199,6 @@ export class ChatsFacade {
   async selectConversation(conversationId: string): Promise<void> {
     this.selectedConversationIdSignal.set(conversationId);
     this.threadStateSignal.set('loading');
-    this.sendStateSignal.set('idle');
     this.errorSignal.set(null);
     const selectedConversation = this.conversationsSignal().find(
       (conversation) => conversation.conversationId === conversationId,
@@ -215,7 +211,9 @@ export class ChatsFacade {
       await this.api.markConversationRead(conversationId);
       this.conversationsSignal.update((conversations) =>
         conversations.map((conversation) =>
-          conversation.conversationId === conversationId ? { ...conversation, unreadCount: 0 } : conversation,
+          conversation.conversationId === conversationId
+            ? { ...conversation, unreadCount: 0 }
+            : conversation,
         ),
       );
     } catch {
@@ -229,55 +227,6 @@ export class ChatsFacade {
     this.messagesSignal.set([]);
     this.selectedClientContextSignal.set(null);
     this.threadStateSignal.set('idle');
-    this.sendStateSignal.set('idle');
-    this.composerControl.setValue('', { emitEvent: false });
-    this.composerTextSignal.set('');
-  }
-
-  async sendMessage(): Promise<void> {
-    const conversation = this.selectedConversation();
-    const content = this.composerControl.value.trim();
-    if (!conversation || !content || this.sendStateSignal() === 'sending') {
-      return;
-    }
-
-    this.sendStateSignal.set('sending');
-    this.errorSignal.set(null);
-    try {
-      const result = await this.api.sendMessage(
-        conversation.conversationId,
-        content,
-        conversation.participantPhone,
-      );
-      const sentMessage: ChatMessageView = {
-        messageId: result.messageId,
-        conversationId: conversation.conversationId,
-        direction: 'outbound',
-        content,
-        from: null,
-        to: conversation.participantPhone,
-        createdAt: result.sentAt,
-      };
-      this.messagesSignal.update((messages) => [...messages, sentMessage]);
-      this.conversationsSignal.update((conversations) =>
-        conversations.map((item) =>
-          item.conversationId === conversation.conversationId
-            ? {
-                ...item,
-                lastMessageAt: result.sentAt,
-                lastMessagePreview: content,
-                lastMessageDirection: 'outbound',
-              }
-            : item,
-        ),
-      );
-      this.composerControl.setValue('', { emitEvent: false });
-      this.composerTextSignal.set('');
-      this.sendStateSignal.set('sent');
-    } catch {
-      this.sendStateSignal.set('failed');
-      this.errorSignal.set('Unable to send this message right now.');
-    }
   }
 
   private scheduleSearch(query: string): void {

@@ -391,7 +391,7 @@ Update this document whenever we clarify rules or add new functionality so imple
   - Preview supports selecting a specific client to render the exact final message after merge fields and fallback values are applied (implemented).
   - Preview navigation now includes `Previous` / `Next` controls so operators can scan multiple recipients without reopening dropdowns.
   - Layer stack is now live (implemented): base template + channel variant + segment rule + per-client override, with deterministic priority `override > segment > channel > base` and an active-layer list visible in the UI.
-  - The send panel now includes a live **Estimated cost (CAD)** block showing email recipients, SMS recipients/segments, and total estimated send cost before confirmation.
+  - The send panel includes a live **Estimated cost (USD)** block showing email recipients, SMS recipients/segments, and an estimated Quo cost before confirmation. Current US/Canada rate: $0.01 USD per API SMS segment; international rates vary by destination. The segment estimate accounts for special characters.
   - **Send test** is live (implemented): owner/manager can target test email/SMS destinations and confirm before queueing.
   - **Schedule send** is live (implemented): dispatch can be `Send now` or `Schedule for later` via timestamp input.
   - Confirmation modal is live (implemented): shows mode, channel, recipient count, and selected schedule before final action.
@@ -450,10 +450,10 @@ Update this document whenever we clarify rules or add new functionality so imple
   - **CH-2 mirror persistence is implemented**: conversations/messages/client-links/sync-cursors now persist in SQLite with idempotent upserts and restart-safe cursors.
   - **CH-3 sync engine is implemented**: manual `POST /communications/chats/sync` now supports `incremental`, `backfill`, and `reset` modes with timestamp cursors and paginated pull-sync.
   - **CH-4 webhook ingestion is implemented**: Quo chat webhooks now ingest via `POST /communications/chats/webhooks/quo` with optional HMAC validation, replay dedupe, and immediate mirror updates.
-  - **CH-5 chats API surface is implemented**: mirror-backed conversation list/search/thread/send/read endpoints are live under `/communications/chats/*` with pagination and unread tracking.
+  - **CH-5 chats API surface is implemented**: mirror-backed conversation list/search/thread/read endpoints are live under `/communications/chats/*` with pagination and unread tracking. There is no chat-send endpoint.
   - **CH-6 client-contact sync is implemented**: client create/update now auto-syncs Quo contacts, manual link/unlink APIs are live under `/communications/chats/links/*`, and unknown inbound conversation resolution is live under `/communications/chats/conversations/unlinked` + `/resolve`.
   - **CH-7 home entrypoint is implemented**: the dashboard has a `Chats` quick action that opens `/communications/chats`.
-  - **CH-8 chats UI MVP is implemented**: `/communications/chats` now renders provider/mirror status cards, searchable conversation list, unread markers, active thread view, SMS reply composer, send feedback, empty/error/loading states, and mobile list-to-thread behavior.
+  - **CH-8 chats UI MVP is implemented**: `/communications/chats` renders provider/mirror status cards, searchable conversation list, unread markers, a read-only active thread, empty/error/loading states, and mobile list-to-thread behavior. Broadcast is the only EcoCut SMS send path.
   - **CH-8B manual sync UX is implemented**: the inbox has a `Sync Quo chats` action that runs incremental mirror sync from the UI, reports mirrored conversation/message counts, and explains the connected-but-empty state.
   - **CH-8C contact hydration + older paging is implemented**: manual sync runs a larger backfill, mirrored conversations are labeled from matching Quo contacts when possible, and the inbox can load older conversation pages from the mirror.
   - **CH-8D sync diagnostics are implemented**: manual sync now shows contact scans/pages, matched phone numbers, hydrated-name counts, page-availability flags, and provider failure detail in the Chats workspace.

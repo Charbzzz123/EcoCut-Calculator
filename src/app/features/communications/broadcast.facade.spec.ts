@@ -1,6 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
-import { EntryRepositoryService, type ClientSummary } from '@shared/domain/entry/entry-repository.service.js';
+import {
+  EntryRepositoryService,
+  type ClientSummary,
+} from '@shared/domain/entry/entry-repository.service.js';
 import {
   type BroadcastDispatchRequest,
   BroadcastDeliveryService,
@@ -107,16 +110,18 @@ describe('BroadcastFacade', () => {
         failed: 0,
       },
     });
-    dispatch.mockImplementation(async (payload: BroadcastDispatchRequest): Promise<BroadcastDeliveryResult> => ({
-      campaignId: 'dispatch-campaign',
-      status: payload.scheduleMode === 'later' ? 'scheduled' : 'completed',
-      stats: {
-        recipients: payload.recipients.length,
-        attempted: payload.recipients.length,
-        sent: payload.recipients.length,
-        failed: 0,
-      },
-    }));
+    dispatch.mockImplementation(
+      async (payload: BroadcastDispatchRequest): Promise<BroadcastDeliveryResult> => ({
+        campaignId: 'dispatch-campaign',
+        status: payload.scheduleMode === 'later' ? 'scheduled' : 'completed',
+        stats: {
+          recipients: payload.recipients.length,
+          attempted: payload.recipients.length,
+          sent: payload.recipients.length,
+          failed: 0,
+        },
+      }),
+    );
     TestBed.configureTestingModule({
       providers: [
         BroadcastFacade,
@@ -439,6 +444,16 @@ describe('BroadcastFacade', () => {
     });
   });
 
+  it('uses Quo Unicode segment limits for SMS containing special characters', async () => {
+    listClients.mockResolvedValue(clientsFixture);
+    const facade = TestBed.inject(BroadcastFacade);
+    await facade.loadRecipients();
+
+    facade.smsBodyControl.setValue('é'.repeat(71));
+
+    expect(facade.smsMetrics()).toEqual({ characters: 71, segments: 2 });
+  });
+
   it('reports zero sms segments for an empty message', async () => {
     listClients.mockResolvedValue(clientsFixture);
     const facade = TestBed.inject(BroadcastFacade);
@@ -507,20 +522,14 @@ describe('BroadcastFacade', () => {
 
     facade.segmentRuleControl.setValue('inactive-90');
     facade.previewClientIdControl.setValue('evan');
-    expect(facade.previewPayload().activeLayers).toContain(
-      'Segment rule: Inactive 90+ days',
-    );
+    expect(facade.previewPayload().activeLayers).toContain('Segment rule: Inactive 90+ days');
     expect(facade.previewPayload().smsBody).toContain('returning-client slot');
 
     facade.previewClientIdControl.setValue('bella');
-    expect(facade.previewPayload().activeLayers).not.toContain(
-      'Segment rule: Inactive 90+ days',
-    );
+    expect(facade.previewPayload().activeLayers).not.toContain('Segment rule: Inactive 90+ days');
 
     facade.previewClientIdControl.setValue('drew');
-    expect(facade.previewPayload().activeLayers).not.toContain(
-      'Segment rule: Inactive 90+ days',
-    );
+    expect(facade.previewPayload().activeLayers).not.toContain('Segment rule: Inactive 90+ days');
 
     facade.segmentRuleControl.setValue('upcoming-30');
     facade.previewClientIdControl.setValue('alex');

@@ -75,6 +75,20 @@ const health: ChatProviderHealth = {
   checkedAt: '2026-04-24T12:00:00.000Z',
   lastSyncAt: '2026-04-24T11:00:00.000Z',
   rateLimitPerSecond: 10,
+  applicationRateLimitPerSecond: 5,
+  apiUsage: {
+    month: '2026-04',
+    requests: 250,
+    successes: 246,
+    failures: 4,
+    rateLimited: 0,
+    monthlyLimit: null,
+    percentUsed: null,
+    warningLevel: 'unconfigured',
+    autoPauseEnabled: false,
+    paused: false,
+    configurationError: null,
+  },
   phoneNumber: '+14388007177',
   details: 'Connection successful.',
   mirror: { conversations: 2, messages: 4, clientLinks: 1, cursors: 2 },
@@ -134,11 +148,6 @@ const createApiMock = () => ({
   searchConversations: vi.fn().mockResolvedValue(conversationResult),
   listMessages: vi.fn().mockResolvedValue(messageResult),
   markConversationRead: vi.fn().mockResolvedValue(undefined),
-  sendMessage: vi.fn().mockResolvedValue({
-    conversationId: 'conv-1',
-    messageId: 'msg-sent',
-    sentAt: '2026-04-24T12:10:00.000Z',
-  }),
 });
 
 describe('ChatsFacade', () => {
@@ -285,60 +294,11 @@ describe('ChatsFacade', () => {
     expect(api.listMessages).toHaveBeenCalledWith('conv-1', { limit: 80 });
   });
 
-  it('sends a reply and appends the sent message', async () => {
-    await facade.init();
-    await facade.selectConversation('conv-1');
-    facade.composerControl.setValue('See you soon');
-
-    await facade.sendMessage();
-
-    expect(api.sendMessage).toHaveBeenCalledWith('conv-1', 'See you soon', '+15145550101');
-    expect(facade.sendState()).toBe('sent');
-    expect(facade.messages().at(-1)).toMatchObject({ messageId: 'msg-sent', content: 'See you soon' });
-    expect(facade.composerControl.value).toBe('');
-  });
-
-  it('resets sent state when a new draft starts', async () => {
-    await facade.init();
-    await facade.selectConversation('conv-1');
-    facade.composerControl.setValue('Initial reply');
-    await facade.sendMessage();
-
-    facade.composerControl.setValue('Next reply');
-
-    expect(facade.sendState()).toBe('idle');
-    expect(facade.canSend()).toBe(true);
-  });
-
-  it('does not send without an active conversation or message content', async () => {
-    await facade.init();
-
-    await facade.sendMessage();
-
-    expect(api.sendMessage).not.toHaveBeenCalled();
-
-    await facade.selectConversation('conv-1');
-    await facade.sendMessage();
-
-    expect(api.sendMessage).not.toHaveBeenCalled();
-  });
-
-  it('surfaces load and send failures', async () => {
+  it('surfaces conversation load failures', async () => {
     api.listConversations.mockRejectedValueOnce(new Error('load failed'));
     await facade.loadConversations();
     expect(facade.conversationsState()).toBe('error');
     expect(facade.error()).toContain('Unable to load');
-
-    api.listConversations.mockResolvedValueOnce(conversationResult);
-    await facade.loadConversations();
-    await facade.selectConversation('conv-1');
-    api.sendMessage.mockRejectedValueOnce(new Error('send failed'));
-    facade.composerControl.setValue('Retry me');
-
-    await facade.sendMessage();
-
-    expect(facade.sendState()).toBe('failed');
-    expect(facade.error()).toContain('Unable to send');
   });
 
   it('surfaces health and thread failures without breaking the inbox', async () => {
@@ -358,7 +318,12 @@ describe('ChatsFacade', () => {
   it('clears the active thread when refreshed results omit it', async () => {
     await facade.init();
     await facade.selectConversation('conv-1');
-    api.listConversations.mockResolvedValueOnce({ items: [conversations[1]], total: 1, limit: 40, offset: 0 });
+    api.listConversations.mockResolvedValueOnce({
+      items: [conversations[1]],
+      total: 1,
+      limit: 40,
+      offset: 0,
+    });
 
     await facade.loadConversations();
 
@@ -399,14 +364,10 @@ describe('ChatsFacade', () => {
   it('clears the active thread state', async () => {
     await facade.init();
     await facade.selectConversation('conv-1');
-    facade.composerControl.setValue('Draft');
-
     facade.clearThread();
 
     expect(facade.selectedConversation()).toBeNull();
     expect(facade.selectedClientContext()).toBeNull();
     expect(facade.messages()).toEqual([]);
-    expect(facade.composerControl.value).toBe('');
   });
 });
-

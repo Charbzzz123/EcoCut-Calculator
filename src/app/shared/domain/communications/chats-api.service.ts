@@ -41,12 +41,6 @@ export interface ChatMessageListResult {
   offset: number;
 }
 
-export interface SendChatMessageResult {
-  conversationId: string;
-  messageId: string;
-  sentAt: string;
-}
-
 export interface ChatProviderHealth {
   provider: 'quo';
   configured: boolean;
@@ -54,6 +48,26 @@ export interface ChatProviderHealth {
   checkedAt: string;
   lastSyncAt: string | null;
   rateLimitPerSecond: number;
+  applicationRateLimitPerSecond: number;
+  apiUsage: {
+    month: string;
+    requests: number;
+    successes: number;
+    failures: number;
+    rateLimited: number;
+    monthlyLimit: number | null;
+    percentUsed: number | null;
+    warningLevel:
+      | 'normal'
+      | 'approaching'
+      | 'near-limit'
+      | 'limit-reached'
+      | 'unconfigured'
+      | 'configuration-error';
+    autoPauseEnabled: boolean;
+    paused: boolean;
+    configurationError: string | null;
+  };
   phoneNumber: string | null;
   details: string;
   mirror: {
@@ -131,11 +145,13 @@ export class ChatsApiService {
     );
   }
 
-  async listConversations(options: {
-    query?: string;
-    limit?: number;
-    offset?: number;
-  } = {}): Promise<ChatConversationListResult> {
+  async listConversations(
+    options: {
+      query?: string;
+      limit?: number;
+      offset?: number;
+    } = {},
+  ): Promise<ChatConversationListResult> {
     return firstValueFrom(
       this.http.get<ChatConversationListResult>(`${this.baseUrl}/conversations`, {
         params: this.toParams(options),
@@ -143,11 +159,13 @@ export class ChatsApiService {
     );
   }
 
-  async searchConversations(options: {
-    query?: string;
-    limit?: number;
-    offset?: number;
-  } = {}): Promise<ChatConversationListResult> {
+  async searchConversations(
+    options: {
+      query?: string;
+      limit?: number;
+      offset?: number;
+    } = {},
+  ): Promise<ChatConversationListResult> {
     return firstValueFrom(
       this.http.get<ChatConversationListResult>(`${this.baseUrl}/search`, {
         params: this.toParams(options),
@@ -167,19 +185,12 @@ export class ChatsApiService {
     );
   }
 
-  async sendMessage(conversationId: string, content: string, to?: string | null): Promise<SendChatMessageResult> {
-    const payload = to ? { content, to } : { content };
-    return firstValueFrom(
-      this.http.post<SendChatMessageResult>(
-        `${this.baseUrl}/conversations/${encodeURIComponent(conversationId)}/messages`,
-        payload,
-      ),
-    );
-  }
-
   async markConversationRead(conversationId: string): Promise<void> {
     await firstValueFrom(
-      this.http.post(`${this.baseUrl}/conversations/${encodeURIComponent(conversationId)}/read`, {}),
+      this.http.post(
+        `${this.baseUrl}/conversations/${encodeURIComponent(conversationId)}/read`,
+        {},
+      ),
     );
   }
 

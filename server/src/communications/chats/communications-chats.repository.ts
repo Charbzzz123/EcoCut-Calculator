@@ -13,6 +13,22 @@ interface CursorRow {
   cursor_value: string;
 }
 
+interface QuoApiUsageRow {
+  month: string;
+  requests: number;
+  successes: number;
+  failures: number;
+  rate_limited: number;
+}
+
+export interface QuoApiUsageSnapshot {
+  month: string;
+  requests: number;
+  successes: number;
+  failures: number;
+  rateLimited: number;
+}
+
 interface ContactLinkRow {
   client_id: string;
   quo_contact_id: string;
@@ -185,6 +201,9 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
   private readonly upsertQuoContactPhoneStmt: Database.Statement;
   private readonly listQuoContactLookupRowsStmt: Database.Statement;
   private readonly selectQuoContactCacheStatsStmt: Database.Statement;
+  private readonly selectQuoApiUsageStmt: Database.Statement;
+  private readonly insertQuoApiUsageStmt: Database.Statement;
+  private readonly recordQuoApiResponseStmt: Database.Statement;
 
   constructor() {
     mkdirSync(dirname(this.dbPath), { recursive: true });
@@ -266,6 +285,15 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       );
       CREATE INDEX IF NOT EXISTS idx_chat_quo_contact_phones_contact_id
         ON chat_quo_contact_phones(contact_id);
+
+      CREATE TABLE IF NOT EXISTS chat_quo_api_monthly_usage (
+        month TEXT PRIMARY KEY,
+        requests INTEGER NOT NULL DEFAULT 0,
+        successes INTEGER NOT NULL DEFAULT 0,
+        failures INTEGER NOT NULL DEFAULT 0,
+        rate_limited INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
     `);
     this.ensureColumn('chat_quo_contacts', 'stale_at', 'TEXT');
 
@@ -617,6 +645,26 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
          ) AS phone_numbers,
          (SELECT MAX(last_seen_at) FROM chat_quo_contacts WHERE stale_at IS NULL) AS last_synced_at`,
     );
+    this.selectQuoApiUsageStmt = this.db.prepare(
+      `SELECT month, requests, successes, failures, rate_limited
+       FROM chat_quo_api_monthly_usage
+       WHERE month = ?`,
+    );
+    this.insertQuoApiUsageStmt = this.db.prepare(
+      `INSERT INTO chat_quo_api_monthly_usage (month, requests, updated_at)
+       VALUES (?, 1, ?)
+       ON CONFLICT(month) DO UPDATE SET
+         requests = requests + 1,
+         updated_at = excluded.updated_at`,
+    );
+    this.recordQuoApiResponseStmt = this.db.prepare(
+      `UPDATE chat_quo_api_monthly_usage
+       SET successes = successes + ?,
+           failures = failures + ?,
+           rate_limited = rate_limited + ?,
+           updated_at = ?
+       WHERE month = ?`,
+    );
   }
 
   upsertConversations(conversations: QuoConversation[]): number {
@@ -769,6 +817,48 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       );
       return { contacts: 0, phoneNumbers: 0, lastSyncedAt: null };
     }
+  }
+
+  reserveQuoApiRequest(
+    month: string,
+    monthlyLimit: number | null,
+    requestedAt = new Date().toISOString(),
+  ): { allowed: boolean; usage: QuoApiUsageSnapshot } {
+    const reserve = this.db.transaction(() => {
+      const current = this.getQuoApiUsage(month);
+      if (monthlyLimit !== null && current.requests >= monthlyLimit) {
+        return { allowed: false, usage: current };
+      }
+
+      this.insertQuoApiUsageStmt.run(month, requestedAt);
+      return { allowed: true, usage: this.getQuoApiUsage(month) };
+    });
+
+    return reserve.immediate();
+  }
+
+  recordQuoApiResponse(month: string, status: number | null): void {
+    const succeeded = status !== null && status >= 200 && status < 300;
+    this.recordQuoApiResponseStmt.run(
+      succeeded ? 1 : 0,
+      succeeded ? 0 : 1,
+      status === 429 ? 1 : 0,
+      new Date().toISOString(),
+      month,
+    );
+  }
+
+  getQuoApiUsage(month: string): QuoApiUsageSnapshot {
+    const row = this.selectQuoApiUsageStmt.get(month) as
+      | QuoApiUsageRow
+      | undefined;
+    return {
+      month,
+      requests: row?.requests ?? 0,
+      successes: row?.successes ?? 0,
+      failures: row?.failures ?? 0,
+      rateLimited: row?.rate_limited ?? 0,
+    };
   }
 
   markMissingQuoContactsStale(
