@@ -21,6 +21,7 @@ flowchart LR
 - Angular routes are defined in `src/app/core/app.routes.ts`; feature code is under `src/app/features/`, and shared domain/API clients are under `src/app/shared/`.
 - Nest starts from `server/src/main.ts`; its entries, employees, addresses, calendar, and communications modules serve the live UI.
 - Four `better-sqlite3` repositories persist to separate local files in WAL mode. Entries and some other modules store JSON payloads or whole snapshots. There is no repository-wide transaction across those databases.
+- Database defaults resolve to `server/data/` based on the API package location, not the server process working directory. Explicit relative environment overrides resolve from the process working directory. Existing files from the old `server/server/data/` location can be copied with `npm run migrate:data-paths --prefix server`; the migration verifies SQLite integrity and keeps the originals as safety copies.
 - The API calls Google Calendar, Google Places, Quo, and SMTP from server-side services. Configuration is supplied with environment variables; `.env.example` is only a template.
 - Review data transfer, credentials, quota, and failure behavior for each integration before launch. See the [provider boundary review](../provider-boundaries.md).
 - The browser suite in `e2e/` uses temporary SQLite files and mocks external provider calls. It is an application-flow check, not proof of a live provider connection.
@@ -30,7 +31,7 @@ flowchart LR
 1. `server/src/main.ts` creates a Nest app and listens on a port; it does not establish operator authentication. Employee endpoints accept a client-supplied `x-operator-role` header. Treat this as a demo role switch, not production authorization. Do not expose write endpoints to the public until identity and server-side permissions are implemented and verified.
 2. SQLite files need persistent storage, a single-writer deployment plan, verified online backups, and tested restore. Ephemeral service filesystems cannot be the source of truth.
 3. Employee data has a code seed and each database path can be overridden through environment variables; decide whether seeded employees belong in a production environment before deployment.
-4. There is no declared production deployment, general-purpose migration runner, global request validation policy, or centralized telemetry in this repository. Operational guidance is in the [Quo Chats runbook](../runbooks/quo-chats.md); other provider-specific runbooks may still be needed as deployment is planned.
+4. There is no declared production deployment, schema migration runner, global request validation policy, or centralized telemetry in this repository. A one-time SQLite path migration command is documented in the [Quo Chats runbook](../runbooks/quo-chats.md); other provider-specific runbooks may still be needed as deployment is planned.
 5. CI checks frontend, server, and browser tests, but deployment and post-deploy verification have not been automated.
 
 ## Starting a dated client job

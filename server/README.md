@@ -20,7 +20,7 @@ Set environment variables in the API process. See the root [`.env.example`](../.
 
 ## Data and safety
 
-SQLite databases use the server process working directory plus `server/data/` by default. The root `npm run server` command starts Nest from `server/`, so current files are under `server/server/data/`. Override paths with `ENTRIES_DB_PATH`, `EMPLOYEES_DB_PATH`, `ADDRESS_USAGE_DB_PATH`, and `COMMUNICATIONS_DB_PATH`; relative paths resolve from that same working directory. Existing databases are stored at the current location, so a future path cleanup must migrate or preserve them. Use persistent storage outside disposable environments and SQLite's online backup mechanism for live databases; verify restores before relying on them.
+SQLite databases default to `server/data/`, anchored to the server package regardless of the current working directory. Relative environment overrides resolve from the server process working directory. To copy databases from the previous `server/server/data/` location, stop the API and run `npm run migrate:data-paths --prefix server` from the repository root. The command uses SQLite's backup API, verifies each copy, and leaves the originals in place. Update any explicit database path overrides to `./data/<database>.db`. Use persistent storage outside disposable environments and verify backups by restoring them.
 
 `x-operator-role` is a demo convention, not authentication. Do not expose write endpoints publicly until real authentication and server-side authorization are implemented and verified.
 

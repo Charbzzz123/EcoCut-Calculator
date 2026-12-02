@@ -6,7 +6,7 @@ This guide explains how to run the current application and where its main parts 
 
 - **Web app:** Angular 21 standalone components and lazy-loaded feature routes in `src/app/`.
 - **API:** NestJS 11 in `server/`; the Angular dev server proxies `/api` to `http://localhost:3000`.
-- **Storage:** four local SQLite databases for entries, employees, address usage, and communications. Database defaults are based on the server process working directory; with the current `npm run server` command, active files are under `server/server/data/`.
+- **Storage:** four local SQLite databases for entries, employees, address usage, and communications. Defaults are anchored to the server package and stored under `server/data/`, regardless of the launch working directory.
 - **External services:** Google Calendar, Google Places, Quo, and SMTP. Provider credentials belong in a local `.env` file or secret store, never in source control.
 - **Chats:** mirrors Quo conversations locally and is read-only. Broadcast is the only EcoCut app feature that sends customer SMS.
 
@@ -47,7 +47,7 @@ The web app opens at `http://localhost:4200`; the API listens on port 3000 by de
 
 ## Configuration and local data
 
-The checked-in [`.env.example`](../.env.example) lists supported settings. Important database overrides are `ENTRIES_DB_PATH`, `EMPLOYEES_DB_PATH`, `ADDRESS_USAGE_DB_PATH`, and `COMMUNICATIONS_DB_PATH`. Relative paths resolve from the server process working directory. The root `npm run server` script changes into `server/`; current defaults and template values therefore resolve under `server/server/data/`. Existing database files are there. A future path cleanup must migrate or preserve these files; do not change the paths casually.
+The checked-in [`.env.example`](../.env.example) lists supported settings. Important database overrides are `ENTRIES_DB_PATH`, `EMPLOYEES_DB_PATH`, `ADDRESS_USAGE_DB_PATH`, and `COMMUNICATIONS_DB_PATH`. Defaults are rooted at the server package's `data/` directory. Explicit relative overrides resolve from the server process working directory. After upgrading, run `npm run migrate:data-paths --prefix server` from the repository root with the API stopped; it safely copies legacy SQLite files to `server/data/` and leaves the originals in `server/server/data/`. If your environment explicitly sets a database path, update it to `./data/<database>.db` after migration.
 
 Use persistent storage for any non-disposable environment. Do not copy a live SQLite `.db` file as a backup: SQLite uses WAL mode. Use SQLite's online backup mechanism, then verify the backup by restoring it to a separate location. Each database is independent; a cross-database transaction is not available.
 
