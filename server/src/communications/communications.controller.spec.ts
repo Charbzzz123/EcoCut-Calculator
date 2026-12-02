@@ -23,7 +23,6 @@ describe('CommunicationsController', () => {
   const listConversations = jest.fn();
   const searchConversations = jest.fn();
   const listConversationMessages = jest.fn();
-  const sendMessage = jest.fn();
   const markConversationRead = jest.fn();
   const syncClientContact = jest.fn();
   const listClientContactLinks = jest.fn();
@@ -68,7 +67,6 @@ describe('CommunicationsController', () => {
             listConversations,
             searchConversations,
             listConversationMessages,
-            sendMessage,
             markConversationRead,
             syncClientContact,
             listClientContactLinks,
@@ -345,18 +343,13 @@ describe('CommunicationsController', () => {
     });
   });
 
-  it('forwards chat thread, send message, and read-state endpoints', async () => {
+  it('forwards chat thread and read-state endpoints with no chat send action', async () => {
     listConversationMessages.mockReturnValue({
       conversationId: 'conv-1',
       items: [],
       total: 0,
       limit: 50,
       offset: 0,
-    });
-    sendMessage.mockResolvedValue({
-      conversationId: 'conv-1',
-      messageId: 'msg-1',
-      sentAt: '2026-04-23T15:00:00.000Z',
     });
     markConversationRead.mockReturnValue({
       conversationId: 'conv-1',
@@ -376,15 +369,6 @@ describe('CommunicationsController', () => {
       limit: 50,
       offset: 0,
     });
-    await expect(
-      controller.sendChatMessage('conv-1', {
-        content: 'Hello there',
-      }),
-    ).resolves.toEqual({
-      conversationId: 'conv-1',
-      messageId: 'msg-1',
-      sentAt: '2026-04-23T15:00:00.000Z',
-    });
     expect(
       controller.markChatConversationRead('conv-1', {
         readAt: '2026-04-23T15:00:00.000Z',
@@ -396,9 +380,6 @@ describe('CommunicationsController', () => {
     expect(listConversationMessages).toHaveBeenCalledWith('conv-1', {
       limit: 10,
       offset: 5,
-    });
-    expect(sendMessage).toHaveBeenCalledWith('conv-1', {
-      content: 'Hello there',
     });
     expect(markConversationRead).toHaveBeenCalledWith('conv-1', {
       readAt: '2026-04-23T15:00:00.000Z',

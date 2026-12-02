@@ -32,6 +32,20 @@ describe('ChatsApiService', () => {
       checkedAt: '2026-04-24T12:00:00.000Z',
       lastSyncAt: null,
       rateLimitPerSecond: 10,
+      applicationRateLimitPerSecond: 5,
+      apiUsage: {
+        month: '2026-12',
+        requests: 1,
+        successes: 1,
+        failures: 0,
+        rateLimited: 0,
+        monthlyLimit: null,
+        percentUsed: null,
+        warningLevel: 'unconfigured',
+        autoPauseEnabled: false,
+        paused: false,
+        configurationError: null,
+      },
       phoneNumber: '+14388007177',
       details: 'ok',
       mirror: { conversations: 1, messages: 2, clientLinks: 0, cursors: 1 },
@@ -55,14 +69,14 @@ describe('ChatsApiService', () => {
       mirrored: { conversations: 2, messages: 5 },
       pages: { conversations: 1, messages: 2 },
       contacts: { scanned: 3, pages: 1, matchedPhoneNumbers: 3 },
-  contactCache: {
-    reused: false,
-    refreshed: true,
-    contacts: 3,
-    phoneNumbers: 3,
-    lastSyncedAt: '2026-04-24T12:00:00.000Z',
-    fresh: true,
-  },
+      contactCache: {
+        reused: false,
+        refreshed: true,
+        contacts: 3,
+        phoneNumbers: 3,
+        lastSyncedAt: '2026-04-24T12:00:00.000Z',
+        fresh: true,
+      },
       hydrated: { conversationNames: 2 },
       hasMorePages: { contacts: false, conversations: false, messages: false },
       mirror: { conversations: 2, messages: 5, clientLinks: 1, cursors: 2 },
@@ -85,19 +99,12 @@ describe('ChatsApiService', () => {
     await expect(searchPromise).resolves.toMatchObject({ limit: 10 });
   });
 
-  it('loads messages, sends replies, and marks conversations read', async () => {
+  it('loads messages and marks conversations read without a send API', async () => {
     const messagesPromise = service.listMessages('conv/1', { limit: 20 });
     const messagesReq = httpMock.expectOne(`${baseUrl}/conversations/conv%2F1/messages?limit=20`);
     expect(messagesReq.request.method).toBe('GET');
     messagesReq.flush({ conversationId: 'conv/1', items: [], total: 0, limit: 20, offset: 0 });
     await expect(messagesPromise).resolves.toMatchObject({ conversationId: 'conv/1' });
-
-    const sendPromise = service.sendMessage('conv/1', 'Hello', '+15145550101');
-    const sendReq = httpMock.expectOne(`${baseUrl}/conversations/conv%2F1/messages`);
-    expect(sendReq.request.method).toBe('POST');
-    expect(sendReq.request.body).toEqual({ content: 'Hello', to: '+15145550101' });
-    sendReq.flush({ conversationId: 'conv/1', messageId: 'msg-1', sentAt: 'now' });
-    await expect(sendPromise).resolves.toMatchObject({ messageId: 'msg-1' });
 
     const readPromise = service.markConversationRead('conv/1');
     const readReq = httpMock.expectOne(`${baseUrl}/conversations/conv%2F1/read`);
@@ -106,19 +113,11 @@ describe('ChatsApiService', () => {
     await expect(readPromise).resolves.toBeUndefined();
   });
 
-  it('omits optional request fields when they are empty', async () => {
+  it('omits empty optional conversation query fields', async () => {
     const listPromise = service.listConversations({ query: '', limit: undefined, offset: 0 });
     const listReq = httpMock.expectOne(`${baseUrl}/conversations?offset=0`);
     expect(listReq.request.method).toBe('GET');
     listReq.flush({ items: [], total: 0, limit: 40, offset: 0 });
     await expect(listPromise).resolves.toMatchObject({ offset: 0 });
-
-    const sendPromise = service.sendMessage('conv/2', 'No explicit recipient');
-    const sendReq = httpMock.expectOne(`${baseUrl}/conversations/conv%2F2/messages`);
-    expect(sendReq.request.method).toBe('POST');
-    expect(sendReq.request.body).toEqual({ content: 'No explicit recipient' });
-    sendReq.flush({ conversationId: 'conv/2', messageId: 'msg-2', sentAt: 'now' });
-    await expect(sendPromise).resolves.toMatchObject({ messageId: 'msg-2' });
   });
 });
-

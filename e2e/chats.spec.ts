@@ -1,8 +1,25 @@
 import { expect, test, type Page } from '@playwright/test';
 import { backendUrl, seedEntry } from './support';
 
-async function mockChats(page: Page, linkedClientId: string | null = null) {
-  const sent: string[] = [];
+const defaultApiUsage = {
+  month: '2026-09',
+  requests: 250,
+  successes: 246,
+  failures: 4,
+  rateLimited: 0,
+  monthlyLimit: 1000,
+  percentUsed: 25,
+  warningLevel: 'normal',
+  autoPauseEnabled: false,
+  paused: false,
+  configurationError: null,
+};
+
+async function mockChats(
+  page: Page,
+  linkedClientId: string | null = null,
+  apiUsage = defaultApiUsage,
+) {
   const conversations = [
     {
       conversationId: 'conv-alex',
@@ -39,8 +56,12 @@ async function mockChats(page: Page, linkedClientId: string | null = null) {
         checkedAt: '2026-09-30T12:00:00Z',
         lastSyncAt: '2026-09-30T11:00:00Z',
         rateLimitPerSecond: 10,
+        applicationRateLimitPerSecond: 5,
+        apiUsage,
         phoneNumber: '+14388007177',
-        details: 'Connection successful.',
+        details: apiUsage.paused
+          ? 'Quo API requests are paused at the configured monthly request limit.'
+          : 'Connection successful.',
         mirror: { conversations: 2, messages: 2, clientLinks: linkedClientId ? 1 : 0, cursors: 1 },
       });
     } else if (path.endsWith('/conversations') || path.endsWith('/search')) {
@@ -54,19 +75,10 @@ async function mockChats(page: Page, linkedClientId: string | null = null) {
     } else if (path.endsWith('/messages') && method === 'GET') {
       await json({
         conversationId: 'conv-alex',
-        total: 1 + sent.length,
+        total: 1,
         limit: 80,
         offset: 0,
         items: [
-          ...sent.map((content, index) => ({
-            messageId: `sent-${index}`,
-            conversationId: 'conv-alex',
-            direction: 'outbound',
-            content,
-            from: '+14388007177',
-            to: '+15145550123',
-            createdAt: '2026-09-30T12:01:00Z',
-          })),
           {
             messageId: 'incoming-1',
             conversationId: 'conv-alex',
@@ -77,14 +89,6 @@ async function mockChats(page: Page, linkedClientId: string | null = null) {
             createdAt: '2026-09-30T12:00:00Z',
           },
         ],
-      });
-    } else if (path.endsWith('/messages') && method === 'POST') {
-      const body = route.request().postDataJSON() as { content: string };
-      sent.push(body.content);
-      await json({
-        conversationId: 'conv-alex',
-        messageId: `sent-${sent.length}`,
-        sentAt: '2026-09-30T12:01:00Z',
       });
     } else if (path.endsWith('/read')) {
       await json({ conversationId: 'conv-alex', unreadCount: 0 });
@@ -115,24 +119,44 @@ async function mockChats(page: Page, linkedClientId: string | null = null) {
       await route.continue();
     }
   });
-  return sent;
 }
 
-test('chats search, thread, reply, unread clearing, and sync feedback', async ({ page }) => {
-  const sent = await mockChats(page);
+test('chats search, read-only thread, unread clearing, and sync feedback', async ({ page }) => {
+  await mockChats(page);
   await page.goto('/communications/chats');
   await expect(page.getByRole('heading', { name: 'Chats' })).toBeVisible();
   await expect(page.getByText('Connection successful.')).toBeVisible();
+  await expect(page.getByText('Quo API requests this month')).toBeVisible();
+  await expect(
+    page.locator('.summary-card').filter({ hasText: 'Quo API requests this month' }),
+  ).toContainText('250 / 1,000');
   await page.getByRole('searchbox', { name: 'Search chats' }).fill('Playwright');
   await expect(page.locator('.conversation-card')).toHaveCount(1);
   await page.locator('.conversation-card').click();
   await expect(page.getByText('Can you visit tomorrow?').last()).toBeVisible();
-  await page.getByRole('textbox', { name: 'Reply by SMS' }).fill('Yes, we can visit.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(page.getByText('Message sent.')).toBeVisible();
-  expect(sent).toEqual(['Yes, we can visit.']);
+  await expect(page.getByText('Chats are read-only in EcoCut.')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Reply by SMS' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Sync Quo chats' }).first().click();
   await expect(page.getByRole('status')).toContainText('Synced 2 conversation(s)');
+});
+
+test('shows the paused state when the configured Quo request cap is reached', async ({ page }) => {
+  await mockChats(page, null, {
+    ...defaultApiUsage,
+    requests: 1000,
+    percentUsed: 100,
+    warningLevel: 'limit-reached',
+    autoPauseEnabled: true,
+    paused: true,
+  });
+
+  await page.goto('/communications/chats');
+  await expect(
+    page.getByText(
+      'Quo API calls are paused at the monthly request cap. Cached chat history is still available.',
+    ),
+  ).toBeVisible();
 });
 
 test('client book opens the matching chat with client context', async ({ page, request }) => {

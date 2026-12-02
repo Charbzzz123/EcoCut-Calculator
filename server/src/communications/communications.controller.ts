@@ -25,7 +25,6 @@ import type {
   MarkConversationReadDto,
   QuoChatSyncRequest,
   ResolveUnlinkedConversationDto,
-  SendChatMessageDto,
   SyncChatClientContactDto,
 } from './chats/quo-chat.types';
 
@@ -150,14 +149,6 @@ export class CommunicationsController {
       conversationId,
       this.normalizeMessageQuery(query),
     );
-  }
-
-  @Post('chats/conversations/:conversationId/messages')
-  sendChatMessage(
-    @Param('conversationId') conversationId: string,
-    @Body() body: SendChatMessageDto,
-  ) {
-    return this.chats.sendMessage(conversationId, body);
   }
 
   @Post('chats/conversations/:conversationId/read')

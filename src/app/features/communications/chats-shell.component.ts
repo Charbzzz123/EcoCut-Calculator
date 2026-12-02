@@ -10,7 +10,10 @@ import {
 } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import type { ChatConversationSummary, ChatMessageView } from '@shared/domain/communications/chats-api.service.js';
+import type {
+  ChatConversationSummary,
+  ChatMessageView,
+} from '@shared/domain/communications/chats-api.service.js';
 import { BackChipComponent } from '@shared/ui/back-chip/back-chip.component.js';
 import { BrandBannerComponent } from '@shared/ui/brand-banner/brand-banner.component.js';
 import { ChatsFacade } from './chats.facade.js';
@@ -72,13 +75,6 @@ export class ChatsShellComponent implements OnInit, AfterViewChecked {
 
   protected loadMoreConversations(): void {
     void this.facade.loadMoreConversations();
-  }
-
-  protected sendMessage(): void {
-    void this.facade.sendMessage().then(() => {
-      this.lastThreadScrollKey = '';
-      this.scheduleThreadScrollToBottom();
-    });
   }
 
   private scheduleThreadScrollToBottom(): void {
