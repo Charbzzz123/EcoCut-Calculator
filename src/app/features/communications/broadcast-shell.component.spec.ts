@@ -150,22 +150,22 @@ const createFacadeMock = () => {
   const insertMergeField = vi.fn<(target: BroadcastTemplateTarget, token: string) => void>();
   const saveOverrideForPreviewClient = vi.fn<() => void>();
   const clearOverrideForPreviewClient = vi.fn<() => void>();
-  const addManualRecipient = vi.fn<(clientId: string) => 'added' | 'already-selected' | 'not-found'>(
-    (clientId) => {
-      const existing = allRecipients().find((client) => client.clientId === clientId);
-      if (!existing) {
-        return 'not-found';
-      }
-      const alreadySelected =
-        filteredRecipients().some((client) => client.clientId === clientId) ||
-        manualRecipients().some((client) => client.clientId === clientId);
-      if (alreadySelected) {
-        return 'already-selected';
-      }
-      manualRecipients.update((current) => [...current, existing]);
-      return 'added';
-    },
-  );
+  const addManualRecipient = vi.fn<
+    (clientId: string) => 'added' | 'already-selected' | 'not-found'
+  >((clientId) => {
+    const existing = allRecipients().find((client) => client.clientId === clientId);
+    if (!existing) {
+      return 'not-found';
+    }
+    const alreadySelected =
+      filteredRecipients().some((client) => client.clientId === clientId) ||
+      manualRecipients().some((client) => client.clientId === clientId);
+    if (alreadySelected) {
+      return 'already-selected';
+    }
+    manualRecipients.update((current) => [...current, existing]);
+    return 'added';
+  });
   const removeManualRecipient = vi.fn<(clientId: string) => void>((clientId) => {
     manualRecipients.update((current) => current.filter((client) => client.clientId !== clientId));
   });
@@ -176,7 +176,9 @@ const createFacadeMock = () => {
     if (!selected) {
       return;
     }
-    filteredRecipients.update((current) => current.filter((client) => client.clientId !== clientId));
+    filteredRecipients.update((current) =>
+      current.filter((client) => client.clientId !== clientId),
+    );
     manualRecipients.update((current) => current.filter((client) => client.clientId !== clientId));
     excludedRecipients.update((current) =>
       current.some((client) => client.clientId === clientId) ? current : [...current, selected],
@@ -187,7 +189,9 @@ const createFacadeMock = () => {
     if (!restored) {
       return;
     }
-    excludedRecipients.update((current) => current.filter((client) => client.clientId !== clientId));
+    excludedRecipients.update((current) =>
+      current.filter((client) => client.clientId !== clientId),
+    );
     filteredRecipients.update((current) =>
       current.some((client) => client.clientId === clientId) ? current : [...current, restored],
     );
@@ -302,7 +306,9 @@ const createFacadeMock = () => {
     confirmationPayload: ReturnType<typeof signal<BroadcastConfirmationPayload | null>>;
     statusBanner: ReturnType<typeof signal<string | null>>;
     loadRecipients: ReturnType<typeof vi.fn<() => Promise<void>>>;
-    insertMergeField: ReturnType<typeof vi.fn<(target: BroadcastTemplateTarget, token: string) => void>>;
+    insertMergeField: ReturnType<
+      typeof vi.fn<(target: BroadcastTemplateTarget, token: string) => void>
+    >;
     saveOverrideForPreviewClient: ReturnType<typeof vi.fn<() => void>>;
     clearOverrideForPreviewClient: ReturnType<typeof vi.fn<() => void>>;
     addManualRecipient: ReturnType<
@@ -456,14 +462,10 @@ describe('BroadcastShellComponent', () => {
     );
     expect(selectedCount()).toBe('2');
 
-    const smsChannel = host.querySelector(
-      '.channel-toggle input[value="sms"]',
-    ) as HTMLInputElement;
+    const smsChannel = host.querySelector('.channel-toggle input[value="sms"]') as HTMLInputElement;
     smsChannel.click();
     fixture.detectChanges();
-    expect(host.textContent).toContain(
-      'SMS is valid for 2 SMS-eligible recipients (3 selected).',
-    );
+    expect(host.textContent).toContain('SMS is valid for 2 SMS-eligible recipients (3 selected).');
     expect(selectedCount()).toBe('2');
   });
 
@@ -480,9 +482,7 @@ describe('BroadcastShellComponent', () => {
     expect(host.textContent).not.toContain('SMS body');
     expect(host.textContent).not.toContain('SMS length:');
 
-    const smsChannel = host.querySelector(
-      '.channel-toggle input[value="sms"]',
-    ) as HTMLInputElement;
+    const smsChannel = host.querySelector('.channel-toggle input[value="sms"]') as HTMLInputElement;
     smsChannel.click();
     fixture.detectChanges();
     expect(host.textContent).toContain('SMS body');
@@ -538,7 +538,9 @@ describe('BroadcastShellComponent', () => {
     facadeMock.counts.set({ total: 0, emailEligible: 0, smsEligible: 0, bothEligible: 0 });
     fixture.detectChanges();
 
-    const emptyState = fixture.nativeElement.querySelector('.audience-preview__empty') as HTMLElement;
+    const emptyState = fixture.nativeElement.querySelector(
+      '.audience-preview__empty',
+    ) as HTMLElement;
     expect(emptyState.textContent).toContain('No recipients match these filters yet.');
     expect(fixture.nativeElement.textContent).toContain('Showing 0 recipients');
   });
@@ -568,8 +570,8 @@ describe('BroadcastShellComponent', () => {
     candidateCheckbox.click();
     fixture.detectChanges();
 
-    const addButton = Array.from(host.querySelectorAll('.manual-audience .refresh-btn')).find((button) =>
-      (button as HTMLButtonElement).textContent?.includes('Add selected'),
+    const addButton = Array.from(host.querySelectorAll('.manual-audience .refresh-btn')).find(
+      (button) => (button as HTMLButtonElement).textContent?.includes('Add selected'),
     ) as HTMLButtonElement;
     addButton.click();
     fixture.detectChanges();
@@ -600,8 +602,8 @@ describe('BroadcastShellComponent', () => {
     toggleButton.click();
     fixture.detectChanges();
 
-    const addButton = Array.from(host.querySelectorAll('.manual-audience .refresh-btn')).find((button) =>
-      (button as HTMLButtonElement).textContent?.includes('Add selected'),
+    const addButton = Array.from(host.querySelectorAll('.manual-audience .refresh-btn')).find(
+      (button) => (button as HTMLButtonElement).textContent?.includes('Add selected'),
     ) as HTMLButtonElement;
     addButton.click();
     fixture.detectChanges();
@@ -638,14 +640,16 @@ describe('BroadcastShellComponent', () => {
     ]);
     fixture.detectChanges();
 
-    const restoreButton = Array.from(host.querySelectorAll('.manual-audience .refresh-btn')).find((button) =>
-      (button as HTMLButtonElement).textContent?.includes('Restore'),
+    const restoreButton = Array.from(host.querySelectorAll('.manual-audience .refresh-btn')).find(
+      (button) => (button as HTMLButtonElement).textContent?.includes('Restore'),
     ) as HTMLButtonElement;
     restoreButton.click();
     fixture.detectChanges();
 
     expect(facadeMock.restoreExcludedRecipient).toHaveBeenCalledTimes(1);
-    expect(host.querySelectorAll('.audience-preview__item').length).toBeGreaterThanOrEqual(initialRows);
+    expect(host.querySelectorAll('.audience-preview__item').length).toBeGreaterThanOrEqual(
+      initialRows,
+    );
   });
 
   it('removes manual-only recipients without sending them to excluded recipients', () => {
@@ -744,7 +748,9 @@ describe('BroadcastShellComponent', () => {
     mergeChip.click();
     fixture.detectChanges();
 
-    expect(facadeMock.emailSubjectControl.value).toBe('EcoCut update for {{firstName}}[[First name]]');
+    expect(facadeMock.emailSubjectControl.value).toBe(
+      'EcoCut update for {{firstName}}[[First name]]',
+    );
   });
 
   it('calls override actions from the composer', () => {
@@ -779,7 +785,9 @@ describe('BroadcastShellComponent', () => {
 
     expect(panel.classList.contains('motion-collapse--expanded')).toBe(true);
     expect(host.querySelector('.override-card')).toBeTruthy();
-    const updatedToggleButton = host.querySelector('.override-toggle .refresh-btn') as HTMLButtonElement;
+    const updatedToggleButton = host.querySelector(
+      '.override-toggle .refresh-btn',
+    ) as HTMLButtonElement;
     expect(updatedToggleButton.textContent).toContain('Hide per-client override');
   });
 
@@ -967,7 +975,10 @@ describe('BroadcastShellComponent', () => {
       'Address',
     );
     expect(dragPayload.setData).toHaveBeenCalledWith('text/plain', '[[Address]]');
-    expect(dragPayload.setData).toHaveBeenCalledWith('application/ecocut-merge-token', '[[Address]]');
+    expect(dragPayload.setData).toHaveBeenCalledWith(
+      'application/ecocut-merge-token',
+      '[[Address]]',
+    );
     expect(dragPayload.setData).toHaveBeenCalledWith('application/ecocut-merge-label', 'Address');
     component['onTemplateDragOver'](
       {
@@ -1007,7 +1018,9 @@ describe('BroadcastShellComponent', () => {
     fixture.detectChanges();
     expect(facadeMock.previewClientIdControl.value).toBe('bella');
 
-    previousButton = fixture.nativeElement.querySelectorAll('.preview-nav .refresh-btn')[0] as HTMLButtonElement;
+    previousButton = fixture.nativeElement.querySelectorAll(
+      '.preview-nav .refresh-btn',
+    )[0] as HTMLButtonElement;
     previousButton.click();
     fixture.detectChanges();
     expect(facadeMock.previewClientIdControl.value).toBe('alex');
@@ -1016,7 +1029,9 @@ describe('BroadcastShellComponent', () => {
   it('opens the preview dropdown and selects a client option', () => {
     vi.useFakeTimers();
     const host = fixture.nativeElement as HTMLElement;
-    const trigger = host.querySelector('.preview-shell .select-dropdown__trigger') as HTMLButtonElement;
+    const trigger = host.querySelector(
+      '.preview-shell .select-dropdown__trigger',
+    ) as HTMLButtonElement;
 
     trigger.click();
     fixture.detectChanges();
@@ -1041,7 +1056,9 @@ describe('BroadcastShellComponent', () => {
   it('closes preview dropdown when clicking outside the selector', () => {
     vi.useFakeTimers();
     const host = fixture.nativeElement as HTMLElement;
-    const trigger = host.querySelector('.preview-shell .select-dropdown__trigger') as HTMLButtonElement;
+    const trigger = host.querySelector(
+      '.preview-shell .select-dropdown__trigger',
+    ) as HTMLButtonElement;
 
     trigger.click();
     fixture.detectChanges();
@@ -1203,6 +1220,8 @@ describe('BroadcastShellComponent', () => {
     fixture.detectChanges();
     expect(component['costEstimate']().smsRecipients).toBe(2);
     expect(component['costEstimate']().smsSegmentsTotal).toBe(6);
+    expect(component['costEstimate']().smsUnitCost).toBe(0.01);
+    expect(component['costEstimate']().smsEstimatedCost).toBe(0.06);
 
     facadeMock.channelControl.setValue('both');
     fixture.detectChanges();
@@ -1212,7 +1231,7 @@ describe('BroadcastShellComponent', () => {
 
   it('renders the estimated campaign pricing panel', () => {
     const panel = fixture.nativeElement.querySelector('.cost-estimate') as HTMLElement;
-    expect(panel.textContent).toContain('Estimated cost (CAD)');
+    expect(panel.textContent).toContain('Estimated cost (USD)');
     expect(panel.textContent).toContain('Total estimate');
     expect(panel.textContent).toContain('Estimate only.');
   });

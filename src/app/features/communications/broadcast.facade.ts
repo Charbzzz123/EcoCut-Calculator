@@ -136,7 +136,9 @@ const channelSmsVariants: ChannelVariantDefinition[] = [
   {
     id: 'follow-up',
     label: 'Follow-up SMS',
-    layer: { smsBody: 'Hi {{firstName}} - just checking in for {{address}}. Reply YES for a callback.' },
+    layer: {
+      smsBody: 'Hi {{firstName}} - just checking in for {{address}}. Reply YES for a callback.',
+    },
   },
   {
     id: 'priority-window',
@@ -169,7 +171,8 @@ const segmentRules: SegmentRuleDefinition[] = [
     layer: {
       emailBody:
         'Hi {{firstName}},\n\nIt has been a while since your last service at {{address}}. We can reserve a returning-client slot for you.\n\n- EcoCut Team',
-      smsBody: 'Hi {{firstName}} - we have not seen {{address}} in a while. Want a returning-client slot?',
+      smsBody:
+        'Hi {{firstName}} - we have not seen {{address}} in a while. Want a returning-client slot?',
     },
   },
   {
@@ -189,7 +192,8 @@ const segmentRules: SegmentRuleDefinition[] = [
     layer: {
       emailBody:
         'Hi {{firstName}},\n\nYour next visit is currently planned for {{nextJobDate}}. Reply if you need any adjustments before the crew arrives.\n\n- EcoCut Team',
-      smsBody: 'Hi {{firstName}} - reminder: your next EcoCut visit is {{nextJobDate}}. Reply to adjust.',
+      smsBody:
+        'Hi {{firstName}} - reminder: your next EcoCut visit is {{nextJobDate}}. Reply to adjust.',
     },
   },
   {
@@ -231,7 +235,9 @@ export class BroadcastFacade {
   readonly emailBodyControl = new FormControl(defaultTemplates.emailBody, { nonNullable: true });
   readonly smsBodyControl = new FormControl(defaultTemplates.smsBody, { nonNullable: true });
   readonly ctaLinkControl = new FormControl(defaultTemplates.ctaLink, { nonNullable: true });
-  readonly internalNoteControl = new FormControl(defaultTemplates.internalNote, { nonNullable: true });
+  readonly internalNoteControl = new FormControl(defaultTemplates.internalNote, {
+    nonNullable: true,
+  });
   readonly previewClientIdControl = new FormControl('', { nonNullable: true });
   readonly emailVariantControl = new FormControl('default', { nonNullable: true });
   readonly smsVariantControl = new FormControl('default', { nonNullable: true });
@@ -239,7 +245,9 @@ export class BroadcastFacade {
   readonly overrideSubjectControl = new FormControl('', { nonNullable: true });
   readonly overrideEmailBodyControl = new FormControl('', { nonNullable: true });
   readonly overrideSmsBodyControl = new FormControl('', { nonNullable: true });
-  readonly scheduleModeControl = new FormControl<BroadcastScheduleMode>('now', { nonNullable: true });
+  readonly scheduleModeControl = new FormControl<BroadcastScheduleMode>('now', {
+    nonNullable: true,
+  });
   readonly scheduleAtControl = new FormControl('', { nonNullable: true });
   readonly testEmailControl = new FormControl('', { nonNullable: true });
   readonly testPhoneControl = new FormControl('', { nonNullable: true });
@@ -276,7 +284,8 @@ export class BroadcastFacade {
   });
   readonly selectedChannel: Signal<BroadcastChannel> = this.selectedChannelSignal.asReadonly();
   readonly mergeFields: Signal<BroadcastMergeField[]> = signal(mergeFields).asReadonly();
-  readonly emailVariants: Signal<BroadcastLayerOption[]> = signal(channelEmailVariants).asReadonly();
+  readonly emailVariants: Signal<BroadcastLayerOption[]> =
+    signal(channelEmailVariants).asReadonly();
   readonly smsVariants: Signal<BroadcastLayerOption[]> = signal(channelSmsVariants).asReadonly();
   readonly segmentRules: Signal<BroadcastLayerOption[]> = signal(segmentRules).asReadonly();
   readonly confirmationPayload: Signal<BroadcastConfirmationPayload | null> =
@@ -318,7 +327,7 @@ export class BroadcastFacade {
   readonly templates: Signal<BroadcastTemplates> = this.templatesSignal.asReadonly();
   /* c8 ignore next */
   readonly previewPayload: Signal<BroadcastPreviewPayload> = computed(() =>
-      this.buildPreviewPayload(
+    this.buildPreviewPayload(
       this.selectedRecipients(),
       this.previewClientIdSignal(),
       this.templatesSignal(),
@@ -483,8 +492,7 @@ export class BroadcastFacade {
   insertMergeField(target: BroadcastTemplateTarget, token: string): void {
     const control = this.resolveTemplateControl(target);
     const value = control.value;
-    const appendWithSpace =
-      value.length > 0 && !value.endsWith(' ') && !value.endsWith('\n');
+    const appendWithSpace = value.length > 0 && !value.endsWith(' ') && !value.endsWith('\n');
     control.setValue(`${value}${appendWithSpace ? ' ' : ''}${token}`);
   }
 
@@ -709,7 +717,10 @@ export class BroadcastFacade {
       this.syncOverrideEditors('');
       return;
     }
-    if (currentPreviewId && filteredRecipients.some((client) => client.clientId === currentPreviewId)) {
+    if (
+      currentPreviewId &&
+      filteredRecipients.some((client) => client.clientId === currentPreviewId)
+    ) {
       this.syncOverrideEditors(currentPreviewId);
       return;
     }
@@ -758,7 +769,9 @@ export class BroadcastFacade {
   ): { templates: BroadcastTemplates; activeLayers: string[] } {
     const activeLayers = ['Base template'];
     const layered: BroadcastTemplates = { ...templates };
-    const emailVariant = channelEmailVariants.find((variant) => variant.id === selectedEmailVariant);
+    const emailVariant = channelEmailVariants.find(
+      (variant) => variant.id === selectedEmailVariant,
+    );
     if (emailVariant && emailVariant.id !== 'default') {
       layered.emailSubject = emailVariant.layer.emailSubject ?? layered.emailSubject;
       layered.emailBody = emailVariant.layer.emailBody ?? layered.emailBody;
@@ -837,8 +850,18 @@ export class BroadcastFacade {
   }
 
   private computeSmsMetrics(message: string): BroadcastSmsMetrics {
-    const characters = message.length;
-    const segments = characters === 0 ? 0 : Math.ceil(characters / 160);
+    const characters = Array.from(message).length;
+    const usesUnicode = Array.from(message).some(
+      (character) => character.codePointAt(0)! > 0x7f || '^{}\\[~]|'.includes(character),
+    );
+    const singleSegmentLimit = usesUnicode ? 70 : 160;
+    const multiSegmentLimit = usesUnicode ? 67 : 153;
+    const segments =
+      characters === 0
+        ? 0
+        : characters <= singleSegmentLimit
+          ? 1
+          : Math.ceil(characters / multiSegmentLimit);
     return { characters, segments };
   }
 
@@ -1074,5 +1097,3 @@ export class BroadcastFacade {
     return signal<string | null>(null);
   }
 }
-
-
