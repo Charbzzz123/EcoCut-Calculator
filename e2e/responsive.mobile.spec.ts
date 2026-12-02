@@ -84,3 +84,26 @@ test('mobile chats switch from inbox to thread and back', async ({ page }) => {
   await page.getByRole('button', { name: 'Back to inbox' }).click();
   await expect(page.getByRole('button', { name: /Mobile Contact/ })).toBeVisible();
 });
+
+test('mobile Finance usage cards fit the screen and keep refresh usable', async ({ page }) => {
+  await page.route('**/api/addresses/usage', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        monthKey: '2026-12',
+        caps: { autocompleteRequests: 1000, placeDetailsRequests: 1000 },
+        counts: { autocompleteRequests: 750, placeDetailsRequests: 250 },
+        thresholds: { warn75Reached: true, warn90Reached: false, hardStopReached: false },
+      }),
+    });
+  });
+
+  await page.goto('/finances');
+  await expect(page.getByRole('heading', { name: 'Address usage', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh usage' })).toBeVisible();
+  await expect(page.getByText('Usage is approaching a monthly cap')).toBeVisible();
+  expect(await page.locator('body').evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(
+    await page.locator('body').evaluate((element) => element.clientWidth),
+  );
+});
