@@ -19,6 +19,11 @@ async function mockChats(
   page: Page,
   linkedClientId: string | null = null,
   apiUsage = defaultApiUsage,
+  providerStatus = {
+    configured: true,
+    connected: true,
+    details: 'Connection successful.',
+  },
 ) {
   const conversations = [
     {
@@ -51,8 +56,8 @@ async function mockChats(
     if (path.endsWith('/health')) {
       await json({
         provider: 'quo',
-        configured: true,
-        connected: true,
+        configured: providerStatus.configured,
+        connected: providerStatus.connected,
         checkedAt: '2026-09-30T12:00:00Z',
         lastSyncAt: '2026-09-30T11:00:00Z',
         rateLimitPerSecond: 10,
@@ -61,7 +66,7 @@ async function mockChats(
         phoneNumber: '+14388007177',
         details: apiUsage.paused
           ? 'Quo API requests are paused at the configured monthly request limit.'
-          : 'Connection successful.',
+          : providerStatus.details,
         mirror: { conversations: 2, messages: 2, clientLinks: linkedClientId ? 1 : 0, cursors: 1 },
       });
     } else if (path.endsWith('/conversations') || path.endsWith('/search')) {
@@ -125,6 +130,11 @@ test('chats search, read-only thread, unread clearing, and sync feedback', async
   await mockChats(page);
   await page.goto('/communications/chats');
   await expect(page.getByRole('heading', { name: 'Chats' })).toBeVisible();
+  await expect(
+    page.getByText(
+      /Read mirrored Quo conversations in EcoCut\. Broadcast is the only place to send customer SMS\./,
+    ),
+  ).toBeVisible();
   await expect(page.getByText('Connection successful.')).toBeVisible();
   await expect(page.getByText('Quo API requests this month')).toBeVisible();
   await expect(
@@ -189,3 +199,39 @@ test('unconfigured Quo state gives an actionable sync failure', async ({ page })
   await page.getByRole('button', { name: 'Sync Quo chats' }).first().click();
   await expect(page.locator('.sync-status--error')).toContainText('Sync failed');
 });
+
+const providerFailures = [
+  {
+    name: 'Quo authentication failure',
+    details: 'Quo authentication failed. Check the API key and configured phone number.',
+  },
+  {
+    name: 'Quo rate limiting',
+    details:
+      'Quo is rate limiting requests. Wait before syncing again. Cached chat history remains available.',
+  },
+  {
+    name: 'Quo provider outage',
+    details:
+      'Quo is temporarily unavailable. Cached chat history remains available; retry sync later.',
+  },
+] as const;
+
+for (const failure of providerFailures) {
+  test(`keeps cached chats visible during ${failure.name.toLowerCase()}`, async ({ page }) => {
+    await mockChats(page, null, defaultApiUsage, {
+      configured: true,
+      connected: false,
+      details: failure.details,
+    });
+
+    await page.goto('/communications/chats');
+
+    const providerCard = page.locator('.summary-card').filter({ hasText: 'Provider' });
+    await expect(providerCard).toContainText('Needs attention');
+    await expect(providerCard).toContainText(failure.details);
+    await expect(page.locator('.conversation-card')).toHaveCount(2);
+    await page.locator('.conversation-card').first().click();
+    await expect(page.getByText('Can you visit tomorrow?').last()).toBeVisible();
+  });
+}

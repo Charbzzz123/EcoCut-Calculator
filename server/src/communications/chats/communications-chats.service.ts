@@ -190,12 +190,8 @@ export class CommunicationsChatsService {
       this.providerHealthCache = health;
       return health;
     } catch (error) {
-      const defaultDetails = 'Unable to reach Quo provider.';
       if (error instanceof QuoApiRequestError) {
-        const details =
-          error.status === 401 || error.status === 403
-            ? 'Authentication failed. Verify QUO_API_KEY and number/user IDs.'
-            : `${defaultDetails} (${error.status})`;
+        const details = this.getProviderFailureDetails(error.status);
         const health: QuoChatProviderHealth = {
           ...common,
           configured: true,
@@ -214,13 +210,25 @@ export class CommunicationsChatsService {
         connected: false,
         apiUsage: this.getApiUsageSummary(),
         phoneNumber: this.quoClient.getFromNumber(),
-        details: `${defaultDetails} ${
-          error instanceof Error ? error.message : 'Unknown error.'
-        }`,
+        details:
+          'Quo is temporarily unavailable. Cached chat history remains available; retry sync later.',
       };
       this.providerHealthCache = health;
       return health;
     }
+  }
+
+  private getProviderFailureDetails(status: number): string {
+    if (status === 401 || status === 403) {
+      return 'Quo authentication failed. Check the API key and configured phone number.';
+    }
+    if (status === 429) {
+      return 'Quo is rate limiting requests. Wait before syncing again. Cached chat history remains available.';
+    }
+    if (status >= 500) {
+      return 'Quo is temporarily unavailable. Cached chat history remains available; retry sync later.';
+    }
+    return `Quo request failed (${status}). Cached chat history remains available.`;
   }
 
   private getApiUsageSummary(): QuoApiUsageSummary {

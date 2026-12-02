@@ -30,12 +30,15 @@ Confirm required environment variables are set in the deployment target:
 In staging, verify:
 
 1. Broadcast draft can be created and preview renders merge fields.
-2. Test send works for email and SMS.
+2. Email test delivery works. For Broadcast SMS testing, send only to an owner-controlled test number after confirmation; never use a customer as a test recipient.
 3. Manager dispatch with approval enabled enters `pending_approval`.
 4. Owner approval transitions campaign to `processing/completed`.
 5. Suppressed recipients are excluded and counted.
-6. Delivery webhook ingestion updates analytics totals.
-7. Restart backend and confirm campaign/audit/analytics/suppressions remain persisted.
+6. Chats has no reply/send action or send API route; only Broadcast can send EcoCut customer SMS.
+7. Quo chat webhook signatures are enforced when configured, and duplicate events do not duplicate history.
+8. Quo authentication, rate-limit, and provider outage states give clear guidance while cached history stays readable.
+9. Delivery webhook ingestion updates analytics totals.
+10. Restart backend and confirm campaign/audit/analytics/suppressions remain persisted.
 
 ## 4) Production Readiness
 
