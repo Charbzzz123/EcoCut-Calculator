@@ -1,22 +1,22 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import type { AddressUsageMetric } from './addresses.types';
+import { resolveSqlitePath } from '../storage/sqlite-paths';
 
 interface UsageRow {
   readonly metric: AddressUsageMetric;
   readonly count: number;
 }
 
-const resolveDbPath = (): string =>
-  process.env.ADDRESS_USAGE_DB_PATH ??
-  join(process.cwd(), 'server', 'data', 'address-usage.db');
-
 @Injectable()
 export class AddressesUsageRepository implements OnModuleDestroy {
   private readonly logger = new Logger(AddressesUsageRepository.name);
-  private readonly dbPath = resolveDbPath();
+  private readonly dbPath = resolveSqlitePath(
+    'address-usage.db',
+    'ADDRESS_USAGE_DB_PATH',
+  );
   private readonly db: Database.Database;
   private readonly selectMonthlyStmt: Database.Statement;
   private readonly upsertStmt: Database.Statement;

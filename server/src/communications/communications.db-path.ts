@@ -1,7 +1,6 @@
-import { join } from 'node:path';
+import { resolveSqlitePath } from '../storage/sqlite-paths';
 
 const resolveCommunicationsDbPath = (): string =>
-  process.env.COMMUNICATIONS_DB_PATH ??
-  join(process.cwd(), 'server', 'data', 'communications.db');
+  resolveSqlitePath('communications.db', 'COMMUNICATIONS_DB_PATH');
 
 export { resolveCommunicationsDbPath };

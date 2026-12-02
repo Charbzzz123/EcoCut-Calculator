@@ -1,16 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import type { EmployeesSnapshot } from './employees.types';
+import { resolveSqlitePath } from '../storage/sqlite-paths';
 
 interface SnapshotRow {
   payload: string;
 }
-
-const resolveDbPath = (): string =>
-  process.env.EMPLOYEES_DB_PATH ??
-  join(process.cwd(), 'server', 'data', 'employees.db');
 
 const SNAPSHOT_KEY = 'default';
 
@@ -156,7 +153,10 @@ const cloneSnapshot = (snapshot: EmployeesSnapshot): EmployeesSnapshot =>
 
 @Injectable()
 export class EmployeesRepository {
-  private readonly dbPath = resolveDbPath();
+  private readonly dbPath = resolveSqlitePath(
+    'employees.db',
+    'EMPLOYEES_DB_PATH',
+  );
   private readonly db: Database.Database;
   private readonly selectSnapshotStmt: Database.Statement;
   private readonly upsertSnapshotStmt: Database.Statement;
