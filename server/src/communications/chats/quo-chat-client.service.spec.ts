@@ -151,4 +151,44 @@ describe('QuoChatClientService', () => {
       QuoApiRequestError,
     );
   });
+
+  it('retries a rate-limited provider request and counts both attempts', async () => {
+    process.env.QUO_API_BASE_URL = 'https://api.quo.com/v1';
+    process.env.QUO_API_KEY = 'quo-key';
+    process.env.QUO_FROM_NUMBER = '+14388007177';
+    process.env.QUO_FROM_NUMBER_ID = 'PN123';
+    process.env.QUO_USER_ID = 'USR123';
+
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response('rate limited', { status: 429 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: [{ id: 'PN123', number: '+14388007177' }] }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      );
+    const guardrails = createGuardrailsMock();
+    const service = new QuoChatClientService(guardrails as never);
+
+    await expect(service.listPhoneNumbers(1)).resolves.toMatchObject({
+      data: [{ id: 'PN123', number: '+14388007177' }],
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(guardrails.beginRequest).toHaveBeenCalledTimes(2);
+    expect(guardrails.recordResponse).toHaveBeenNthCalledWith(
+      1,
+      '2026-12',
+      429,
+    );
+    expect(guardrails.recordResponse).toHaveBeenNthCalledWith(
+      2,
+      '2026-12',
+      200,
+    );
+  });
 });
