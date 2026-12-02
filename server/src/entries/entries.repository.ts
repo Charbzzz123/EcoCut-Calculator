@@ -1,25 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
 import Database from 'better-sqlite3';
 import { promises as fs, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import type { StoredEntry } from './entries.types';
+import { resolveSqlitePath } from '../storage/sqlite-paths';
 
 interface DbRow {
   payload: string;
 }
 
-const LEGACY_JSON_PATH =
-  process.env.ENTRIES_STORE_PATH ??
-  join(process.cwd(), 'server', 'data', 'entries-store.json');
-
-const DEFAULT_DB_PATH =
-  process.env.ENTRIES_DB_PATH ??
-  join(process.cwd(), 'server', 'data', 'entries.db');
-
 @Injectable()
 export class EntriesRepository {
   private readonly logger = new Logger(EntriesRepository.name);
-  private readonly dbPath = DEFAULT_DB_PATH;
+  private readonly dbPath = resolveSqlitePath('entries.db', 'ENTRIES_DB_PATH');
+  private readonly legacyJsonPath = resolveSqlitePath(
+    'entries-store.json',
+    'ENTRIES_STORE_PATH',
+  );
   private readonly db: Database.Database;
   private readonly selectAllStmt: Database.Statement;
   private readonly deleteAllStmt: Database.Statement;
@@ -76,11 +73,11 @@ export class EntriesRepository {
       return;
     }
     try {
-      const raw = await fs.readFile(LEGACY_JSON_PATH, 'utf8');
+      const raw = await fs.readFile(this.legacyJsonPath, 'utf8');
       const snapshot = JSON.parse(raw) as { entries?: StoredEntry[] };
       if (Array.isArray(snapshot.entries) && snapshot.entries.length > 0) {
         this.logger.log(
-          `Migrating ${snapshot.entries.length} legacy entries from ${LEGACY_JSON_PATH} into ${this.dbPath}`,
+          `Migrating ${snapshot.entries.length} legacy entries from ${this.legacyJsonPath} into ${this.dbPath}`,
         );
         const tx = this.db.transaction((items: StoredEntry[]) => {
           for (const entry of items) {

@@ -57,6 +57,7 @@ jest.mock('better-sqlite3', () => {
 });
 
 jest.mock('node:fs', () => ({
+  existsSync: jest.fn(() => false),
   promises: {
     readFile: jest.fn(),
   },
