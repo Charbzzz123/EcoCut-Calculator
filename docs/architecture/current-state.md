@@ -18,11 +18,12 @@ flowchart LR
 
 ## Boundaries and data
 
-- Angular routes are defined in `src/app/core/app.routes.ts`; feature code is under `src/app/features/`, and shared domain/API clients are under `src/app/shared/`.
+- Angular routes are defined in `src/app/core/app.routes.ts`; feature code is under `src/app/features/`, and shared domain/API clients are under `src/app/shared/`. The `/finances` route shows address-provider usage from the existing `/addresses/usage` API.
 - Nest starts from `server/src/main.ts`; its entries, employees, addresses, calendar, and communications modules serve the live UI.
 - Four `better-sqlite3` repositories persist to separate local files in WAL mode. Entries and some other modules store JSON payloads or whole snapshots. Each store now tracks transactional schema versions in `ecocut_schema_migrations`; the stores still have no shared transaction.
 - Database defaults resolve to `server/data/` based on the API package location, not the server process working directory. Explicit relative environment overrides resolve from the process working directory. Existing files from the old `server/server/data/` location can be copied with `npm run migrate:data-paths --prefix server`; the migration verifies SQLite integrity and keeps the originals as safety copies.
 - The API calls Google Calendar, Google Places, Quo, and SMTP from server-side services. Configuration is supplied with environment variables; `.env.example` is only a template.
+- Finance displays the app-local address request counts, monthly caps, warning levels, and an estimated cost range. The estimate uses public first-tier rates and is not the Google invoice; session billing and use by other projects on the billing account can change the real charge. The server's request cap always pauses address lookups; there is no UI switch to disable that safeguard.
 - Review data transfer, credentials, quota, and failure behavior for each integration before launch. See the [provider boundary review](../provider-boundaries.md).
 - The browser suite in `e2e/` uses temporary SQLite files and mocks external provider calls. It is an application-flow check, not proof of a live provider connection.
 
