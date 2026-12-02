@@ -46,6 +46,9 @@ test('a warm lead is validated, saved, found, edited, and removed through the UI
   await drawer.getByLabel('Last name').fill(`${client.lastName}Updated`);
   await drawer.getByRole('button', { name: 'Save client' }).click();
   await expect(drawer.getByRole('heading', { name: `${client.fullName}Updated` })).toBeVisible();
+  await expect(drawer.locator('.client-drawer__history li').first()).toContainText(
+    `${client.fullName} - Hedge Trimming`,
+  );
 
   page.once('dialog', (confirmation) => confirmation.accept());
   await drawer.getByRole('button', { name: 'Delete client' }).click();

@@ -37,6 +37,8 @@ export interface ClientSummary {
 export interface ClientHistoryEntry {
   entryId: string;
   createdAt: string;
+  clientNameSnapshot?: string | null;
+  displayLabel?: string;
   variant: EntryModalPayload['variant'];
   salesStatus?: SalesStatus;
   salesStatusChangedAt?: string;

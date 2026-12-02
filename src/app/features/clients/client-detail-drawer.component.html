@@ -155,7 +155,7 @@
                   }
                 </div>
                 <p class="history__job">
-                  {{ history.jobType }}
+                  {{ history.displayLabel || history.jobType }}
                   &middot;
                   {{ formatCurrency(history.jobValue) }}
                 </p>
