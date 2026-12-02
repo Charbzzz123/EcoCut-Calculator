@@ -88,12 +88,10 @@ function mockUsage() {
     caps: {
       autocompleteRequests: 10000,
       placeDetailsRequests: 10000,
-      addressValidationRequests: 5000,
     },
     counts: {
       autocompleteRequests: 12,
       placeDetailsRequests: 3,
-      addressValidationRequests: 0,
     },
     thresholds: {
       warn75Reached: false,

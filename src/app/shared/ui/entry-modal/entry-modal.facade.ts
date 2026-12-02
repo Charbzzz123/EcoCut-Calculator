@@ -169,6 +169,7 @@ export abstract class EntryModalFacade implements OnDestroy {
   protected readonly addressVerified = signal(false);
   private addressSelectionId: string | null = null;
   private verifiedAddressValue: string | null = null;
+  private manuallyAcceptedAddressValue: string | null = null;
   private addressInputFocused = false;
   private addressSuggestionsSuppressed = false;
   private addressSessionToken: string = this.generateSessionToken();
@@ -193,6 +194,7 @@ export abstract class EntryModalFacade implements OnDestroy {
   protected readonly detailsHandlers: EntryDetailsFormHandlers = {
     handlePhoneInput: (event) => this.handlePhoneInput(event),
     selectAddressSuggestion: (suggestion) => void this.selectAddressSuggestion(suggestion),
+    useAddressAsEntered: (address) => this.useAddressAsEntered(address),
     handleAddressFocus: () => this.handleAddressFocus(),
     handleAddressBlur: () => this.handleAddressBlur(),
     cycleHedge: (event, hedgeId) => this.cycleHedge(event, hedgeId),
@@ -373,19 +375,41 @@ export abstract class EntryModalFacade implements OnDestroy {
       return;
     }
     const address = this.form.controls.address.value.trim();
-    if (address.length >= 3 && this.addressSuggestions().length > 0) {
+    if (address.length >= 3) {
       this.showAddressSuggestions.set(true);
     }
   }
 
   protected handleAddressBlur(): void {
-    this.addressInputFocused = false;
     setTimeout(() => {
+      this.addressInputFocused = false;
       this.showAddressSuggestions.set(false);
     }, 120);
   }
 
+  protected useAddressAsEntered(address: string): void {
+    const trimmed = address.trim();
+    if (trimmed.length < 5 || trimmed !== this.form.controls.address.value.trim()) {
+      return;
+    }
+
+    this.addressAutoFillInProgress = true;
+    this.form.controls.address.setValue(trimmed);
+    this.form.controls.address.markAsTouched();
+    this.addressAutoFillInProgress = false;
+    this.manuallyAcceptedAddressValue = trimmed;
+    this.addressVerified.set(false);
+    this.addressSelectionId = null;
+    this.verifiedAddressValue = null;
+    this.addressSuggestionsSuppressed = true;
+    this.showAddressSuggestions.set(false);
+    this.addressSuggestions.set([]);
+    this.applyAddressVerificationError(false);
+    this.addressLookupMessage.set('Address entered manually. Not verified by Google.');
+  }
+
   protected async selectAddressSuggestion(suggestion: AddressSuggestion): Promise<void> {
+    this.manuallyAcceptedAddressValue = null;
     this.addressAutoFillInProgress = true;
     this.form.controls.address.setValue(suggestion.label);
     this.form.controls.address.markAsTouched();
@@ -424,6 +448,8 @@ export abstract class EntryModalFacade implements OnDestroy {
         this.addressVerified.set(false);
         this.addressSelectionId = null;
         this.verifiedAddressValue = null;
+        this.addressSuggestionsSuppressed = false;
+        this.showAddressSuggestions.set(this.addressInputFocused);
         this.applyAddressVerificationError(this.form.controls.address.value.trim().length > 0);
         this.addressLookupMessage.set(
           result.message ?? 'Select a valid address from the suggestions.',
@@ -433,6 +459,8 @@ export abstract class EntryModalFacade implements OnDestroy {
       this.addressVerified.set(false);
       this.addressSelectionId = null;
       this.verifiedAddressValue = null;
+      this.addressSuggestionsSuppressed = false;
+      this.showAddressSuggestions.set(this.addressInputFocused);
       this.applyAddressVerificationError(this.form.controls.address.value.trim().length > 0);
       this.addressLookupMessage.set('Unable to validate address right now. Try again.');
     } finally {
@@ -757,7 +785,7 @@ export abstract class EntryModalFacade implements OnDestroy {
       this.applyAddressSuggestResult(result);
     } catch {
       this.addressSuggestions.set([]);
-      this.showAddressSuggestions.set(false);
+      this.showAddressSuggestions.set(this.addressInputFocused);
       this.addressLookupMessage.set('Unable to search addresses right now.');
     } finally {
       this.addressLookupLoading.set(false);
@@ -766,26 +794,17 @@ export abstract class EntryModalFacade implements OnDestroy {
 
   private applyAddressSuggestResult(result: AddressSuggestResponse): void {
     this.addressSuggestions.set(result.suggestions);
-    this.showAddressSuggestions.set(
-      !this.addressSuggestionsSuppressed &&
-        this.addressInputFocused &&
-        result.status === 'ok' &&
-        result.suggestions.length > 0,
-    );
+    this.showAddressSuggestions.set(!this.addressSuggestionsSuppressed && this.addressInputFocused);
 
     if (result.usage.thresholds.hardStopReached) {
       this.addressLookupMessage.set(
         'Monthly address search cap reached. Search is paused until next month.',
       );
-      this.showAddressSuggestions.set(false);
       return;
     }
 
     if (result.status !== 'ok') {
       this.addressLookupMessage.set(result.message ?? 'Address search is unavailable right now.');
-      if (result.status === 'quota_reached') {
-        this.showAddressSuggestions.set(false);
-      }
       return;
     }
 
@@ -810,18 +829,29 @@ export abstract class EntryModalFacade implements OnDestroy {
   }
 
   private syncAddressVerificationState(value: string): void {
+    if (this.addressAutoFillInProgress) {
+      return;
+    }
+    const trimmed = value.trim();
     if (!this.enforceVerifiedAddress) {
-      this.addressVerified.set(value.trim().length > 0);
+      if (this.manuallyAcceptedAddressValue !== trimmed) {
+        this.manuallyAcceptedAddressValue = null;
+        this.addressSuggestionsSuppressed = false;
+      }
+      this.addressVerified.set(trimmed.length > 0);
       this.addressSelectionId = null;
       this.verifiedAddressValue = null;
       this.applyAddressVerificationError(false);
       return;
     }
-
-    if (this.addressAutoFillInProgress) {
+    if (this.manuallyAcceptedAddressValue === trimmed) {
+      this.addressVerified.set(false);
+      this.addressSelectionId = null;
+      this.verifiedAddressValue = null;
+      this.applyAddressVerificationError(false);
       return;
     }
-    const trimmed = value.trim();
+    this.manuallyAcceptedAddressValue = null;
     if (!trimmed.length) {
       this.addressVerified.set(false);
       this.addressSelectionId = null;
@@ -1031,6 +1061,7 @@ export abstract class EntryModalFacade implements OnDestroy {
     this.requiredFieldErrors.set([]);
     this.addressSelectionId = null;
     this.verifiedAddressValue = null;
+    this.manuallyAcceptedAddressValue = null;
     this.addressSuggestionsSuppressed = false;
     this.addressSessionToken = this.generateSessionToken();
     this.addressVerified.set(false);

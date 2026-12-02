@@ -10,6 +10,17 @@
     (focus)="focused.emit()"
     (blur)="blurred.emit()"
   />
+  @if (shouldOfferManualEntry()) {
+    <button
+      type="button"
+      class="address-manual-entry"
+      aria-label="Use this address as entered without Google verification"
+      (mousedown)="onManualEntryMouseDown($event)"
+      (click)="onManualEntryClick()"
+    >
+      Use address as entered <span>Not verified</span>
+    </button>
+  }
   @if (shouldRenderSuggestions()) {
     <ul
       class="address-suggestions"

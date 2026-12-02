@@ -39,6 +39,12 @@ test('manual job assignment moves through job, crew, review, and history', async
   await page
     .locator('#start-next-draft app-address-autocomplete-field input')
     .fill(`${suffix} Route St`);
+  const manualAddressButton = page.getByRole('button', {
+    name: 'Use this address as entered without Google verification',
+  });
+  await expect(manualAddressButton).toBeVisible();
+  await manualAddressButton.click();
+  await expect(page.getByText('Address entered manually. Not verified by Google.')).toBeVisible();
   await page.getByLabel('Scheduled start *').fill(localDateTime(3, 10));
   await page.getByLabel('Scheduled end *').fill(localDateTime(3, 12));
   await page.getByRole('button', { name: 'Continue to Step 2' }).click();

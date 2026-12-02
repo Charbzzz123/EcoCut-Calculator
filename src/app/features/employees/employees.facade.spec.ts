@@ -10,7 +10,10 @@ import type {
   EmployeeStartNextJobReadiness,
   EmployeeRosterRecord,
 } from './employees.types.js';
-import type { AddressSuggestResponse, AddressValidationResult } from '../../shared/domain/address/address-lookup.service.js';
+import type {
+  AddressSuggestResponse,
+  AddressValidationResult,
+} from '../../shared/domain/address/address-lookup.service.js';
 
 interface WritableSignalLike<T> {
   (): T;
@@ -255,8 +258,7 @@ class EmployeesDataServiceStub {
     Object.assign(entry, payload, {
       hoursWorked:
         Math.round(
-          ((Date.parse(payload.scheduledEnd) - Date.parse(payload.scheduledStart)) / 3_600_000) *
-            4,
+          ((Date.parse(payload.scheduledEnd) - Date.parse(payload.scheduledStart)) / 3_600_000) * 4,
         ) / 4,
     });
     return { ...entry };
@@ -351,7 +353,7 @@ class EmployeesDataServiceStub {
       hours: payload.hours,
       source: 'manual',
       jobEntryId: linkedJob?.entryId ?? null,
-      correctionNote: linkedJob ? null : payload.correctionNote ?? null,
+      correctionNote: linkedJob ? null : (payload.correctionNote ?? null),
       clockInAt: null,
       clockOutAt: null,
       updatedByRole: 'manager',
@@ -378,7 +380,7 @@ class EmployeesDataServiceStub {
     Object.assign(current, payload, {
       siteLabel: linkedJob?.siteLabel ?? 'Manual correction',
       jobEntryId: linkedJob?.entryId ?? payload.jobEntryId ?? null,
-      correctionNote: linkedJob ? null : payload.correctionNote ?? null,
+      correctionNote: linkedJob ? null : (payload.correctionNote ?? null),
       source: current.source,
       clockInAt: current.clockInAt,
       clockOutAt: current.clockOutAt,
@@ -714,8 +716,7 @@ describe('EmployeesFacade', () => {
         ?.updatedByRole,
     ).toBe('manager');
     expect(
-      facade.selectedHoursEntriesSnapshot().find((entry) => entry.id === 'hours-created')
-        ?.workDate,
+      facade.selectedHoursEntriesSnapshot().find((entry) => entry.id === 'hours-created')?.workDate,
     ).toBe('2026-03-20');
 
     // Runtime <input type="number"> can provide a numeric value.
@@ -936,9 +937,8 @@ describe('EmployeesFacade', () => {
     expect(facade.historySuccessSnapshot()).toBe('History schedule updated successfully.');
     expect(facade.historyEditorOpen()).toBe(false);
     expect(
-      facade
-        .selectedEmployeeJobHistorySnapshot()
-        .find((entry) => entry.id === 'job-active-2')?.siteLabel,
+      facade.selectedEmployeeJobHistorySnapshot().find((entry) => entry.id === 'job-active-2')
+        ?.siteLabel,
     ).toBe('NDG Maple Court Updated');
 
     facade.cancelHistoryEdit();
@@ -1010,9 +1010,7 @@ describe('EmployeesFacade', () => {
     await facade.removeHistoryEntry('job-active-2');
 
     expect(
-      facade
-        .selectedEmployeeJobHistorySnapshot()
-        .some((entry) => entry.id === 'job-active-2'),
+      facade.selectedEmployeeJobHistorySnapshot().some((entry) => entry.id === 'job-active-2'),
     ).toBe(false);
     expect(facade.historySuccessSnapshot()).toBe('History entry removed.');
   });
@@ -1175,12 +1173,10 @@ describe('EmployeesFacade', () => {
         caps: {
           autocompleteRequests: 10000,
           placeDetailsRequests: 10000,
-          addressValidationRequests: 5000,
         },
         counts: {
           autocompleteRequests: 0,
           placeDetailsRequests: 0,
-          addressValidationRequests: 0,
         },
         thresholds: {
           warn75Reached: false,
@@ -1231,6 +1227,7 @@ describe('EmployeesFacade', () => {
     expect(facade.showHistoryAddressSuggestions()).toBe(false);
     expect(facade.historyAddressSuggestions()).toEqual([]);
 
+    facade.handleHistoryAddressFocus();
     const okResponse: AddressSuggestResponse = {
       status: 'ok',
       suggestions: [
@@ -1246,12 +1243,10 @@ describe('EmployeesFacade', () => {
         caps: {
           autocompleteRequests: 10000,
           placeDetailsRequests: 10000,
-          addressValidationRequests: 5000,
         },
         counts: {
           autocompleteRequests: 1,
           placeDetailsRequests: 0,
-          addressValidationRequests: 0,
         },
         thresholds: {
           warn75Reached: false,
@@ -1282,7 +1277,7 @@ describe('EmployeesFacade', () => {
     };
     privateFacade.applyHistoryAddressSuggestResult(hardStopResponse);
     expect(facade.historyAddressLookupMessage()).toContain('Monthly address search cap reached');
-    expect(facade.showHistoryAddressSuggestions()).toBe(false);
+    expect(facade.showHistoryAddressSuggestions()).toBe(true);
 
     privateFacade.applyHistoryAddressSuggestResult({
       ...okResponse,
@@ -1290,7 +1285,7 @@ describe('EmployeesFacade', () => {
       message: 'Quota reached.',
     });
     expect(facade.historyAddressLookupMessage()).toContain('Quota reached.');
-    expect(facade.showHistoryAddressSuggestions()).toBe(false);
+    expect(facade.showHistoryAddressSuggestions()).toBe(true);
 
     privateFacade.applyHistoryAddressSuggestResult({
       ...okResponse,
@@ -1314,5 +1309,24 @@ describe('EmployeesFacade', () => {
     suggestSpy.mockRejectedValueOnce(new Error('lookup fail'));
     await privateFacade.handleHistoryAddressQuery('quebec');
     expect(facade.historyAddressLookupMessage()).toContain('Unable to search addresses right now.');
+  });
+
+  it('keeps a manually accepted history address marked as unverified', async () => {
+    await facade.loadRoster();
+    facade.openJobHistory('active-1');
+    facade.startHistoryEdit('job-active-2');
+    facade.historyForm.controls.address.setValue('123 Main Street');
+
+    facade.useHistoryAddressAsEntered('123 Main Street');
+
+    expect(facade.historyAddressManuallyAccepted()).toBe(true);
+    expect(facade.historyAddressVerified()).toBe(false);
+    expect(facade.historyAddressEntryAccepted()).toBe(true);
+    expect(facade.historyAddressLookupMessage()).toBe(
+      'Address entered manually. Not verified by Google.',
+    );
+
+    facade.historyForm.controls.address.setValue('124 Oak Avenue');
+    expect(facade.historyAddressManuallyAccepted()).toBe(false);
   });
 });

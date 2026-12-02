@@ -1,4 +1,12 @@
-import { Injectable, OnDestroy, Signal, WritableSignal, computed, inject, signal } from '@angular/core';
+import {
+  Injectable,
+  OnDestroy,
+  Signal,
+  WritableSignal,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormControl, FormGroup } from '@angular/forms';
 import { Subscription, debounceTime, distinctUntilChanged, startWith } from 'rxjs';
 import { EmployeesDataService } from './employees-data.service.js';
@@ -186,9 +194,8 @@ export class EmployeesFacade implements OnDestroy {
   private readonly editingHistoryEntryIdSignal: WritableSignal<string | null> = signal<
     string | null
   >(null);
-  private readonly selectedHoursJobEntryIdSignal: WritableSignal<string> = signal(
-    MANUAL_CORRECTION_JOB_ID,
-  );
+  private readonly selectedHoursJobEntryIdSignal: WritableSignal<string> =
+    signal(MANUAL_CORRECTION_JOB_ID);
   private readonly editingHoursEntryIdSignal: WritableSignal<string | null> = signal<string | null>(
     null,
   );
@@ -207,11 +214,16 @@ export class EmployeesFacade implements OnDestroy {
     signal<boolean>(false);
   private readonly historyAddressLookupLoadingSignal: WritableSignal<boolean> =
     signal<boolean>(false);
-  private readonly historyAddressLookupMessageSignal: WritableSignal<string | null> =
-    signal<string | null>(null);
+  private readonly historyAddressLookupMessageSignal: WritableSignal<string | null> = signal<
+    string | null
+  >(null);
   private readonly historyAddressVerifiedSignal: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly historyAddressManuallyAcceptedSignal: WritableSignal<boolean> =
+    signal<boolean>(false);
   private historyAddressSelectionId: string | null = null;
   private verifiedHistoryAddressValue: string | null = null;
+  private manuallyAcceptedHistoryAddressValue: string | null = null;
+  private historyAddressInputFocused = false;
   private historyAddressSessionToken = this.generateAddressSessionToken();
   private readonly historyAddressSuggestionCache = new Map<string, AddressSuggestResponse>();
   private historyAddressAutoFillInProgress = false;
@@ -340,6 +352,8 @@ export class EmployeesFacade implements OnDestroy {
   readonly historyAddressLookupMessage: Signal<string | null> =
     this.historyAddressLookupMessageSignal.asReadonly();
   readonly historyAddressVerified: Signal<boolean> = this.historyAddressVerifiedSignal.asReadonly();
+  readonly historyAddressManuallyAccepted: Signal<boolean> =
+    this.historyAddressManuallyAcceptedSignal.asReadonly();
   readonly selectedHistorySummary: Signal<{
     jobsCount: number;
     completedCount: number;
@@ -623,6 +637,8 @@ export class EmployeesFacade implements OnDestroy {
     this.historyAddressLookupMessageSignal.set(null);
     this.historyAddressSelectionId = null;
     this.verifiedHistoryAddressValue = null;
+    this.manuallyAcceptedHistoryAddressValue = null;
+    this.historyAddressManuallyAcceptedSignal.set(false);
     this.historyAddressVerifiedSignal.set(false);
     this.historyAddressSessionToken = this.generateAddressSessionToken();
     this.historyAddressSuggestionCache.clear();
@@ -661,22 +677,58 @@ export class EmployeesFacade implements OnDestroy {
     if (!this.historyEditorOpen()) {
       return;
     }
-    if (
-      !this.showHistoryAddressSuggestionsSignal() &&
-      this.historyAddressSuggestionsSignal().length > 0
-    ) {
+    this.historyAddressInputFocused = true;
+    if (this.historyForm.controls.address.value.trim().length >= 3) {
       this.showHistoryAddressSuggestionsSignal.set(true);
     }
   }
 
   handleHistoryAddressBlur(): void {
-    setTimeout(() => this.showHistoryAddressSuggestionsSignal.set(false), 120);
+    setTimeout(() => {
+      this.historyAddressInputFocused = false;
+      this.showHistoryAddressSuggestionsSignal.set(false);
+    }, 120);
+  }
+
+  useHistoryAddressAsEntered(address: string): void {
+    const trimmed = address.trim();
+    if (
+      !this.historyEditorOpen() ||
+      trimmed.length < 5 ||
+      trimmed !== this.historyForm.controls.address.value.trim()
+    ) {
+      return;
+    }
+
+    this.historyAddressAutoFillInProgress = true;
+    this.historyForm.controls.address.setValue(trimmed);
+    this.historyForm.controls.address.markAsTouched();
+    this.historyAddressAutoFillInProgress = false;
+    this.manuallyAcceptedHistoryAddressValue = trimmed;
+    this.historyAddressManuallyAcceptedSignal.set(true);
+    this.historyAddressVerifiedSignal.set(false);
+    this.historyAddressSelectionId = null;
+    this.verifiedHistoryAddressValue = null;
+    this.showHistoryAddressSuggestionsSignal.set(false);
+    this.historyAddressSuggestionsSignal.set([]);
+    this.historyAddressLookupMessageSignal.set('Address entered manually. Not verified by Google.');
+  }
+
+  historyAddressEntryAccepted(): boolean {
+    return (
+      !this.addressVerificationRequired ||
+      this.historyAddressVerified() ||
+      (this.historyAddressManuallyAccepted() &&
+        this.manuallyAcceptedHistoryAddressValue === this.historyForm.controls.address.value.trim())
+    );
   }
 
   async selectHistoryAddressSuggestion(suggestion: AddressSuggestion): Promise<void> {
     if (!this.historyEditorOpen()) {
       return;
     }
+    this.manuallyAcceptedHistoryAddressValue = null;
+    this.historyAddressManuallyAcceptedSignal.set(false);
     this.historyAddressAutoFillInProgress = true;
     this.historyForm.controls.address.setValue(suggestion.label);
     this.historyForm.controls.address.markAsTouched();
@@ -697,6 +749,7 @@ export class EmployeesFacade implements OnDestroy {
         this.historyAddressVerifiedSignal.set(false);
         this.historyAddressSelectionId = null;
         this.verifiedHistoryAddressValue = null;
+        this.showHistoryAddressSuggestionsSignal.set(this.historyAddressInputFocused);
         this.historyAddressLookupMessageSignal.set(
           result.message ?? 'Select a valid address from suggestions.',
         );
@@ -704,10 +757,7 @@ export class EmployeesFacade implements OnDestroy {
       }
 
       const normalizedAddress = result.normalizedAddress?.formattedAddress?.trim();
-      if (
-        normalizedAddress &&
-        normalizedAddress !== this.historyForm.controls.address.value
-      ) {
+      if (normalizedAddress && normalizedAddress !== this.historyForm.controls.address.value) {
         this.historyAddressAutoFillInProgress = true;
         this.historyForm.controls.address.setValue(normalizedAddress);
         this.historyAddressAutoFillInProgress = false;
@@ -729,7 +779,10 @@ export class EmployeesFacade implements OnDestroy {
       this.historyAddressVerifiedSignal.set(false);
       this.historyAddressSelectionId = null;
       this.verifiedHistoryAddressValue = null;
-      this.historyAddressLookupMessageSignal.set('Unable to validate address right now. Try again.');
+      this.showHistoryAddressSuggestionsSignal.set(this.historyAddressInputFocused);
+      this.historyAddressLookupMessageSignal.set(
+        'Unable to validate address right now. Try again.',
+      );
     } finally {
       this.historyAddressSessionToken = this.generateAddressSessionToken();
       this.historyAddressLookupLoadingSignal.set(false);
@@ -744,9 +797,7 @@ export class EmployeesFacade implements OnDestroy {
     }
     if (historyEntry.status === 'cancelled') {
       this.historySuccessSignal.set(null);
-      this.historyErrorsSignal.set([
-        'Cancelled history entries cannot be edited.',
-      ]);
+      this.historyErrorsSignal.set(['Cancelled history entries cannot be edited.']);
       return;
     }
 
@@ -760,6 +811,8 @@ export class EmployeesFacade implements OnDestroy {
       scheduledEnd: toDateTimeLocal(historyEntry.scheduledEnd),
     });
     this.markHistoryAddressVerified(historyEntry.address, `history:${historyEntry.id}`);
+    this.manuallyAcceptedHistoryAddressValue = null;
+    this.historyAddressManuallyAcceptedSignal.set(false);
     this.showHistoryAddressSuggestionsSignal.set(false);
     this.historyAddressSuggestionsSignal.set([]);
     this.historyAddressLookupMessageSignal.set(null);
@@ -776,6 +829,8 @@ export class EmployeesFacade implements OnDestroy {
     this.historyAddressLookupMessageSignal.set(null);
     this.historyAddressSelectionId = null;
     this.verifiedHistoryAddressValue = null;
+    this.manuallyAcceptedHistoryAddressValue = null;
+    this.historyAddressManuallyAcceptedSignal.set(false);
     this.historyAddressVerifiedSignal.set(false);
     this.historyAddressSessionToken = this.generateAddressSessionToken();
     this.historyAddressSuggestionCache.clear();
@@ -1206,8 +1261,7 @@ export class EmployeesFacade implements OnDestroy {
     const missingLabels: string[] = [];
     const normalizedHours = this.normalizeHoursInput(draft.hours).trim();
     const selectedJobId = draft.jobEntryId.trim();
-    const hasLinkedJob =
-      selectedJobId.length > 0 && selectedJobId !== MANUAL_CORRECTION_JOB_ID;
+    const hasLinkedJob = selectedJobId.length > 0 && selectedJobId !== MANUAL_CORRECTION_JOB_ID;
     const linkedJobExists = hasLinkedJob
       ? this.jobOptionsSignal().some((option) => option.entryId === selectedJobId)
       : false;
@@ -1266,6 +1320,11 @@ export class EmployeesFacade implements OnDestroy {
     }
 
     const query = value.trim();
+    if (this.manuallyAcceptedHistoryAddressValue === query) {
+      this.showHistoryAddressSuggestionsSignal.set(false);
+      this.historyAddressSuggestionsSignal.set([]);
+      return;
+    }
     if (query.length < 3) {
       this.historyAddressSuggestionsSignal.set([]);
       this.showHistoryAddressSuggestionsSignal.set(false);
@@ -1275,10 +1334,7 @@ export class EmployeesFacade implements OnDestroy {
       return;
     }
 
-    if (
-      this.historyAddressSelectionId &&
-      query === this.historyForm.controls.address.value
-    ) {
+    if (this.historyAddressSelectionId && query === this.historyForm.controls.address.value) {
       return;
     }
 
@@ -1296,7 +1352,7 @@ export class EmployeesFacade implements OnDestroy {
       this.applyHistoryAddressSuggestResult(result);
     } catch {
       this.historyAddressSuggestionsSignal.set([]);
-      this.showHistoryAddressSuggestionsSignal.set(false);
+      this.showHistoryAddressSuggestionsSignal.set(this.historyAddressInputFocused);
       this.historyAddressLookupMessageSignal.set('Unable to search addresses right now.');
     } finally {
       this.historyAddressLookupLoadingSignal.set(false);
@@ -1305,24 +1361,18 @@ export class EmployeesFacade implements OnDestroy {
 
   private applyHistoryAddressSuggestResult(result: AddressSuggestResponse): void {
     this.historyAddressSuggestionsSignal.set(result.suggestions);
-    this.showHistoryAddressSuggestionsSignal.set(
-      result.status === 'ok' && result.suggestions.length > 0,
-    );
+    this.showHistoryAddressSuggestionsSignal.set(this.historyAddressInputFocused);
 
     if (result.usage.thresholds.hardStopReached) {
       this.historyAddressLookupMessageSignal.set(
         'Monthly address search cap reached. Search is paused until next month.',
       );
-      this.showHistoryAddressSuggestionsSignal.set(false);
       return;
     }
     if (result.status !== 'ok') {
       this.historyAddressLookupMessageSignal.set(
         result.message ?? 'Address search is unavailable right now.',
       );
-      if (result.status === 'quota_reached') {
-        this.showHistoryAddressSuggestionsSignal.set(false);
-      }
       return;
     }
     if (!result.suggestions.length) {
@@ -1343,14 +1393,25 @@ export class EmployeesFacade implements OnDestroy {
   }
 
   private syncHistoryAddressVerificationState(value: string): void {
-    if (!this.enforceVerifiedAddress) {
-      this.historyAddressVerifiedSignal.set(value.trim().length > 0);
-      return;
-    }
     if (this.historyAddressAutoFillInProgress) {
       return;
     }
     const trimmed = value.trim();
+    if (!this.enforceVerifiedAddress) {
+      if (this.manuallyAcceptedHistoryAddressValue !== trimmed) {
+        this.manuallyAcceptedHistoryAddressValue = null;
+        this.historyAddressManuallyAcceptedSignal.set(false);
+      }
+      this.historyAddressVerifiedSignal.set(trimmed.length > 0);
+      return;
+    }
+    if (this.manuallyAcceptedHistoryAddressValue === trimmed) {
+      this.historyAddressVerifiedSignal.set(false);
+      this.historyAddressManuallyAcceptedSignal.set(true);
+      return;
+    }
+    this.manuallyAcceptedHistoryAddressValue = null;
+    this.historyAddressManuallyAcceptedSignal.set(false);
     if (!trimmed.length) {
       this.historyAddressVerifiedSignal.set(false);
       this.historyAddressSelectionId = null;
@@ -1429,7 +1490,7 @@ export class EmployeesFacade implements OnDestroy {
     if (
       this.enforceVerifiedAddress &&
       draft.address.trim().length > 0 &&
-      !this.historyAddressVerifiedSignal()
+      !this.historyAddressEntryAccepted()
     ) {
       errors.push('Select a verified address from suggestions.');
     }

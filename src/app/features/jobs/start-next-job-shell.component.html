@@ -316,9 +316,11 @@
                 [showSuggestions]="facade.showAddressSuggestions()"
                 [suggestions]="facade.addressSuggestions()"
                 [loading]="facade.addressLookupLoading()"
+                [allowManualEntry]="!facade.hasLinkedJobSelection()"
                 (focused)="facade.handleAddressFocus()"
                 (blurred)="facade.handleAddressBlur()"
                 (suggestionSelected)="facade.selectAddressSuggestion($event)"
+                (manualEntrySelected)="facade.useAddressAsEntered($event)"
               ></app-address-autocomplete-field>
             </div>
             <label class="field" [class.field--auto]="facade.linkedScheduleReadOnly()">
@@ -374,7 +376,7 @@
             facade.addressControl.touched &&
             facade.addressVerificationRequired &&
             facade.addressControl.value.trim().length > 0 &&
-            !facade.addressVerified()
+            !facade.addressEntryAccepted()
           ) {
             <p class="field__hint field__hint--error">
               Select a verified address from suggestions.

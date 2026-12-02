@@ -20,10 +20,12 @@
       [showSuggestions]="showAddressSuggestions"
       [suggestions]="addressSuggestions"
       [loading]="addressLookupLoading"
+      [allowManualEntry]="true"
       [required]="true"
       (focused)="handlers.handleAddressFocus()"
       (blurred)="handlers.handleAddressBlur()"
       (suggestionSelected)="handlers.selectAddressSuggestion($event)"
+      (manualEntrySelected)="handlers.useAddressAsEntered($event)"
     ></app-address-autocomplete-field>
     @if (controlInvalid('address')) {
       @if (form.get('address')?.errors?.['required']) {

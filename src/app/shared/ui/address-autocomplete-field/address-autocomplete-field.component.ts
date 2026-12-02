@@ -25,6 +25,7 @@ export class AddressAutocompleteFieldComponent implements OnDestroy {
   @Input({ required: true }) control!: FormControl<string>;
   @Input() readOnly = false;
   @Input() required = false;
+  @Input() allowManualEntry = false;
   @Input() placeholder = '';
   @Input()
   set showSuggestions(value: boolean) {
@@ -43,6 +44,7 @@ export class AddressAutocompleteFieldComponent implements OnDestroy {
   @Output() focused = new EventEmitter<void>();
   @Output() blurred = new EventEmitter<void>();
   @Output() suggestionSelected = new EventEmitter<AddressSuggestion>();
+  @Output() manualEntrySelected = new EventEmitter<string>();
   protected readonly suggestionsVisible = signal(false);
   protected readonly suggestionsClosing = signal(false);
   private showSuggestionsInput = false;
@@ -58,6 +60,25 @@ export class AddressAutocompleteFieldComponent implements OnDestroy {
 
   protected onSuggestionClick(suggestion: AddressSuggestion): void {
     this.suggestionSelected.emit(suggestion);
+  }
+
+  protected onManualEntryMouseDown(event: MouseEvent): void {
+    event.preventDefault();
+  }
+
+  protected onManualEntryClick(): void {
+    this.manualEntrySelected.emit(this.control.value.trim());
+  }
+
+  protected shouldOfferManualEntry(): boolean {
+    return (
+      this.allowManualEntry &&
+      !this.readOnly &&
+      this.showSuggestionsInput &&
+      !this.loading &&
+      this.suggestions.length === 0 &&
+      this.control.value.trim().length >= 5
+    );
   }
 
   protected shouldRenderSuggestions(): boolean {

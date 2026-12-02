@@ -760,9 +760,11 @@
                           "
                           [suggestions]="facade.historyAddressSuggestions()"
                           [loading]="facade.historyAddressLookupLoading()"
+                          [allowManualEntry]="true"
                           (focused)="facade.handleHistoryAddressFocus()"
                           (blurred)="facade.handleHistoryAddressBlur()"
                           (suggestionSelected)="facade.selectHistoryAddressSuggestion($event)"
+                          (manualEntrySelected)="facade.useHistoryAddressAsEntered($event)"
                         ></app-address-autocomplete-field>
                       </div>
                       <label class="field">
@@ -795,7 +797,7 @@
                       historyForm.controls.address.touched &&
                       facade.addressVerificationRequired &&
                       historyForm.controls.address.value.trim().length > 0 &&
-                      !facade.historyAddressVerified()
+                      !facade.historyAddressEntryAccepted()
                     ) {
                       <p class="field__hint field__hint--error">
                         Select a verified address from suggestions.

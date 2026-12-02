@@ -19,6 +19,12 @@ test('a warm lead is validated, saved, found, edited, and removed through the UI
   await dialog.getByLabel('First name').fill(client.firstName);
   await dialog.getByLabel('Last name').fill(client.lastName);
   await dialog.locator('app-address-autocomplete-field input').fill(client.address);
+  const manualAddressButton = dialog.getByRole('button', {
+    name: 'Use this address as entered without Google verification',
+  });
+  await expect(manualAddressButton).toBeVisible();
+  await manualAddressButton.click();
+  await expect(dialog.getByText('Address entered manually. Not verified by Google.')).toBeVisible();
   await dialog.getByLabel('Phone number').fill(client.phone);
   await dialog.getByLabel('Email (optional)').fill(client.email);
   await dialog.getByRole('radio', { name: 'Hedge Trimming' }).check();

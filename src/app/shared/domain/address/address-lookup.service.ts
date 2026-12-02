@@ -15,12 +15,10 @@ export interface AddressUsageSnapshot {
   readonly caps: {
     readonly autocompleteRequests: number;
     readonly placeDetailsRequests: number;
-    readonly addressValidationRequests: number;
   };
   readonly counts: {
     readonly autocompleteRequests: number;
     readonly placeDetailsRequests: number;
-    readonly addressValidationRequests: number;
   };
   readonly thresholds: {
     readonly warn75Reached: boolean;
