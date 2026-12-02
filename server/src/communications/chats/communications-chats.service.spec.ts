@@ -203,8 +203,49 @@ describe('CommunicationsChatsService', () => {
       configured: true,
       connected: false,
       phoneNumber: '+14388007177',
-      details: 'Authentication failed. Verify QUO_API_KEY and number/user IDs.',
+      details:
+        'Quo authentication failed. Check the API key and configured phone number.',
       mirror,
+    });
+  });
+
+  it('gives actionable health guidance when Quo rate limits requests', async () => {
+    const client = {
+      isConfigured: jest.fn(() => true),
+      listPhoneNumbers: jest.fn(() =>
+        Promise.reject(new QuoApiRequestError(429, 'Too many requests')),
+      ),
+      getFromNumber: jest.fn(() => '+14388007177'),
+    };
+    const service = new CommunicationsChatsService(
+      client as never,
+      createRepository() as never,
+    );
+
+    await expect(service.getProviderHealth()).resolves.toMatchObject({
+      connected: false,
+      details:
+        'Quo is rate limiting requests. Wait before syncing again. Cached chat history remains available.',
+    });
+  });
+
+  it('keeps provider outage details readable without exposing fetch errors', async () => {
+    const client = {
+      isConfigured: jest.fn(() => true),
+      listPhoneNumbers: jest.fn(() =>
+        Promise.reject(new Error('fetch failed: socket reset')),
+      ),
+      getFromNumber: jest.fn(() => '+14388007177'),
+    };
+    const service = new CommunicationsChatsService(
+      client as never,
+      createRepository() as never,
+    );
+
+    await expect(service.getProviderHealth()).resolves.toMatchObject({
+      connected: false,
+      details:
+        'Quo is temporarily unavailable. Cached chat history remains available; retry sync later.',
     });
   });
 
