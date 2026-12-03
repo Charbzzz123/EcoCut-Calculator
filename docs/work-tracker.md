@@ -150,16 +150,19 @@ Living checklist for in-flight feature work so we never lose track of what€™
 
 ## Production readiness — next work in order
 
-The [production roadmap](production-roadmap.md) holds milestone gates. Keep this table as the short, active queue.
+The [production roadmap](production-roadmap.md) defines the milestones. Work in dependency order. P0 blocks real data, P1 blocks the first supported release, and P2 follows launch.
 
-| ID     | Priority | Task                                                                    | Done when                                                       |
-| ------ | -------- | ----------------------------------------------------------------------- | --------------------------------------------------------------- |
-| PROD-1 | P0       | Confirm release journeys, retention, RPO/RTO, and maximum monthly spend | Product brief has named business approval                       |
-| PROD-2 | P0       | Inventory provider data flows, credentials, costs, and failure modes    | Provider matrix has owners and runtime guardrails               |
-| PROD-3 | P0       | Implement authenticated server-side roles                               | API rejects unauthenticated/spoofed-role requests               |
-| PROD-4 | P0       | Choose durable storage and prove backup/restore                         | ADR accepted and restore drill meets RPO/RTO                    |
-| PROD-5 | P1       | Build staging and release pipeline                                      | Same artifact passes CI, staging checks, and rollback rehearsal |
-| PROD-6 | P1       | Add operations dashboards and provider cost monitoring                  | Alerts, quotas, and on-call/runbook owner tested                |
+| ID | Priority | Task and status | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| PROD-1 | P0 | Release scope and operating targets recorded. Owner decisions remain open | — | Confirm retention, monthly budget, launch owners and pilot participants in the product guide |
+| PROD-2 | P0 | Verify provider boundaries and privacy. Next, in parallel with PROD-3 | — | Record owners, data flows, applicable transfer assessment and agreements, secrets, test accounts, quotas and fallback behavior |
+| PROD-3 | P0 | Build login, memberships and company-aware schema. Next engineering task | Agreed workspace model | Named users sign in, access is deny-by-default in API and PostgreSQL, and tests cover cross-company reads, writes, links and pooled connections |
+| PROD-4 | P0 | Port workflow storage, import SQLite and prove recovery | PROD-3 for import, PROD-5 for hosted drills | Reconcile all four stores per company, verify job transactions and repeatable import, and demonstrate recovery against recorded incident targets |
+| PROD-5 | P0 | Set up staging, benchmark regions and prove release pipeline | Can start with synthetic data in parallel. Needs PROD-3/4 for full staging | Same artifact passes CI and staging, billing works, region chosen from measurements, DNS/HTTPS and session checks pass, and rollback is rehearsed |
+| PROD-6 | P1 | Add operational monitoring and cloud/provider cost controls | PROD-2 + PROD-5 | Alerts, quotas, per-key limits across replicas and backup freshness tested. Operator and incident response assigned |
+| PROD-7 | P1 | Verify launch journeys and integrations | PROD-2 through PROD-6 | Playwright and staged provider checks cover leads through completed jobs, read-only Chats, company switching, and provider outage fallback. Broadcast delivery is gated |
+| PROD-8 | P1 | Run owner pilot and cut over | PROD-7 | Pilot sign-off, restore and rollback evidence, successful import reconciliation and production smoke check. Employee access enabled after permission acceptance |
+| PROD-9 | P2 | Plan customer relationships and household shortcuts | PROD-3 | Scope referrals and reciprocal household links, independent contacts and shared addresses within one company. Set acceptance examples before coding |
 
 ## In Progress / Backlog
 
@@ -170,7 +173,7 @@ The [production roadmap](production-roadmap.md) holds milestone gates. Keep this
 | ADDR-1 | Address provider rollout                           | —     | **In progress 2026-12-02.** Added fail-closed per-attempt caps (1,000/month by default) and an explicit manual-entry fallback across client, job, and employee-history forms. Automated tests use the provider-disabled config; no live Google calls were made. Still verify the Cloud key restrictions, project-wide quota/usage, and cost before launch. |
 | ADDR-2 | Address usage + quota UI in Finance                | —     | **Completed 2026-12-02.** Finance now shows monthly address request counts, per-endpoint caps, threshold states, refresh/error handling, and a clearly qualified app-only cost range. The server's automatic cap stop stays always on; no setting can disable the safeguard. Actual billing still requires Google Cloud Billing. |
 | DATA-1 | Centralize job display labels                      | —     | **Completed 2026-12-02.** The API now supplies canonical display labels and snapshots client names on jobs and linked employee history/hours. Client and employee history, Start Next Job, trends, and CSV exports use the shared label; legacy linked rows are backfilled. Client renames preserve the original job label. |
-| DATA-2 | Define storage migration path                      | —     | **Completed 2026-12-02.** Added transactional per-store schema versions, empty production employee startup, and verified all-four-database backup/restore scripts. The storage ADR still recommends evaluating a small VM with SQLite; hosted scheduling/encryption/retention and a restore drill against agreed RPO/RTO remain under PROD-4. |
+| DATA-2 | Define storage migration path                      | —     | **Completed 2026-12-02.** Added transactional per-store schema versions, empty production employee startup, and verified all-four-database backup/restore scripts. The completed work covers local SQLite only. PostgreSQL import and hosted recovery remain under PROD-4. |
 | DATA-3 | Normalize SQLite default paths safely              | —     | **Completed 2026-12-02.** All four repositories now share server-rooted paths. Existing installs can use the SQLite online-backup migration command, which checkpoints WAL, verifies copies, refuses overwrites, and keeps originals. |
 | CRM-1  | Track opportunity outcomes and client relationship | —     | **Completed 2026-11-27.** Opportunities persist filterable Open / Accepted / Not proceeding outcomes; client status is derived as Lead / Customer / Inactive. History actions, open and to-schedule counts, calendar/execution separation, and legacy backfill are covered by service, UI, and Playwright tests. |
 | JX-8   | Fix live job execution status sync                 | —     | **Completed 2026-11-29.** Starting a run now shows In progress on the linked client job; early crew clock-out keeps it active; final run end syncs actual start/end, crew hours, and completion. Failed linked updates roll back the crew change. Verified unit, server, build, and browser flows. |

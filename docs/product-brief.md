@@ -2,11 +2,11 @@
 
 **Approved product rule.** Chats in EcoCut are read-only: operators can search and read conversations and open them from client records, but cannot reply there. Client SMS may only be sent through the deliberate Broadcast workflow. Broadcast test and campaign messages can incur Quo API message-credit charges; do not send Quo texts from any other feature. Contact-record sync is a separate provider-data decision.
 
-Status: draft for business review. Last checked against the repository: 2026-11-27. Confirmed constraints: 4–10 occasional internal users and the lowest practical operating cost. There is no Canada-only hosting or processing requirement; future tax calculations must use the applicable jurisdiction.
+Status: release scope updated 2026-12-03. Operating decisions remain open. Confirmed constraints: 4–10 occasional internal users and the lowest practical operating cost. There is no Canada-only hosting or processing requirement; future tax calculations must use the applicable jurisdiction.
 
 ## Purpose and users
 
-EcoCut is an internal operations workspace for recording leads and customers, scheduling jobs and crews, tracking employee hours, and reviewing customer conversations. Likely users are owners, managers, and field crew; their exact access needs still need confirmation.
+EcoCut is an internal operations workspace for recording leads and customers, scheduling jobs and crews, tracking employee hours, and reviewing customer conversations. Owners use the pilot first. Employee access is assigned per company after the pilot.
 
 ## Lead and customer stages
 
@@ -28,7 +28,7 @@ The client relationship is derived from current opportunity statuses: **Customer
 
 **Approved direction.** EcoCut and EcoAir will use one CRM with a company switcher. Authorized staff can use the same login to switch between the companies they have access to. Each company can have its own settings, service catalog, and integrations.
 
-The proposed default is separate customer, job, and conversation records for each company, with access enforced by the server. Example: an EcoAir-only user cannot open an EcoCut customer or conversation, even through a direct link. Confirm which staff work across companies, whether any records or calendars should be shared, and when EcoAir needs access. Resolve those questions before agreeing on permissions, data migration, and provider setup.
+One production PostgreSQL project serves both companies. Business records are scoped to their company, with independent memberships and provider settings. The API and database enforce that scope on direct URLs, search, exports and linked records.
 
 ## Current usable scope
 
@@ -36,23 +36,22 @@ The app has routes for Home, Clients, Manage Employees, Start Next Job, Broadcas
 
 ## First live-release outcome
 
-An authorized EcoCut operator can complete the agreed lead-to-job workflow, find the resulting records after a restart, and recover from a failed external service without losing the primary record. The owner can see who changed important data and the customer conversation history linked to the job.
+**Launch scope.** Lead intake, client book, opportunity changes, scheduling and Calendar, day-of crew assignment, job start and completion, employee roster and hours, read-only Quo conversation history, Places/manual entry, and the existing usage view.
 
-## Proposed release boundaries
+| Journey                       | Release acceptance                                                                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in and switch company    | Accounts see only assigned companies. An EcoAir-only user cannot read, export, link or modify an EcoCut record.                                               |
+| Lead to booked work           | Accept with a date or leave To schedule. Calendar failures are visible and retries produce no duplicate events.                                               |
+| Run and finish a job          | Pick available crew on job day, start once, record actual hours and finish once. Completed jobs can be copied for a future visit.                             |
+| Find history and keep working | CRM records and chat links survive redeploy. Cached chat history remains readable during a provider outage. Manual address entry works when lookup is capped. |
 
-1. **Internal pilot:** known operators, controlled data, documented backup and restore, and verified provider configuration.
-2. **First production release:** server-side identity and authorization, reliable data storage and recovery, deployment pipeline, monitoring, and monitored provider integrations.
-3. **Later product expansion:** financial calculator and additional reporting only after their requirements and acceptance examples are agreed.
+**Later scope:** customer relationship shortcuts, financial calculator, invoicing, funds, expanded dashboards and performance reports. Broadcast delivery stays gated pending an explicit launch decision. Existing Broadcast code needs a server-side gate before production.
 
-## Product decisions to confirm
+## Remaining owner decisions
 
-- Who uses the first release, and from which devices or locations?
-- Which workflow is the launch promise: lead intake, scheduling, crew operations, conversation history, or all four?
-- What information may be stored about clients and employees, and how long must it be kept?
-- Which provider features must work on day one, and what is the acceptable fallback when each is unavailable? See the [provider boundary review](provider-boundaries.md).
-- Which jurisdictions will the calculator support first, and what location determines the tax rules?
-- What downtime and data loss are acceptable? Record target RTO and RPO before selecting storage.
-- What monthly operating budget within the requested low-cost target is acceptable after quotes?
-- Which features are explicitly excluded from the first release?
+- Name pilot owners, invited members and the release/support owner. Employee access follows the owner pilot and permission checks.
+- Confirm retention and deletion by data type, access to exports, and handling of provider copies and backups.
+- Set a monthly budget for staging, production and applicable integrations. Current seasonal usage is about three hours per weekday.
+- Confirm whether Broadcast delivery should be added as a separate gated release item.
 
-Until those are answered, this brief is a working hypothesis rather than a signed-off PRD. Add user journeys and acceptance examples here before expanding feature scope.
+The planning target is up to five minutes of lost work and recovery within 24 hours. The [production architecture](architecture/production-target.md) describes how to verify it.
