@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import { createHmac } from 'node:crypto';
 import { CommunicationsRepository } from './communications.repository';
 import { CommunicationsService } from './communications.service';
@@ -13,7 +13,10 @@ describe('CommunicationsService', () => {
   const saveState = jest.fn();
 
   beforeEach(() => {
+    jest.restoreAllMocks();
     jest.clearAllMocks();
+    emailSend.mockReset();
+    smsSend.mockReset();
     delete process.env.QUO_WEBHOOK_SECRET;
     delete process.env.HOSTINGER_WEBHOOK_SECRET;
     loadState.mockReturnValue(null);
@@ -178,6 +181,52 @@ describe('CommunicationsService', () => {
     expect(result.stats.suppressed).toBe(0);
   });
 
+  it('keeps personal data and provider error text out of delivery logs and audit details', async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const privateText =
+      'Private provider error: Alice Smith alice@example.com +15145550000';
+    emailSend.mockRejectedValue(new Error(privateText));
+    const service = await createService();
+
+    const result = await service.dispatch({
+      channel: 'email',
+      scheduleMode: 'now',
+      recipients: [
+        {
+          clientId: 'private-client-id',
+          clientLabel: 'Alice Smith',
+          email: 'alice@example.com',
+          phone: '+15145550000',
+          emailSubject: 'Private subject',
+          emailBody: 'Private message body',
+          smsBody: 'Private SMS body',
+        },
+      ],
+    });
+
+    const loggedText = warn.mock.calls.flat().join(' ');
+    const auditText = service
+      .listCampaignAudit(result.campaignId)
+      .map((record) => record.detail)
+      .join(' ');
+    for (const value of [
+      privateText,
+      'Alice Smith',
+      'alice@example.com',
+      '+15145550000',
+      'Private subject',
+      'Private message body',
+      'Private SMS body',
+      'private-client-id',
+    ]) {
+      expect(loggedText).not.toContain(value);
+      expect(auditText).not.toContain(value);
+    }
+    expect(result.stats.failed).toBe(1);
+  });
+
   it('stores scheduled dispatches without delivering immediately', async () => {
     const service = await createService();
 
@@ -286,6 +335,18 @@ describe('CommunicationsService', () => {
       failed: 0,
       suppressed: 2,
     });
+    expect(
+      service
+        .listCampaignAudit(result.campaignId)
+        .map((record) => record.detail)
+        .join(' '),
+    ).not.toContain('Alex North');
+    expect(
+      service
+        .listCampaignAudit(result.campaignId)
+        .map((record) => record.detail)
+        .join(' '),
+    ).not.toContain('Bella Stone');
   });
 
   it('manages suppression records with unsubscribe and resubscribe calls', async () => {

@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, Logger } from '@nestjs/common';
 import type { CreateEntryDto } from './dto/create-entry.dto';
 import { EntriesService } from './entries.service';
 import type { EntriesRepository } from './entries.repository';
@@ -46,6 +46,8 @@ describe('EntriesService', () => {
   });
 
   beforeEach(async () => {
+    jest.restoreAllMocks();
+    jest.clearAllMocks();
     syncClientContact.mockReset();
     repository = new FakeEntriesRepository();
     service = new EntriesService(
@@ -84,6 +86,35 @@ describe('EntriesService', () => {
         source: 'entries-create',
       }),
     );
+  });
+
+  it('does not log client data or provider error text when contact sync fails', async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    syncClientContact.mockRejectedValueOnce(
+      new Error('Private provider details for alice@example.com'),
+    );
+
+    await service.createEntry(
+      createPayload({
+        form: {
+          ...createPayload().form,
+          firstName: 'Alice',
+          lastName: 'Smith',
+          address: '123 Main Street',
+          email: 'alice@example.com',
+          phone: '+15145550000',
+        },
+      }),
+    );
+
+    const loggedText = warn.mock.calls.flat().join(' ');
+    expect(loggedText).not.toContain('Alice');
+    expect(loggedText).not.toContain('123 Main Street');
+    expect(loggedText).not.toContain('alice@example.com');
+    expect(loggedText).not.toContain('+15145550000');
+    expect(loggedText).not.toContain('Private provider details');
   });
 
   it('marks an existing opportunity accepted without changing its details or execution', async () => {
