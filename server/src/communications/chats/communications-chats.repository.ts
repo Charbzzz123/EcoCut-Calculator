@@ -8,6 +8,7 @@ import {
   ensureSqliteColumn,
 } from '../../storage/sqlite-migrations';
 import type { QuoConversation, QuoMessage } from './quo-chat.types';
+import { safeErrorCode } from '../../logging/safe-error-code';
 
 interface CountRow {
   count: number;
@@ -710,7 +711,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       return normalized.length;
     } catch (error) {
       this.logger.warn(
-        `Failed to upsert chat conversations: ${this.stringifyError(error)}`,
+        `Failed to upsert chat conversations: ${safeErrorCode(error)}`,
       );
       return 0;
     }
@@ -751,7 +752,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       return normalized.length;
     } catch (error) {
       this.logger.warn(
-        `Failed to upsert chat messages: ${this.stringifyError(error)}`,
+        `Failed to upsert chat messages: ${safeErrorCode(error)}`,
       );
       return 0;
     }
@@ -795,7 +796,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       return normalized.length;
     } catch (error) {
       this.logger.warn(
-        `Failed to upsert Quo contact cache: ${this.stringifyError(error)}`,
+        `Failed to upsert Quo contact cache: ${safeErrorCode(error)}`,
       );
       return 0;
     }
@@ -806,7 +807,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       return this.listQuoContactLookupRowsStmt.all() as QuoContactLookupRow[];
     } catch (error) {
       this.logger.warn(
-        `Failed to list Quo contact cache: ${this.stringifyError(error)}`,
+        `Failed to list Quo contact cache: ${safeErrorCode(error)}`,
       );
       return [];
     }
@@ -824,7 +825,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       };
     } catch (error) {
       this.logger.warn(
-        `Failed to read Quo contact cache stats: ${this.stringifyError(error)}`,
+        `Failed to read Quo contact cache stats: ${safeErrorCode(error)}`,
       );
       return { contacts: 0, phoneNumbers: 0, lastSyncedAt: null };
     }
@@ -905,7 +906,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       return result.changes;
     } catch (error) {
       this.logger.warn(
-        `Failed to mark stale Quo contacts: ${this.stringifyError(error)}`,
+        `Failed to mark stale Quo contacts: ${safeErrorCode(error)}`,
       );
       return 0;
     }
@@ -934,7 +935,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       run();
     } catch (error) {
       this.logger.warn(
-        `Failed to upsert chat client link: ${this.stringifyError(error)}`,
+        `Failed to upsert chat client link: ${safeErrorCode(error)}`,
       );
     }
   }
@@ -955,7 +956,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       };
     } catch (error) {
       this.logger.warn(
-        `Failed to load chat client link: ${this.stringifyError(error)}`,
+        `Failed to load chat client link: ${safeErrorCode(error)}`,
       );
       return null;
     }
@@ -979,7 +980,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       };
     } catch (error) {
       this.logger.warn(
-        `Failed to load chat client link by contact id: ${this.stringifyError(error)}`,
+        `Failed to load chat client link by contact id: ${safeErrorCode(error)}`,
       );
       return null;
     }
@@ -996,7 +997,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       }));
     } catch (error) {
       this.logger.warn(
-        `Failed to list chat client links: ${this.stringifyError(error)}`,
+        `Failed to list chat client links: ${safeErrorCode(error)}`,
       );
       return [];
     }
@@ -1007,7 +1008,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       this.removeClientLinkStmt.run(clientId);
     } catch (error) {
       this.logger.warn(
-        `Failed to remove chat client link: ${this.stringifyError(error)}`,
+        `Failed to remove chat client link: ${safeErrorCode(error)}`,
       );
     }
   }
@@ -1021,7 +1022,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       );
     } catch (error) {
       this.logger.warn(
-        `Failed to save chat sync cursor: ${this.stringifyError(error)}`,
+        `Failed to save chat sync cursor: ${safeErrorCode(error)}`,
       );
     }
   }
@@ -1032,7 +1033,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       return row?.cursor_value ?? null;
     } catch (error) {
       this.logger.warn(
-        `Failed to read chat sync cursor: ${this.stringifyError(error)}`,
+        `Failed to read chat sync cursor: ${safeErrorCode(error)}`,
       );
       return null;
     }
@@ -1062,7 +1063,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       run();
     } catch (error) {
       this.logger.warn(
-        `Failed to clear chat mirror data: ${this.stringifyError(error)}`,
+        `Failed to clear chat mirror data: ${safeErrorCode(error)}`,
       );
     }
   }
@@ -1086,7 +1087,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       };
     } catch (error) {
       this.logger.warn(
-        `Failed to persist chat webhook event: ${this.stringifyError(error)}`,
+        `Failed to persist chat webhook event: ${safeErrorCode(error)}`,
       );
       return {
         inserted: false,
@@ -1111,7 +1112,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       ) as ConversationSummaryRow[];
     } catch (error) {
       this.logger.warn(
-        `Failed to list chat conversations: ${this.stringifyError(error)}`,
+        `Failed to list chat conversations: ${safeErrorCode(error)}`,
       );
       return [];
     }
@@ -1132,7 +1133,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       ) as UnlinkedConversationSummaryRow[];
     } catch (error) {
       this.logger.warn(
-        `Failed to list unlinked chat conversations: ${this.stringifyError(error)}`,
+        `Failed to list unlinked chat conversations: ${safeErrorCode(error)}`,
       );
       return [];
     }
@@ -1150,7 +1151,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       return row?.total ?? 0;
     } catch (error) {
       this.logger.warn(
-        `Failed to count unlinked chat conversations: ${this.stringifyError(error)}`,
+        `Failed to count unlinked chat conversations: ${safeErrorCode(error)}`,
       );
       return 0;
     }
@@ -1169,7 +1170,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       return row?.total ?? 0;
     } catch (error) {
       this.logger.warn(
-        `Failed to count chat conversations: ${this.stringifyError(error)}`,
+        `Failed to count chat conversations: ${safeErrorCode(error)}`,
       );
       return 0;
     }
@@ -1183,9 +1184,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
         options.offset,
       ) as MessageMirrorRow[];
     } catch (error) {
-      this.logger.warn(
-        `Failed to list chat messages: ${this.stringifyError(error)}`,
-      );
+      this.logger.warn(`Failed to list chat messages: ${safeErrorCode(error)}`);
       return [];
     }
   }
@@ -1200,7 +1199,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       return row ?? null;
     } catch (error) {
       this.logger.warn(
-        `Failed to load chat conversation: ${this.stringifyError(error)}`,
+        `Failed to load chat conversation: ${safeErrorCode(error)}`,
       );
       return null;
     }
@@ -1214,7 +1213,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       return row?.total ?? 0;
     } catch (error) {
       this.logger.warn(
-        `Failed to count chat messages: ${this.stringifyError(error)}`,
+        `Failed to count chat messages: ${safeErrorCode(error)}`,
       );
       return 0;
     }
@@ -1228,7 +1227,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       return (row?.count ?? 0) > 0;
     } catch (error) {
       this.logger.warn(
-        `Failed to check conversation existence: ${this.stringifyError(error)}`,
+        `Failed to check conversation existence: ${safeErrorCode(error)}`,
       );
       return false;
     }
@@ -1243,7 +1242,7 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       );
     } catch (error) {
       this.logger.warn(
-        `Failed to mark chat conversation read: ${this.stringifyError(error)}`,
+        `Failed to mark chat conversation read: ${safeErrorCode(error)}`,
       );
     }
   }
@@ -1260,17 +1259,10 @@ export class CommunicationsChatsRepository implements OnModuleDestroy {
       return row?.count ?? 0;
     } catch (error) {
       this.logger.warn(
-        `Failed to read chat mirror count: ${this.stringifyError(error)}`,
+        `Failed to read chat mirror count: ${safeErrorCode(error)}`,
       );
       return 0;
     }
-  }
-
-  private stringifyError(error: unknown): string {
-    if (error instanceof Error) {
-      return error.message;
-    }
-    return 'Unknown error';
   }
 }
 

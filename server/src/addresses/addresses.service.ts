@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { safeErrorCode } from '../logging/safe-error-code';
 import { AddressesUsageRepository } from './addresses.repository';
 import type {
   AddressSuggestResponse,
@@ -111,9 +112,8 @@ export class AddressesService {
       });
 
       if (!response.ok) {
-        const payload = await response.text();
         this.logger.warn(
-          `Google autocomplete failed (${response.status}): ${payload.slice(0, 250)}`,
+          `Google autocomplete failed with status ${response.status}.`,
         );
         return {
           status: 'provider_error',
@@ -133,7 +133,7 @@ export class AddressesService {
       };
     } catch (error) {
       this.logger.warn(
-        `Autocomplete request failed: ${this.stringifyError(error)}`,
+        `Autocomplete request failed (${safeErrorCode(error)}).`,
       );
       return {
         status: 'provider_error',
@@ -202,9 +202,8 @@ export class AddressesService {
       });
 
       if (!response.ok) {
-        const payload = await response.text();
         this.logger.warn(
-          `Google place details failed (${response.status}): ${payload.slice(0, 250)}`,
+          `Google place details failed with status ${response.status}.`,
         );
         return {
           verified: false,
@@ -233,9 +232,7 @@ export class AddressesService {
         normalizedAddress: normalized,
       };
     } catch (error) {
-      this.logger.warn(
-        `Address validation failed: ${this.stringifyError(error)}`,
-      );
+      this.logger.warn(`Address validation failed (${safeErrorCode(error)}).`);
       return {
         verified: false,
         status: 'provider_error',
@@ -442,12 +439,5 @@ export class AddressesService {
 
   private isGoogleConfigured(): boolean {
     return this.provider === 'google' && this.apiKey.length > 0;
-  }
-
-  private stringifyError(error: unknown): string {
-    if (error instanceof Error) {
-      return error.message;
-    }
-    return 'Unknown error';
   }
 }

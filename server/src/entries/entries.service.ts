@@ -21,6 +21,7 @@ import type {
 import type { UpdateClientDto } from './dto/update-client.dto';
 import { EntriesRepository } from './entries.repository';
 import { buildJobDisplayLabel } from './job-display-label';
+import { safeErrorCode } from '../logging/safe-error-code';
 import type {
   ClientDetail,
   EntryExecutionCompletionPayload,
@@ -748,11 +749,7 @@ export class EntriesService implements OnModuleInit {
         source,
       });
     } catch (error) {
-      this.logger.warn(
-        `Client/chat sync skipped for entry ${entry.id}: ${this.describeError(
-          error,
-        )}`,
-      );
+      this.logger.warn(`Client/chat sync skipped (${safeErrorCode(error)}).`);
     }
   }
 
@@ -774,16 +771,8 @@ export class EntriesService implements OnModuleInit {
         source,
       });
     } catch (error) {
-      this.logger.warn(
-        `Client/chat sync skipped for client ${client.clientId}: ${this.describeError(
-          error,
-        )}`,
-      );
+      this.logger.warn(`Client/chat sync skipped (${safeErrorCode(error)}).`);
     }
-  }
-
-  private describeError(error: unknown): string {
-    return error instanceof Error ? error.message : 'Unknown error';
   }
 
   private normalizeEmail(value?: string): string | null {

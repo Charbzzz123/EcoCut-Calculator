@@ -1,7 +1,4 @@
-import {
-  QuoApiRequestError,
-  QuoChatClientService,
-} from './quo-chat-client.service';
+import { QuoChatClientService } from './quo-chat-client.service';
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -142,14 +139,16 @@ describe('QuoChatClientService', () => {
     process.env.QUO_FROM_NUMBER_ID = 'PN123';
     process.env.QUO_USER_ID = 'USR123';
 
+    const privateText = 'private customer response body';
     jest
       .spyOn(global, 'fetch')
-      .mockResolvedValue(new Response('forbidden', { status: 403 }));
+      .mockResolvedValue(new Response(privateText, { status: 403 }));
 
     const service = new QuoChatClientService(createGuardrailsMock() as never);
-    await expect(service.listPhoneNumbers(1)).rejects.toBeInstanceOf(
-      QuoApiRequestError,
-    );
+    await expect(service.listPhoneNumbers(1)).rejects.toMatchObject({
+      status: 403,
+      message: 'Quo API request failed (403).',
+    });
   });
 
   it('retries a rate-limited provider request and counts both attempts', async () => {

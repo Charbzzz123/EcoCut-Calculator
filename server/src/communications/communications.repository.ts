@@ -5,6 +5,7 @@ import { dirname } from 'node:path';
 import type { CommunicationsStateSnapshot } from './communications.types';
 import { resolveCommunicationsDbPath } from './communications.db-path';
 import { applySqliteMigrations } from '../storage/sqlite-migrations';
+import { safeErrorCode } from '../logging/safe-error-code';
 
 interface DbRow {
   payload: string;
@@ -55,7 +56,7 @@ export class CommunicationsRepository implements OnModuleDestroy {
       return JSON.parse(row.payload) as CommunicationsStateSnapshot;
     } catch (error) {
       this.logger.warn(
-        `Failed to load communications state: ${this.stringifyError(error)}`,
+        `Failed to load communications state (${safeErrorCode(error)}).`,
       );
       return null;
     }
@@ -69,7 +70,7 @@ export class CommunicationsRepository implements OnModuleDestroy {
       );
     } catch (error) {
       this.logger.warn(
-        `Failed to save communications state: ${this.stringifyError(error)}`,
+        `Failed to save communications state (${safeErrorCode(error)}).`,
       );
     }
   }
@@ -82,12 +83,5 @@ export class CommunicationsRepository implements OnModuleDestroy {
 
   onModuleDestroy(): void {
     this.close();
-  }
-
-  private stringifyError(error: unknown): string {
-    if (error instanceof Error) {
-      return error.message;
-    }
-    return 'Unknown error';
   }
 }

@@ -4,6 +4,7 @@ import { loadCalendarConfig } from './calendar.config';
 import type { CreateCalendarEventDto } from './dto/create-calendar-event.dto';
 import type { CalendarEventDto } from './dto/calendar-event.dto';
 import type { UpdateCalendarEventDto } from './dto/update-calendar-event.dto';
+import { safeErrorCode } from '../logging/safe-error-code';
 
 const CALENDAR_SCOPES = ['https://www.googleapis.com/auth/calendar'];
 
@@ -26,10 +27,9 @@ export class CalendarService {
       });
 
       this.calendar = google.calendar({ version: 'v3', auth });
-      this.logger.log(`Google Calendar ready (target: ${this.calendarId})`);
+      this.logger.log('Google Calendar ready.');
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Google Calendar disabled: ${message}`);
+      this.logger.warn(`Google Calendar disabled (${safeErrorCode(error)}).`);
     }
   }
 
@@ -52,7 +52,7 @@ export class CalendarService {
       attendees: payload.attendees?.map((email) => ({ email })),
     };
 
-    this.logger.log(`Creating calendar event for "${payload.summary}"`);
+    this.logger.log('Creating calendar event.');
 
     const { data } = await calendar.events.insert({
       calendarId,
@@ -71,7 +71,7 @@ export class CalendarService {
       eventId,
     });
 
-    this.logger.log(`Deleted calendar event ${eventId}`);
+    this.logger.log('Deleted calendar event.');
 
     return { eventId, deleted: true };
   }
@@ -100,7 +100,7 @@ export class CalendarService {
       attendees: payload.attendees?.map((email) => ({ email })),
     };
 
-    this.logger.log(`Updating calendar event ${eventId}`);
+    this.logger.log('Updating calendar event.');
 
     const { data } = await calendar.events.patch({
       calendarId,

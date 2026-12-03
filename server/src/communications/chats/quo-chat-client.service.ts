@@ -21,11 +21,8 @@ interface QuoMessageMutationData {
 }
 
 class QuoApiRequestError extends Error {
-  constructor(
-    readonly status: number,
-    readonly details: string,
-  ) {
-    super(`Quo API request failed (${status}): ${details}`);
+  constructor(readonly status: number) {
+    super(`Quo API request failed (${status}).`);
   }
 }
 
@@ -228,8 +225,8 @@ export class QuoChatClientService {
         this.guardrails.recordResponse(usageMonth, response.status);
 
         if (!response.ok) {
-          const details = await this.readErrorBody(response);
-          const error = new QuoApiRequestError(response.status, details);
+          await response.text();
+          const error = new QuoApiRequestError(response.status);
           if (
             RETRYABLE_STATUSES.has(response.status) &&
             attempt < MAX_ATTEMPTS
@@ -270,11 +267,6 @@ export class QuoChatClientService {
       );
     }
     return this.config;
-  }
-
-  private async readErrorBody(response: Response): Promise<string> {
-    const body = await response.text();
-    return body.length > 0 ? body : 'No response body.';
   }
 
   private nextBackoffMs(attempt: number): number {

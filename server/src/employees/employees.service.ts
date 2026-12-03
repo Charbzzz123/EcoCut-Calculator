@@ -19,6 +19,7 @@ import type { UpdateHoursEntryDto } from './dto/update-hours-entry.dto';
 import { EmployeesRepository } from './employees.repository';
 import { EntriesService } from '../entries/entries.service';
 import { buildJobDisplayLabel } from '../entries/job-display-label';
+import { safeErrorCode } from '../logging/safe-error-code';
 import type { StoredEntry } from '../entries/entries.types';
 import type {
   EmployeeAvailabilityWindow,
@@ -2410,8 +2411,7 @@ export class EmployeesService implements OnModuleInit {
         await this.persistSnapshot();
       } catch (rollbackError) {
         this.logger.error(
-          'Could not roll back employee state after linked job synchronization failed.',
-          rollbackError instanceof Error ? rollbackError.stack : undefined,
+          `Could not roll back employee state after linked job synchronization failed (${safeErrorCode(rollbackError)}).`,
         );
       }
       throw error;

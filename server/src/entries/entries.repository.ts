@@ -4,6 +4,7 @@ import { promises as fs, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { StoredEntry } from './entries.types';
 import { resolveSqlitePath } from '../storage/sqlite-paths';
+import { safeErrorCode } from '../logging/safe-error-code';
 import { applySqliteMigrations } from '../storage/sqlite-migrations';
 
 interface DbRow {
@@ -79,9 +80,7 @@ export class EntriesRepository {
       const raw = await fs.readFile(this.legacyJsonPath, 'utf8');
       const snapshot = JSON.parse(raw) as { entries?: StoredEntry[] };
       if (Array.isArray(snapshot.entries) && snapshot.entries.length > 0) {
-        this.logger.log(
-          `Migrating ${snapshot.entries.length} legacy entries from ${this.legacyJsonPath} into ${this.dbPath}`,
-        );
+        this.logger.log(`Migrating ${snapshot.entries.length} legacy entries.`);
         const tx = this.db.transaction((items: StoredEntry[]) => {
           for (const entry of items) {
             this.insertStmt.run(entry.id, JSON.stringify(entry));
@@ -91,8 +90,9 @@ export class EntriesRepository {
       }
     } catch (error) {
       if (!this.isFileMissing(error)) {
-        const message = error instanceof Error ? error.message : String(error);
-        this.logger.warn(`Failed to import legacy entries store: ${message}`);
+        this.logger.warn(
+          `Failed to import legacy entries store (${safeErrorCode(error)}).`,
+        );
       }
     } finally {
       this.legacyMigrated = true;

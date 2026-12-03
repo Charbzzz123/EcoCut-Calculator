@@ -28,6 +28,7 @@ import { EMAIL_PROVIDER, type EmailProvider } from './providers/email-provider';
 import { SMS_PROVIDER, type SmsProvider } from './providers/sms-provider';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { loadWebhookSignatureConfig } from './communications.config';
+import { safeErrorCode } from '../logging/safe-error-code';
 
 const SMS_THROTTLE_MS = 120;
 const EMAIL_THROTTLE_MS = 80;
@@ -462,11 +463,7 @@ export class CommunicationsService {
         if (email) {
           if (this.isSuppressed('email', email)) {
             suppressed += 1;
-            this.appendAudit(
-              campaignId,
-              'suppressed',
-              `Email suppressed for ${recipient.clientLabel}.`,
-            );
+            this.appendAudit(campaignId, 'suppressed', 'Email suppressed.');
           } else {
             attempted += 1;
             try {
@@ -481,13 +478,9 @@ export class CommunicationsService {
             } catch (error) {
               failed += 1;
               this.logger.warn(
-                `Email delivery failed for ${recipient.clientLabel}: ${this.stringifyError(error)}`,
+                `Email delivery failed (${safeErrorCode(error)}).`,
               );
-              this.appendAudit(
-                campaignId,
-                'failed',
-                `Email failed for ${recipient.clientLabel}.`,
-              );
+              this.appendAudit(campaignId, 'failed', 'Email delivery failed.');
             }
             await sleep(EMAIL_THROTTLE_MS);
           }
@@ -498,11 +491,7 @@ export class CommunicationsService {
         if (recipient.phone) {
           if (this.isSuppressed('sms', recipient.phone)) {
             suppressed += 1;
-            this.appendAudit(
-              campaignId,
-              'suppressed',
-              `SMS suppressed for ${recipient.clientLabel}.`,
-            );
+            this.appendAudit(campaignId, 'suppressed', 'SMS suppressed.');
           } else {
             attempted += 1;
             try {
@@ -515,13 +504,9 @@ export class CommunicationsService {
             } catch (error) {
               failed += 1;
               this.logger.warn(
-                `SMS delivery failed for ${recipient.clientLabel}: ${this.stringifyError(error)}`,
+                `SMS delivery failed (${safeErrorCode(error)}).`,
               );
-              this.appendAudit(
-                campaignId,
-                'failed',
-                `SMS failed for ${recipient.clientLabel}.`,
-              );
+              this.appendAudit(campaignId, 'failed', 'SMS delivery failed.');
             }
             await sleep(SMS_THROTTLE_MS);
           }
@@ -735,7 +720,7 @@ export class CommunicationsService {
     if (!campaign) {
       return;
     }
-    const message = this.stringifyError(error);
+    const message = `Campaign delivery failed (${safeErrorCode(error)}).`;
     this.campaigns.set(campaignId, {
       ...campaign,
       status: 'failed',
@@ -1034,13 +1019,6 @@ export class CommunicationsService {
       },
     ]);
     this.persistState();
-  }
-
-  private stringifyError(error: unknown): string {
-    if (error instanceof Error) {
-      return error.message;
-    }
-    return 'Unknown error';
   }
 
   private isSuppressed(channel: 'email' | 'sms', value: string): boolean {

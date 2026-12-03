@@ -1,4 +1,5 @@
 import type { AddressesUsageRepository } from './addresses.repository';
+import { Logger } from '@nestjs/common';
 import { AddressesService } from './addresses.service';
 import type { AddressUsageMetric } from './addresses.types';
 
@@ -127,6 +128,26 @@ describe('AddressesService', () => {
     expect(second.status).toBe('quota_reached');
     expect(second.usage.counts.autocompleteRequests).toBe(1);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not log provider response bodies or thrown error text', async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const privateText =
+      'Alice Smith 123 Main Street alice@example.com +15145550000';
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response(privateText, { status: 503 }))
+      .mockRejectedValueOnce(new Error(privateText));
+
+    await service.suggest('123 Main');
+    await service.suggest('456 Oak');
+
+    const loggedText = warn.mock.calls.flat().join(' ');
+    expect(loggedText).not.toContain(privateText);
+    expect(loggedText).not.toContain('alice@example.com');
+    expect(loggedText).toContain('503');
   });
 
   it('reserves no usage when the provider is not configured', async () => {
