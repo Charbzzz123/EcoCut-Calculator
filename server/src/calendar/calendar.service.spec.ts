@@ -1,4 +1,5 @@
 import type { calendar_v3 } from 'googleapis';
+import { Logger } from '@nestjs/common';
 import { CalendarService } from './calendar.service';
 
 const eventsMock = {
@@ -34,6 +35,7 @@ jest.mock('googleapis', () => ({
 
 describe('CalendarService', () => {
   beforeEach(() => {
+    jest.restoreAllMocks();
     jest.clearAllMocks();
     process.env.GOOGLE_CALENDAR_CREDENTIALS = JSON.stringify({
       client_email: 'scheduler@eco.example',
@@ -66,6 +68,30 @@ describe('CalendarService', () => {
     expect(insertArgs?.requestBody?.summary).toBe('Hedge trim');
     expect(insertArgs?.requestBody?.start?.dateTime).toBe(payload.start);
     expect(created).toEqual({ id: 'evt-1' });
+  });
+
+  it('does not log calendar event content or identifiers', async () => {
+    const log = jest
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
+    const service = new CalendarService();
+    const sensitiveSummary = 'Alice Smith - 123 Main Street';
+    const sensitiveAddress = 'alice@example.com';
+    eventsMock.insert.mockResolvedValue({ data: { id: 'private-event-id' } });
+
+    await service.createEvent({
+      summary: sensitiveSummary,
+      start: '2026-03-07T10:00:00Z',
+      end: '2026-03-07T12:00:00Z',
+      location: sensitiveAddress,
+      attendees: [sensitiveAddress],
+    });
+    await service.deleteEvent('private-event-id');
+
+    const loggedText = log.mock.calls.flat().join(' ');
+    expect(loggedText).not.toContain(sensitiveSummary);
+    expect(loggedText).not.toContain(sensitiveAddress);
+    expect(loggedText).not.toContain('private-event-id');
   });
 
   it('updates and deletes events', async () => {

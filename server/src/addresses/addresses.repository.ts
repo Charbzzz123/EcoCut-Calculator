@@ -5,6 +5,7 @@ import { dirname } from 'node:path';
 import type { AddressUsageMetric } from './addresses.types';
 import { resolveSqlitePath } from '../storage/sqlite-paths';
 import { applySqliteMigrations } from '../storage/sqlite-migrations';
+import { safeErrorCode } from '../logging/safe-error-code';
 
 interface UsageRow {
   readonly metric: AddressUsageMetric;
@@ -86,7 +87,7 @@ export class AddressesUsageRepository implements OnModuleDestroy {
       return result.changes === 1;
     } catch (error) {
       this.logger.warn(
-        `Failed to reserve address usage for ${metric}: ${this.stringifyError(error)}`,
+        `Failed to reserve address usage for ${metric} (${safeErrorCode(error)}).`,
       );
       throw error;
     }
@@ -96,12 +97,5 @@ export class AddressesUsageRepository implements OnModuleDestroy {
     if (this.db.open) {
       this.db.close();
     }
-  }
-
-  private stringifyError(error: unknown): string {
-    if (error instanceof Error) {
-      return error.message;
-    }
-    return 'Unknown error';
   }
 }
