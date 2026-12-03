@@ -4,6 +4,8 @@ Record one consequential decision per file. Use [the template](0000-template.md)
 
 | ADR                          | Status   | Question                          |
 | ---------------------------- | -------- | --------------------------------- |
-| [0001](0001-data-storage.md) | Proposed | Pilot and production data storage |
+| [0002](0002-cloud-run-neon.md) | Selected for pilot | Cloud Run deployment and Neon PostgreSQL |
+
+[Archived decisions](../history/README.md)
 
 Next candidates: deployment topology, identity/authorization, external-provider data boundaries, backup/RPO policy, and release strategy. Add them when the choice is concrete enough to compare options and consequences.
