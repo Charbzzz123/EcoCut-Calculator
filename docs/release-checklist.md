@@ -1,68 +1,13 @@
-# Release Checklist
+# Production release checklist
 
-Use this checklist before promoting application changes from `DEV` to a release branch. For Quo troubleshooting and webhook setup, see the [Quo Chats runbook](runbooks/quo-chats.md).
+Record the image digest, source commit, release date, owners and evidence links.
 
-## 1) Local Quality Gates (required)
+- [ ] PR and release CI pass for frontend, server, PostgreSQL migrations and browser journeys. Promote the image already verified in staging.
+- [ ] Confirm the [release scope](product-brief.md#first-live-release-outcome), pilot accounts, authorized data handling, and provider boundaries. Review secrets and environment separation.
+- [ ] Verify owner login, revocation and company switching. Prove cross-company access is denied on the API and with the database runtime role. Verify business workflows using fictional data first.
+- [ ] Verify Calendar, Places/manual entry, Quo read-only history and signed duplicate-safe webhooks. Prove outbound Broadcast is blocked at the API unless explicitly enabled for a separately approved release. Only use owner-controlled test destinations for separately authorized delivery checks.
+- [ ] Verify DNS, HTTPS, cookies, auth callbacks and private response caching. Test cold login, quotas, alerts, backup freshness and provider outage fallback.
+- [ ] Rehearse a fresh restore and application rollback. Record measured data loss and recovery time for the tested incidents. Verify the cutover backup, reconcile the migrated records by company and run a production smoke check.
+- [ ] Record engineering and business sign-off. Assign a support contact and record follow-ups in the [work tracker](work-tracker.md#production-readiness--next-work-in-order).
 
-Run from repo root:
-
-1. `npm run check:rollout`
-
-Expected result:
-
-- Frontend lint/tests/build pass.
-- Server lint/unit/e2e pass.
-- No failing coverage thresholds.
-
-## 2) Configuration Validation
-
-Confirm required environment variables are set in the deployment target:
-
-- Calendar: `GOOGLE_CALENDAR_CREDENTIALS_PATH` (or inline JSON) and `GOOGLE_CALENDAR_ID`
-- Entries DB: `ENTRIES_DB_PATH`
-- Employees DB: `EMPLOYEES_DB_PATH`
-- Address usage DB: `ADDRESS_USAGE_DB_PATH`
-- Communications DB: `COMMUNICATIONS_DB_PATH`
-- SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`
-- Quo: `QUO_API_BASE_URL`, `QUO_API_KEY`, `QUO_FROM_NUMBER`, `QUO_FROM_NUMBER_ID`, `QUO_USER_ID`
-- Webhook signatures (recommended before public callbacks): `QUO_WEBHOOK_SECRET`, `HOSTINGER_WEBHOOK_SECRET`
-
-## 3) Staging Dry Run (required)
-
-In staging, verify:
-
-1. Broadcast draft can be created and preview renders merge fields.
-2. Email test delivery works. For Broadcast SMS testing, send only to an owner-controlled test number after confirmation; never use a customer as a test recipient.
-3. Manager dispatch with approval enabled enters `pending_approval`.
-4. Owner approval transitions campaign to `processing/completed`.
-5. Suppressed recipients are excluded and counted.
-6. Chats has no reply/send action or send API route; only Broadcast can send EcoCut customer SMS.
-7. Quo chat webhook signatures are enforced when configured, and duplicate events do not duplicate history.
-8. Quo authentication, rate-limit, and provider outage states give clear guidance while cached history stays readable.
-9. Delivery webhook ingestion updates analytics totals.
-10. Restart backend and confirm campaign/audit/analytics/suppressions remain persisted.
-
-For webhook callback routes, signature behavior, cached chat recovery, and Quo sync troubleshooting, follow the [Quo Chats runbook](runbooks/quo-chats.md).
-
-## 4) Production Readiness
-
-Before release:
-
-1. SPF, DKIM, and DMARC are configured and verified.
-2. Daily caps are set (`email <= 80/day`, `sms <= 200/day`) unless formally raised.
-3. One-click unsubscribe is present for email campaigns.
-4. STOP/START behavior is confirmed for SMS.
-5. Rollback plan is documented for this release.
-
-## 5) Release Sign-off
-
-Required approvals:
-
-- Engineering owner
-- Product/business owner
-
-Record:
-
-- Release commit SHA
-- Date/time
-- Approvers
+For local backup tooling, see [SQLite backup and restore](runbooks/sqlite-backup-restore.md). For staged deployment and recovery design, see the [production architecture](architecture/production-target.md).

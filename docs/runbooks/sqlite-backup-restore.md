@@ -39,4 +39,4 @@ The command checks the manifest, checksums, and SQLite integrity, stages the res
 - `server/scripts/backup-sqlite-data.cjs`
 - `server/scripts/restore-sqlite-data.cjs`
 - `server/src/storage/sqlite-migrations.ts`
-- [Production storage decision](../decisions/0001-data-storage.md)
+- [Production storage decision](../decisions/0002-cloud-run-neon.md)

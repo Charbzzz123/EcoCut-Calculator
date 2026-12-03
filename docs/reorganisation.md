@@ -36,7 +36,9 @@ EcoCut and EcoAir will use one app with a company switcher. The [Product Guide](
 
 The first CRM candidate is the lead-to-completed-job journey. Establish the baseline with sample data, then turn the gaps into stories. Confirm which features the team needs at launch while the baseline review runs. Use the dependency order below to choose sprint scope after the stories are ready.
 
-## First ranked stories
+## Original planning snapshot
+
+The [work tracker](work-tracker.md#production-readiness--next-work-in-order) now owns the active release queue. The table below records the original sequence.
 
 | Rank / sprint | Epic and story                                             | Tasks and acceptance                                                                                                                                          | Depends on                                                 |
 | ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |

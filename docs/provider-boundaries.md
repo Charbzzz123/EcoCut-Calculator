@@ -11,6 +11,12 @@ Status: initial review, 2026-10-02. EcoCut has no Canada-only storage or process
 
 This inventory records what leaves the app. It does not imply any provider is live, configured, or approved by a privacy review. Use test accounts and synthetic records for staging; document the provider account owner and terms before sending live customer data. [Google Maps](https://developers.google.com/maps/security/compliance/security-compliance), [Quo](https://www.quo.com/privacy), and [Hostinger](https://www.hostinger.com/legal/privacy-policy) publish processing and privacy information to consult during that review.
 
+## Hosted CRM launch review (PROD-2)
+
+Record company-specific configuration and credentials for each enabled integration. Add Cloud Run/Firebase, identity, Neon, logs and backup storage to the review. Document what personal data each sees, processing region, owner, restrictions, deletion and recovery. Verify provider terms and any applicable privacy assessment or written agreement before using real data.
+
+Keep Quo conversations read-only. Review contact synchronization separately. Gate Broadcast delivery at the API until it has a confirmed launch scope, sender, consent controls and usage limits. If email delivery is later enabled, verify the company From and Reply-To addresses with the approved mail provider.
+
 ## Cost and reliability controls
 
 - Record provider, endpoint or SKU, data category, account owner, monthly budget, quota, and alert owner.
