@@ -188,7 +188,7 @@ describe('CommunicationsChatsService', () => {
     const client = {
       isConfigured: jest.fn(() => true),
       listPhoneNumbers: jest.fn(() =>
-        Promise.reject(new QuoApiRequestError(401, 'Unauthorized')),
+        Promise.reject(new QuoApiRequestError(401)),
       ),
       getFromNumber: jest.fn(() => '+14388007177'),
     };
@@ -213,7 +213,7 @@ describe('CommunicationsChatsService', () => {
     const client = {
       isConfigured: jest.fn(() => true),
       listPhoneNumbers: jest.fn(() =>
-        Promise.reject(new QuoApiRequestError(429, 'Too many requests')),
+        Promise.reject(new QuoApiRequestError(429)),
       ),
       getFromNumber: jest.fn(() => '+14388007177'),
     };
