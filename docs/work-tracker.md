@@ -155,7 +155,8 @@ The [production roadmap](production-roadmap.md) defines the milestones. Work in 
 | ID | Priority | Task and status | Depends on | Done when |
 | --- | --- | --- | --- | --- |
 | PROD-1 | P0 | Release scope and operating targets recorded. Owner decisions remain open | — | Confirm retention, monthly budget, launch owners and pilot participants in the product guide |
-| PROD-2 | P0 | Verify provider boundaries and privacy. Next, in parallel with PROD-3 | — | Record owners, data flows, applicable transfer assessment and agreements, secrets, test accounts, quotas and fallback behavior |
+| PROD-2 | P0 | Provider/data-flow research recorded; account and company-specific privacy review pending | — | Name privacy-responsible persons, verify actual accounts/contracts/regions, complete applicable assessment and agreements, and confirm quotas/secrets/fallbacks |
+| SEC-1 | P0 | Remove personal data from logs before live customer data | PROD-2 inventory | Redact event titles, client labels/IDs, raw provider bodies and unsafe nested errors; tests prove personal data and secrets are absent from logs |
 | PROD-3 | P0 | Build login, memberships and company-aware schema. Next engineering task | Agreed workspace model | Named users sign in, access is deny-by-default in API and PostgreSQL, and tests cover cross-company reads, writes, links and pooled connections |
 | PROD-4 | P0 | Port workflow storage, import SQLite and prove recovery | PROD-3 for import, PROD-5 for hosted drills | Reconcile all four stores per company, verify job transactions and repeatable import, and demonstrate recovery against recorded incident targets |
 | PROD-5 | P0 | Set up staging, benchmark regions and prove release pipeline | Can start with synthetic data in parallel. Needs PROD-3/4 for full staging | Same artifact passes CI and staging, billing works, region chosen from measurements, DNS/HTTPS and session checks pass, and rollback is rehearsed |
