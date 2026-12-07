@@ -31,7 +31,7 @@ describe('CalendarController', () => {
     await controller.deleteEvent('evt-1');
     expect(serviceMock.deleteEvent).toHaveBeenCalledWith('evt-1');
 
-    await controller.updateEvent('evt-2', { summary: 'Updated' } as never);
+    await controller.updateEvent('evt-2', { summary: 'Updated' });
     expect(serviceMock.updateEvent).toHaveBeenCalledWith('evt-2', {
       summary: 'Updated',
     });
