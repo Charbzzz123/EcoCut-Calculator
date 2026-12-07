@@ -72,6 +72,12 @@ Employees already has an hourly rate on the profile, clock records, and crew hou
 
 Sold and Retired items leave the active list and stop generating service reminders. Find them under **All equipment** or through status filters. Preserve prior job links, costs, and historical reports. Allow the owner to correct a mistaken status with a reason and keep a record of the correction. Keep trade-ins, warranty replacements, and disposal costs linked to the old asset. A replacement receives its own record. [Fleetio vehicle statuses](https://help.fleetio.com/en_US/asset-management/vehicle-statuses) · [Fleetio archive behavior](https://help.fleetio.com/en_US/archive-restore-or-delete-vehicles)
 
+### Equipment demo
+
+In development, open **Finance → Open Equipment demo**. Register assets by company and track maintenance, status history, and sale payments. A maintenance entry can link an existing expense from the same company once. Equipment shows the current net expense after credits and corrections. The expense is recorded in one place. Service without a linked expense still appears in history.
+
+Sold and retired assets remain searchable under **All equipment**. The agreed sale price and actual payments appear separately from contract income. Posted sale payments prevent changing the asset back from Sold. The demo supports fictional records and resets on reload. Live storage, access, and equipment reporting remain future work.
+
 ## Other gaps worth covering
 
 | Gap                                | Proposed scope                                                                                                                                                                                                                                                                                                                    |

@@ -210,8 +210,8 @@ Scope approved for phased work. Keep the existing pre-tenant task order for prod
 | 2 | FIN-3 | Completed for synthetic work. Production integration requires PROD-3E | SQLite prototype saves dated history and corrections, guards retries and competing writes, and verifies accepted-job ownership and company scoping with fixtures |
 | 3 | FIN-4 | Complete for synthetic work. FIN-3 | Contracts demo in Finance and a shortcut from accepted jobs. Uses fictional data and shared balance rules. Live finance remains gated on PROD-3E |
 | 4 | FIN-5 | Complete for synthetic work. FIN-3 and FIN-4 | Paid expenses, job links, vendor credits, reversals, and company scoped sample receipt views. Live records and receipt files require PROD-3E and verified storage/privacy controls |
-| 5 | FIN-6 | Ready for synthetic work. FIN-5 | Register equipment, log service and repair history with expense links, and support Out of service, Retired and Sold. Preserve historical costs and separate sale proceeds from contract income |
-| 6 | FIN-7 | Queued. FIN-5 | Add effective-dated hourly and salary records, approve hours, and reconcile external payroll. Check confidentiality and show missing rate evidence. Move no money |
+| 5 | FIN-6 | Complete for synthetic work. FIN-5 | Equipment register, maintenance history with expense links, status history, and separately recorded sale payments |
+| 6 | FIN-7 | Ready for synthetic work. FIN-5 | Add effective-dated hourly and salary records, approve hours, and reconcile external payroll. Check confidentiality and show missing rate evidence. Move no money |
 | 7 | FIN-8 | Queued. FIN-5 through FIN-7 | Add bills, split receipts, reimbursements, service reminders, and monthly exports. Reconcile payments and transfers without counting spending twice |
 | 8 | FIN-9 | Queued. FIN-6 through FIN-8 | Add job contribution, season comparisons, and equipment cost reports. Explain incomplete totals and link them to source records |
 
