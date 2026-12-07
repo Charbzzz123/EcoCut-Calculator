@@ -47,6 +47,8 @@ The app has routes for Home, Clients, Manage Employees, Start Next Job, Broadcas
 
 **Later scope:** customer relationship shortcuts, financial calculator, invoicing, funds, expanded dashboards and performance reports. Broadcast delivery stays gated pending an explicit launch decision. Existing Broadcast code needs a server-side gate before production.
 
+The [Finance and equipment proposal](finance-and-equipment.md) covers income, spending, maintenance and equipment lifecycle. The [contract income draft](finance-contract-income.md) details the first workflow. The owner approved phased work. The [Finance backlog](work-tracker.md#finance-implementation-backlog) records remaining tasks.
+
 ## Remaining owner decisions
 
 - Pilot access is Charbel only. Charbel grants and revokes all future company access. Users may later request access, but a request never grants it; the request flow must prevent spam. Employee access follows the owner pilot and permission checks.

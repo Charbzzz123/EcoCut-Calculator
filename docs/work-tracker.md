@@ -182,8 +182,8 @@ PROD-3A is intentionally on hold until these ten remaining tasks are complete. T
 | 4 | DATA-4B | Completed | [Design company-scoped PostgreSQL mapping and migration rules](architecture/postgresql-migration-plan.md) | DATA-4A, SEC-5 | Recorded ownership, keys, relationships, import failure cases, reconciliation and repeatable-import checks |
 | 5 | PROD-2A | Completed | [Prepare provider verification for EcoCut and EcoAir](provider-verification.md) | DATA-4A | Evidence sheet ready. Account settings and privacy decisions remain pending under PROD-2. Places attribution and permitted storage need review before live use. |
 | 6 | PROD-1A | Completed | [Draft data-retention and deletion choices](data-retention.md) | DATA-4A, PROD-2A | Proposed periods, deletion examples and owner decisions recorded. Policy approval and implementation remain open. |
-| 7 | FIN-1 | Ready | Scope contract money tracking in Finance | Current Finance usage view; product guide | Write user journeys, data fields, totals, permissions, edge cases and acceptance examples for contract income; keep the feature unapproved until Charbel reviews the scope |
-| 8 | PROD-9 | Queued | Specify customer relationship links | DATA-4A | Define referrals, household/spouse links, shared addresses, independent contact details, deletion behavior and same-company-only visibility before implementation |
+| 7 | FIN-1 | Completed | [Scope contract money tracking in Finance](finance-contract-income.md) | Current Finance usage view and product guide | Contract workflow drafted. [Finance and equipment expansion](finance-and-equipment.md) proposes expenses, employee pay, maintenance, disposal, and reporting. Owner approved phased implementation. |
+| 8 | PROD-9 | Ready | Specify customer relationship links | DATA-4A | Define referrals, household/spouse links, shared addresses, independent contact details, deletion behavior and same-company-only visibility before implementation |
 | 9 | PROD-7A | Queued | Audit first-release journeys and existing Playwright coverage | Product guide; SEC-5 | Map each release journey to current browser tests; list concrete UX, failure-state and isolation gaps without duplicating covered tests |
 | 10 | PROD-5A | Queued | Prepare the synthetic-only staging validation plan | PROD-4/5 target architecture; PROD-2 boundaries | Record the Cloud Run/Firebase/Neon deployment checks for cost, region latency, HTTPS, private caching, backup/restore and rollback; no public deployment before auth gates |
 
@@ -199,6 +199,21 @@ These are child tasks of PROD-3. Keep this order. PROD-4 sits between schema set
 | 4 | PROD-3C | Not started | Enforce identity, membership, and company scope on the API | PROD-3A, PROD-3B, PROD-4 | Every private read/write, search, export, linked record, webhook, and background job uses verified identity and active membership; role/company headers are ignored; pooled DB connections cannot leak the prior request's company context; revocation takes effect on the next protected request. |
 | 5 | PROD-3D | Not started | Add company switcher and owner-controlled access flow | PROD-3C | Users only see companies they can access; switching clears old data, caches, and in-flight requests; only Charbel can grant/revoke membership; each user/company has at most one pending request, requests are rate-limited and audited, and a request never grants access. |
 | 6 | PROD-3E | Not started | Prove company isolation before real-data pilot | PROD-3C, PROD-3D | Two-company tests prove allowed and denied reads/writes/search/exports/links with a disposable PostgreSQL database and production-like runtime role; include revocation, background work, pooled connections, and browser switching. Use synthetic records. No real-data pilot before evidence passes. |
+
+## Finance implementation backlog
+
+Scope approved for phased work. Keep the existing pre-tenant task order for production readiness. Develop with fictional data while production sign-in is pending. See the [Finance and equipment proposal](finance-and-equipment.md) for workflows and examples.
+
+| Order | ID | Status and dependency | Done when |
+| --- | --- | --- | --- |
+| 1 | FIN-2 | Completed. FIN-1 scope | Contract balance rules cover exact cents, deposits, partial refunds, cancellation, credits, and repeated requests. Unit tests verify the rules |
+| 2 | FIN-3 | Ready for synthetic work. FIN-2. Production use requires PROD-3E | Persist company-owned contracts and dated payment history. Protect against simultaneous writes and duplicate requests. Support corrections, verify linked job ownership, and test two-company isolation |
+| 3 | FIN-4 | Queued. FIN-3 | Add Contracts to Finance and a shortcut from accepted jobs. Reuse the current theme and form patterns. Verify mobile layout, clear balances, loading, empty, retry and validation states in Playwright |
+| 4 | FIN-5 | Queued. FIN-3 and FIN-4 | Record categorized expenses and vendor credits once, link costs to jobs, and add private receipt access. Verify cash totals and reversals. Verify provider privacy and storage controls before live receipts |
+| 5 | FIN-6 | Queued. FIN-5 | Register equipment, log service and repair history with expense links, and support Out of service, Retired and Sold. Preserve historical costs and separate sale proceeds from contract income |
+| 6 | FIN-7 | Queued. FIN-5 | Add effective-dated hourly and salary records, approve hours, and reconcile external payroll. Check confidentiality and show missing rate evidence. Move no money |
+| 7 | FIN-8 | Queued. FIN-5 through FIN-7 | Add bills, split receipts, reimbursements, service reminders, and monthly exports. Reconcile payments and transfers without counting spending twice |
+| 8 | FIN-9 | Queued. FIN-6 through FIN-8 | Add job contribution, season comparisons, and equipment cost reports. Explain incomplete totals and link them to source records |
 
 ## In Progress / Backlog
 
