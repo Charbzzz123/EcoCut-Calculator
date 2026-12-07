@@ -28,6 +28,13 @@
       </div>
       <app-back-chip routerLink="/finances/expenses" label="Open Expenses demo" />
     </section>
+    <section class="finance-state" aria-labelledby="equipment-preview-heading">
+      <div>
+        <h2 id="equipment-preview-heading">Equipment</h2>
+        <p>Track equipment, maintenance, and sale payments.</p>
+      </div>
+      <app-back-chip routerLink="/finances/equipment" label="Open Equipment demo" />
+    </section>
   }
 
   @if (loadState() === 'loading') {

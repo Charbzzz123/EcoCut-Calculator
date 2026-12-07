@@ -1,0 +1,263 @@
+<main class="finance-shell" aria-labelledby="equipment-heading">
+  <article class="finance-hero">
+    <app-brand-banner />
+    <header class="finance-hero__header">
+      <div class="finance-hero__copy">
+        <p class="eyebrow">Finance · Demo</p>
+        <h1 id="equipment-heading">Equipment</h1>
+        <p class="subtitle">
+          Track sample equipment, maintenance, and sale payments. Changes reset on reload.
+        </p>
+      </div>
+      <app-back-chip routerLink="/finances" label="Back to Finance" />
+    </header>
+  </article>
+
+  <section class="finance-state finance-preview-panel" aria-label="Equipment filters">
+    <div class="finance-preview-filters">
+      <label
+        >Sample company
+        <select #workspace [value]="company()" (change)="switchCompany(workspace.value)">
+          <option value="ecocut">EcoCut</option>
+          <option value="ecoair">EcoAir</option>
+        </select>
+      </label>
+      <label
+        >Search equipment
+        <input
+          #query
+          type="search"
+          [value]="search()"
+          (input)="search.set(query.value)"
+          placeholder="Name, tag, model or location"
+        />
+      </label>
+      <label
+        >Filter by status
+        <select #statusFilter [value]="filter()" (change)="filter.set(statusFilter.value)">
+          <option value="working">Active and out of service</option>
+          <option value="all">All equipment</option>
+          @for (status of statuses; track status) {
+            <option [value]="status">{{ status }}</option>
+          }
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <section class="finance-state finance-preview-panel" aria-labelledby="register-heading">
+    <h2 id="register-heading">Register equipment</h2>
+    <form class="finance-preview-form" [formGroup]="register" (ngSubmit)="saveAsset()" novalidate>
+      <label>Asset tag <input formControlName="tag" maxlength="30" required /></label>
+      <label>Equipment name <input formControlName="name" maxlength="100" required /></label>
+      <label>Model (optional) <input formControlName="model" maxlength="100" /></label>
+      <label>Location (optional) <input formControlName="location" maxlength="100" /></label>
+      <label>Acquisition date <input type="date" formControlName="acquiredOn" required /></label>
+      <button type="submit" class="finance-button finance-preview-primary">Add equipment</button>
+      @if (errors().register; as error) {
+        <p class="finance-inline-error" role="alert">{{ error }}</p>
+      }
+    </form>
+  </section>
+
+  <p class="finance-preview-feedback" role="status">{{ message() }}</p>
+
+  <section class="finance-state finance-preview-panel" aria-labelledby="equipment-list-heading">
+    <h2 id="equipment-list-heading">Equipment register</h2>
+    @for (asset of rows(); track asset.id) {
+      <article class="finance-preview-row">
+        <div>
+          <h3>{{ asset.name }}</h3>
+          <p>
+            {{ asset.tag }} · {{ asset.status }}{{ asset.location ? ' · ' + asset.location : '' }}
+          </p>
+          @if (asset.model) {
+            <p>{{ asset.model }}</p>
+          }
+        </div>
+        <button
+          type="button"
+          class="finance-button"
+          [attr.aria-expanded]="selected() === asset.id"
+          [attr.aria-label]="'Details for ' + asset.name"
+          (click)="select(selected() === asset.id ? '' : asset.id)"
+        >
+          Details
+        </button>
+      </article>
+
+      @if (selected() === asset.id) {
+        <section
+          class="finance-state finance-preview-panel"
+          [attr.aria-label]="asset.name + ' details'"
+        >
+          <dl class="finance-preview-stats">
+            <div>
+              <dt>Net linked maintenance</dt>
+              <dd>{{ money(asset.maintenanceCost) }}</dd>
+            </div>
+            <div>
+              <dt>Sale proceeds received</dt>
+              <dd>{{ money(asset.proceeds) }}</dd>
+            </div>
+            @if (asset.status === 'Sold') {
+              <div>
+                <dt>Sale balance</dt>
+                <dd>{{ money(asset.balance) }}</dd>
+              </div>
+            }
+          </dl>
+
+          <h3>Maintenance history</h3>
+          <ul class="finance-preview-history">
+            @for (item of asset.history; track $index) {
+              <li>
+                <strong>{{ item.type }} · {{ item.on }}</strong>
+                <span>{{ item.work }}{{ item.provider ? ' · ' + item.provider : '' }}</span>
+                @if (item.expense; as expense) {
+                  <span>Linked expense · {{ expense.description }} · {{ money(item.cost) }}</span>
+                } @else {
+                  <span>No linked expense</span>
+                }
+              </li>
+            } @empty {
+              <li>No maintenance recorded.</li>
+            }
+          </ul>
+          @if (asset.status !== 'Sold' && asset.status !== 'Retired') {
+            <form
+              class="finance-preview-form"
+              [formGroup]="maintenance"
+              (ngSubmit)="saveService(asset.id)"
+              novalidate
+            >
+              <label>Service date <input type="date" formControlName="on" required /></label>
+              <label
+                >Service type
+                <select formControlName="type">
+                  @for (type of serviceTypes; track type) {
+                    <option [value]="type">{{ type }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >Work performed <input formControlName="work" maxlength="180" required
+              /></label>
+              <label
+                >Service provider (optional) <input formControlName="provider" maxlength="100"
+              /></label>
+              <label
+                >Link a maintenance expense
+                <select formControlName="expenseId">
+                  <option value="">No linked expense</option>
+                  @for (expense of availableExpenses(); track expense.id) {
+                    <option [value]="expense.id">
+                      {{ expense.description }} · {{ expense.on }} · {{ money(expense.cents) }}
+                    </option>
+                  }
+                </select></label
+              >
+              <button type="submit" class="finance-button finance-preview-primary">
+                Log maintenance
+              </button>
+              @if (errors().service; as error) {
+                <p class="finance-inline-error" role="alert">{{ error }}</p>
+              }
+            </form>
+            <a routerLink="/finances/expenses">Open Expenses to record a maintenance cost</a>
+          }
+
+          <h3>Status history</h3>
+          <ul class="finance-preview-history">
+            @for (change of asset.statusHistory; track $index) {
+              <li>
+                <strong>{{ change.status }} · {{ change.on }}</strong>
+                <span
+                  >{{ change.reason
+                  }}{{
+                    change.status === 'Sold' ? ' · Agreed ' + money(change.saleCents) : ''
+                  }}</span
+                >
+              </li>
+            } @empty {
+              <li>Active since {{ asset.acquiredOn }}</li>
+            }
+          </ul>
+          @if (asset.nextStatuses.length) {
+            <form
+              class="finance-preview-form"
+              [formGroup]="statusForm"
+              (ngSubmit)="saveStatus(asset.id)"
+              novalidate
+            >
+              <label
+                >New status
+                <select formControlName="status">
+                  <option value="">Choose a status</option>
+                  @for (status of asset.nextStatuses; track status) {
+                    <option [value]="status">{{ status }}</option>
+                  }
+                </select></label
+              >
+              <label>Status date <input type="date" formControlName="on" required /></label>
+              <label
+                >Reason or sale reference <input formControlName="reason" maxlength="160" required
+              /></label>
+              @if (statusForm.controls.status.value === 'Sold') {
+                <label
+                  >Agreed sale price (CAD)
+                  <input formControlName="price" inputmode="decimal" required
+                /></label>
+              }
+              <button type="submit" class="finance-button finance-preview-primary">
+                Save status
+              </button>
+              @if (errors().status; as error) {
+                <p class="finance-inline-error" role="alert">{{ error }}</p>
+              }
+            </form>
+          }
+
+          @if (asset.status === 'Sold') {
+            <h3>Sale payments</h3>
+            <ul class="finance-preview-history">
+              @for (item of asset.payments; track item.reference) {
+                <li>
+                  <strong>{{ money(item.cents) }} · {{ item.on }}</strong
+                  ><span>{{ item.reference }}</span>
+                </li>
+              } @empty {
+                <li>No sale payments recorded.</li>
+              }
+            </ul>
+            @if (asset.balance > 0) {
+              <form
+                class="finance-preview-form"
+                [formGroup]="payment"
+                (ngSubmit)="saveProceeds(asset.id)"
+                novalidate
+              >
+                <label>Payment date <input type="date" formControlName="on" required /></label>
+                <label
+                  >Payment amount (CAD)
+                  <input formControlName="amount" inputmode="decimal" required
+                /></label>
+                <label
+                  >Payment reference <input formControlName="reference" maxlength="100" required
+                /></label>
+                <button type="submit" class="finance-button finance-preview-primary">
+                  Record sale payment
+                </button>
+                @if (errors().payment; as error) {
+                  <p class="finance-inline-error" role="alert">{{ error }}</p>
+                }
+              </form>
+            }
+          }
+        </section>
+      }
+    } @empty {
+      <p>No equipment matches these filters.</p>
+    }
+  </section>
+</main>
