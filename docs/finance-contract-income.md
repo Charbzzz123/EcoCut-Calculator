@@ -33,7 +33,13 @@ FIN-3 uses an isolated SQLite database with fictional jobs owned by two test com
 
 The prototype takes company scope from its caller and has no application routes. The live version requires verified company membership, PostgreSQL integration and cross-company acceptance checks under PROD-3E.
 
-## Decisions before building
+## Contracts demo
+
+Open **Finance → Open Contracts demo** in the development build. Choose EcoCut or EcoAir to see that sample company's jobs and totals. Search and filter by status and acceptance date. The accepted job shortcut in the Client book opens a fictional job without passing the client's data.
+
+Create a contract for Sample Orchard at CAD 450, record CAD 100, then refund CAD 25. The outstanding amount is CAD 375. Canceling the contract makes the remaining CAD 75 a credit due. The demo stores changes in memory until the page reloads. It uses the shared balance rules with a static fixture and makes no finance API calls.
+
+## Decisions before live use
 
 - Confirm one contract per accepted job, or say if a single contract needs to cover several jobs.
 - Confirm CAD, owner access, and whether the owner can enter the final payable amount directly. Invoice generation, tax calculation, collecting payments, accounting exports, and profit reports are outside this proposal.

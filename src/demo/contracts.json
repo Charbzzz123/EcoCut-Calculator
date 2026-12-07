@@ -1,0 +1,38 @@
+[
+  {
+    "id": "garden-1",
+    "company": "ecocut",
+    "client": "Sample Grove",
+    "job": "Hedge trimming",
+    "quoteCents": 100000,
+    "acceptedOn": "2026-11-10",
+    "contract": {
+      "agreedCents": 100000,
+      "history": [
+        {
+          "id": "deposit-1",
+          "kind": "payment",
+          "cents": 25000,
+          "on": "2026-11-12",
+          "note": "Deposit"
+        }
+      ]
+    }
+  },
+  {
+    "id": "garden-2",
+    "company": "ecocut",
+    "client": "Sample Orchard",
+    "job": "Hedge restoration",
+    "quoteCents": 45000,
+    "acceptedOn": "2026-11-15"
+  },
+  {
+    "id": "air-1",
+    "company": "ecoair",
+    "client": "Sample Skylark",
+    "job": "Vent cleaning",
+    "quoteCents": 22500,
+    "acceptedOn": "2026-11-20"
+  }
+]

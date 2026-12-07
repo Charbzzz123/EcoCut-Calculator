@@ -236,6 +236,15 @@
                   <p class="history__note">{{ history.additionalDetails }}</p>
                 }
                 <div class="history__actions">
+                  @if (showContracts && getSalesStatus(history) === 'accepted') {
+                    <a
+                      class="ghost"
+                      routerLink="/finances/contracts"
+                      [queryParams]="{ from: 'job' }"
+                    >
+                      Try contract demo
+                    </a>
+                  }
                   @if (history.execution?.status === 'running') {
                     <span class="history__locked-status">
                       Job in progress · finish the run before changing it

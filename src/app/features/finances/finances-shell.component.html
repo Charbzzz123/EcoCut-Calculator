@@ -13,6 +13,16 @@
     </header>
   </article>
 
+  @if (showContracts) {
+    <section class="finance-state" aria-labelledby="contracts-preview-heading">
+      <div>
+        <h2 id="contracts-preview-heading">Contracts</h2>
+        <p>Try contract balances and payment history with fictional jobs.</p>
+      </div>
+      <app-back-chip routerLink="/finances/contracts" label="Open Contracts demo" />
+    </section>
+  }
+
   @if (loadState() === 'loading') {
     <section class="finance-state" role="status" aria-live="polite">
       <h2>Loading address usage</h2>
@@ -76,7 +86,9 @@
               <h3>{{ metric.label }}</h3>
               <p>{{ metric.description }}</p>
             </div>
-            <span class="usage-card__badge">{{ metric.status === 'paused' ? 'Paused' : 'Monthly cap' }}</span>
+            <span class="usage-card__badge">{{
+              metric.status === 'paused' ? 'Paused' : 'Monthly cap'
+            }}</span>
           </div>
           <p class="usage-card__count">
             <strong>{{ metric.usedLabel }}</strong>
@@ -132,8 +144,8 @@
       <p>
         The range uses EcoCut’s recorded request attempts and Google’s published first paid-tier
         rates, checked December 2, 2026. The low estimate assumes the billing account’s free monthly
-        usage is still available; the high estimate assumes it has already been used. Session pricing,
-        failed attempts, other projects, and account pricing can change the actual bill.
+        usage is still available; the high estimate assumes it has already been used. Session
+        pricing, failed attempts, other projects, and account pricing can change the actual bill.
       </p>
       <a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener noreferrer">
         Check actual usage in Google Cloud Billing

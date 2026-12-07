@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { demoRoutes } from '../../environments/demo-routes.js';
 import { HomeShellComponent } from '../features/home/home-shell.component.js';
 
 export const routes: Routes = [
@@ -33,7 +34,9 @@ export const routes: Routes = [
   {
     path: 'communications/chats',
     loadComponent: () =>
-      import('../features/communications/chats-shell.component.js').then((m) => m.ChatsShellComponent),
+      import('../features/communications/chats-shell.component.js').then(
+        (m) => m.ChatsShellComponent,
+      ),
     title: 'EcoCut | Chats',
   },
   {
@@ -52,5 +55,6 @@ export const routes: Routes = [
       ),
     title: 'EcoCut | Start Next Job',
   },
+  ...demoRoutes,
   { path: '**', redirectTo: 'home' },
 ];

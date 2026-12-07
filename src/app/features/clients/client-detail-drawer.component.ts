@@ -1,3 +1,4 @@
+import { environment } from '../../../environments/environment.js';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -52,6 +53,7 @@ export class ClientDetailDrawerComponent {
     phone: ['', Validators.required],
     email: [''],
   });
+  protected readonly showContracts = !environment.production;
   protected editingClient = false;
 
   protected get drawerHeadingId(): string {

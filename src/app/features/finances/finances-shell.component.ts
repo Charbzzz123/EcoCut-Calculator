@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { environment } from '../../../environments/environment.js';
 import { AddressLookupService } from '@shared/domain/address/address-lookup.service.js';
 import type { AddressUsageSnapshot } from '@shared/domain/address/address-lookup.service.js';
 import { BackChipComponent } from '@shared/ui/back-chip/back-chip.component.js';
@@ -15,13 +17,14 @@ const USD_FORMAT = new Intl.NumberFormat('en-US', { style: 'currency', currency:
 @Component({
   standalone: true,
   selector: 'app-finances-shell',
-  imports: [BackChipComponent, BrandBannerComponent],
+  imports: [BackChipComponent, BrandBannerComponent, RouterLink],
   templateUrl: './finances-shell.component.html',
   styleUrl: './finances-shell.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FinancesShellComponent implements OnInit {
   private readonly addressLookup = inject(AddressLookupService);
+  protected readonly showContracts = !environment.production;
   private requestInFlight = false;
 
   readonly usage = signal<AddressUsageSnapshot | null>(null);
