@@ -50,7 +50,7 @@ The app has routes for Home, Clients, Manage Employees, Start Next Job, Broadcas
 ## Remaining owner decisions
 
 - Pilot access is Charbel only. Charbel grants and revokes all future company access. Users may later request access, but a request never grants it; the request flow must prevent spam. Employee access follows the owner pilot and permission checks.
-- Confirm retention and deletion by data type, access to exports, and handling of provider copies and backups.
+- Review the [retention and deletion choices](data-retention.md) and confirm periods, export access, and handling of provider copies for each company.
 - Set a monthly budget for staging, production and applicable integrations. Current seasonal usage is about three hours per weekday.
 - Confirm whether Broadcast delivery should be added as a separate gated release item.
 
