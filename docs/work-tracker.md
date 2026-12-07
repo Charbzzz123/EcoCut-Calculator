@@ -176,9 +176,9 @@ PROD-3A is intentionally on hold until these ten remaining tasks are complete. T
 | Order | ID | Status | Task | Depends on | Done when |
 | ----- | -- | ------ | ---- | ---------- | -------- |
 | 1 | SEC-3A | Completed | [Plan safe remediation for development-tool advisories](toolchain-upgrade-plan.md) | SEC-3 | Recorded compatible candidates, audit results, upgrade order, and verification gates |
-| 2 | DATA-4A | Ready | Inventory the four SQLite stores and their record relationships | — | List persisted fields, linked records, provider IDs, migrations, file paths and backup coverage; mark ownership/privacy unknowns without copying live data |
-| 3 | SEC-5 | Queued | Map API and background-work authorization boundaries | DATA-4A | Inventory reads, writes, search, exports, webhooks, provider callbacks and scheduled/background work; identify current demo-only controls and required membership checks |
-| 4 | DATA-4B | Queued | Draft company-scoped PostgreSQL mapping and migration rules | DATA-4A, SEC-5 | Define company ownership, keys, foreign-key boundaries, unknown-owner failures, reconciliation and repeatable-import cases; design only, do not migrate real records |
+| 2 | DATA-4A | Completed | [Inventory the four SQLite stores and their record relationships](architecture/sqlite-inventory.md) | — | Verified fresh schemas and recorded fields, links, backup boundaries, and open ownership questions |
+| 3 | SEC-5 | Completed | [Map company access boundaries](architecture/company-access-boundaries.md) | DATA-4A | Reviewed controllers, exports, provider callbacks, and background work. Recorded implementation order and isolation checks |
+| 4 | DATA-4B | Ready | Draft company-scoped PostgreSQL mapping and migration rules | DATA-4A, SEC-5 | Define company ownership, keys, foreign-key boundaries, unknown-owner failures, reconciliation and repeatable-import cases; design only, do not migrate real records |
 | 5 | PROD-2A | Queued | Prepare per-company provider/privacy verification pack | DATA-4A | For each company, list data sent, account/region/contract checks, retention/deletion questions, quota controls and evidence owner; leave unknown facts visibly unresolved |
 | 6 | PROD-1A | Queued | Draft data-retention and deletion choices | DATA-4A, PROD-2A | Present a short decision table for CRM records, calendar copies, Quo mirror, logs and backups; record owner choices still needed |
 | 7 | FIN-1 | Queued | Scope contract money tracking in Finance | Current Finance usage view; product guide | Write user journeys, data fields, totals, permissions, edge cases and acceptance examples for contract income; keep the feature unapproved until Charbel reviews the scope |
@@ -200,6 +200,15 @@ These are child tasks of PROD-3. Keep this order. PROD-4 sits between schema set
 | 6 | PROD-3E | Not started | Prove company isolation before real-data pilot | PROD-3C, PROD-3D | Two-company tests prove allowed and denied reads/writes/search/exports/links with a disposable PostgreSQL database and production-like runtime role; include revocation, background work, pooled connections, and browser switching. Use synthetic records. No real-data pilot before evidence passes. |
 
 ## In Progress / Backlog
+
+### UX findings from the December 7 walkthrough
+
+These are candidates for the first-release review in PROD-7A.
+
+| ID | Priority | Reproduction and expected behavior |
+| --- | --- | --- |
+| UX-14 | P1 | At 320 px, Broadcast’s fixed Live Audience Snapshot overlays Step 1 filters. Keep the audience counts reachable while ensuring filters and actions stay visible and can receive touch and keyboard input at narrow widths. |
+| UX-15 | P2 | Open Client Book with an empty database and a blank search. It says “No clients match that search yet.” Give a fresh book a clear add-entry path. Use the no-match message when a search finds zero results. At narrow widths, keep the search and list easy to reach beneath the summary cards. |
 
 | Step   | Task                                               | Owner | Notes                                                                                                                                                                                                                                                                                              |
 | ------ | -------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
