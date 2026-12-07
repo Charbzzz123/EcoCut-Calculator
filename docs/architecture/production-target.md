@@ -25,6 +25,8 @@ flowchart LR
 
 ## Storage and migration
 
+The [PostgreSQL migration plan](postgresql-migration-plan.md) defines the table mapping, import checks and cutover evidence for the four SQLite stores.
+
 - Move the four SQLite stores into PostgreSQL. Normalize memberships, clients, opportunities, jobs, assignments, hours, conversation links, address usage and provider state. Cross-company relationships are prohibited. Keep legacy identifiers and provider references for reconciliation.
 - Replace process-local copies of mutable business state with database reads and transactional updates. Paginate large lists. Update the affected rows only. Make starting and finishing jobs atomic across crew, hours and linked job data. Use durable records and idempotent retries for work involving providers. A restart or replica change must preserve pending work.
 - Import offline snapshots made by the existing backup tooling. Require explicit source-to-company mapping, fail on unknown ownership or broken references, and prove reruns avoid duplicates. Compare counts, totals and links per company. Dry-run on fictional data, then rehearse with an authorized copy when privacy gates pass. At cutover, pause writes, take the final backup, import, reconcile and smoke test. If reconciliation fails, keep the old system authoritative. After production writes begin, use an app rollback compatible with the schema or restore and reconcile new writes before any data rollback.
