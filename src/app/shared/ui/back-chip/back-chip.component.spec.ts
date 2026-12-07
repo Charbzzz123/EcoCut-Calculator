@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { BackChipComponent } from './back-chip.component.js';
@@ -28,7 +29,10 @@ describe('BackChipComponent', () => {
     expect(anchor).toBeTruthy();
     expect(anchor?.getAttribute('aria-label')).toBe('Back home');
     expect(anchor?.textContent?.trim()).toContain('Back home');
-    anchor?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    // A modified click skips router navigation; this test only checks the component output.
+    fixture.debugElement
+      .query(By.css('a.back-chip'))
+      .triggerEventHandler('click', new MouseEvent('click', { ctrlKey: true }));
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
