@@ -728,7 +728,7 @@ export class EntriesService implements OnModuleInit {
       Object.entries(normalized).filter(
         ([, value]) => value !== undefined && value !== '',
       ),
-    ) as UpdateClientDto;
+    );
   }
 
   private async syncClientContactFromEntry(
