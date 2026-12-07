@@ -52,8 +52,16 @@
             "development": {
               "optimization": false,
               "extractLicenses": false,
+              "assets": [
+                { "glob": "**/*", "input": "public" },
+                { "glob": "contracts.json", "input": "src/demo", "output": "demo" }
+              ],
               "sourceMap": true,
               "fileReplacements": [
+                {
+                  "replace": "src/environments/demo-routes.ts",
+                  "with": "src/environments/demo-routes.development.ts"
+                },
                 {
                   "replace": "src/environments/environment.ts",
                   "with": "src/environments/environment.development.ts"

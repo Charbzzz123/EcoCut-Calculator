@@ -66,6 +66,7 @@
 .client-drawer__header-actions button,
 .client-drawer__header-actions a,
 .client-drawer__section-heading button,
+.history__actions a,
 .history__actions button {
   --btn-border: var(--border-muted-strong);
   --btn-bg: var(--surface-card-soft);
@@ -90,6 +91,7 @@
 .client-drawer__header-actions button:hover,
 .client-drawer__header-actions a:hover,
 .client-drawer__section-heading button:hover,
+.history__actions a:hover,
 .history__actions button:hover {
   background: var(--surface-input);
   border-color: var(--border-muted-strong);
@@ -116,6 +118,7 @@
 
 .client-drawer__header-actions button.ghost,
 .client-drawer__header-actions a.ghost,
+.history__actions a.ghost,
 .history__actions button.ghost {
   background: var(--surface-card-deep);
 }

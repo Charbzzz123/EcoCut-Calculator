@@ -1,0 +1,268 @@
+<main class="finance-shell" aria-labelledby="contracts-heading">
+  <article class="finance-hero">
+    <app-brand-banner />
+    <header class="finance-hero__header">
+      <div class="finance-hero__copy">
+        <p class="eyebrow">Finance · Demo</p>
+        <h1 id="contracts-heading">Contracts</h1>
+        <p class="subtitle">Fictional jobs and payments in CAD. Changes reset on reload.</p>
+      </div>
+      <app-back-chip
+        [routerLink]="fromJob ? '/clients' : '/finances'"
+        [label]="fromJob ? 'Back to client book' : 'Back to Finance'"
+      />
+    </header>
+  </article>
+
+  @if (store.status() === 'error') {
+    <section class="finance-state finance-state--error">
+      <h2 role="alert">Could not load the sample contracts</h2>
+      <button class="finance-button" type="button" (click)="load()">Try again</button>
+    </section>
+  } @else if (store.status() !== 'ready') {
+    <section class="finance-state" role="status"><h2>Loading sample contracts</h2></section>
+  } @else {
+    <section class="finance-state contract-filters" aria-label="Contract filters">
+      <label
+        >Sample company
+        <select [value]="company()" (change)="switchCompany($any($event.target).value)">
+          <option value="ecocut">EcoCut</option>
+          <option value="ecoair">EcoAir</option>
+        </select>
+      </label>
+      <label
+        >Search contracts
+        <input
+          type="search"
+          placeholder="Client, job or reference"
+          [value]="query()"
+          (input)="query.set($any($event.target).value)"
+        />
+      </label>
+      <label
+        >Status
+        <select [value]="filter()" (change)="filter.set($any($event.target).value)">
+          <option value="all">All statuses</option>
+          <option>Balance due</option>
+          <option>Paid</option>
+          <option>Credit due</option>
+          <option>Canceled</option>
+        </select>
+      </label>
+      <label
+        >Accepted from
+        <input
+          type="date"
+          [value]="since()"
+          [attr.max]="until() || null"
+          (change)="since.set($any($event.target).value)"
+        />
+      </label>
+      <label
+        >Accepted through
+        <input
+          type="date"
+          [value]="until()"
+          [attr.min]="since() || null"
+          (change)="until.set($any($event.target).value)"
+        />
+      </label>
+      <button class="finance-button" type="button" (click)="clearFilters()">Clear filters</button>
+    </section>
+
+    @let summary = totals();
+    <dl class="contract-stats" aria-label="Totals for matching contracts in CAD">
+      <div>
+        <dt>Agreed</dt>
+        <dd>{{ money(summary.agreedCents) }}</dd>
+      </div>
+      <div>
+        <dt>Net received</dt>
+        <dd>{{ money(summary.receivedCents) }}</dd>
+      </div>
+      <div>
+        <dt>Outstanding</dt>
+        <dd>{{ money(summary.outstandingCents) }}</dd>
+      </div>
+      <div>
+        <dt>Credits due</dt>
+        <dd>{{ money(summary.creditDueCents) }}</dd>
+      </div>
+    </dl>
+
+    @if (editor(); as job) {
+      <section class="finance-state contract-editor" aria-labelledby="contract-editor-heading">
+        <header class="finance-toolbar">
+          <div>
+            <h2 id="contract-editor-heading" #editorHeading tabindex="-1">
+              {{ job.contract ? job.client + ' · ' + job.job : 'Create sample contract' }}
+            </h2>
+            <p>{{ job.contract ? job.id : job.client + ' · ' + job.job }}</p>
+          </div>
+          <button type="button" class="finance-button" (click)="close()">
+            Close contract editor
+          </button>
+        </header>
+
+        @if (job.balance; as balance) {
+          <dl class="contract-stats">
+            <div>
+              <dt>Agreed</dt>
+              <dd>{{ money(balance.agreedCents) }}</dd>
+            </div>
+            <div>
+              <dt>Net received</dt>
+              <dd>{{ money(balance.receivedCents) }}</dd>
+            </div>
+            <div>
+              <dt>Outstanding</dt>
+              <dd>{{ money(balance.outstandingCents) }}</dd>
+            </div>
+            <div>
+              <dt>Credit due</dt>
+              <dd>{{ money(balance.creditDueCents) }}</dd>
+            </div>
+          </dl>
+        }
+
+        @if (job.contract; as contract) {
+          <h3>Activity history</h3>
+          <ul class="contract-history">
+            @for (item of contract.history; track item.id) {
+              <li>
+                <strong
+                  >{{ actions[item.kind]
+                  }}{{ 'cents' in item ? ' · ' + money(item.cents) : '' }}</strong
+                >
+                <span>{{ item.on }}{{ item.note ? ' · ' + item.note : '' }}</span>
+              </li>
+            } @empty {
+              <li>No activity recorded yet.</li>
+            }
+          </ul>
+        }
+
+        <form [formGroup]="form" (ngSubmit)="save(job)" class="contract-form" novalidate>
+          @let kind = form.controls.kind.value;
+          @if (job.contract; as contract) {
+            <label
+              >Activity
+              <select formControlName="kind">
+                @if (job.balance?.status !== 'canceled') {
+                  <option value="payment">{{ actions.payment }}</option>
+                  <option value="amend">{{ actions.amend }}</option>
+                  <option value="cancel">{{ actions.cancel }}</option>
+                }
+                <option value="refund">{{ actions.refund }}</option>
+                <option value="reverse">{{ actions.reverse }}</option>
+              </select>
+            </label>
+            @if (kind === 'refund' || kind === 'reverse') {
+              <label
+                >Original transaction
+                <select formControlName="target">
+                  <option value="">Choose a transaction</option>
+                  @for (item of contract.history; track item.id) {
+                    @if (
+                      item.kind === 'payment' || (kind === 'reverse' && item.kind === 'refund')
+                    ) {
+                      <option [value]="item.id">
+                        {{ actions[item.kind] }} · {{ money(item.cents) }} · {{ item.on
+                        }}{{ item.note ? ' · ' + item.note : '' }}
+                      </option>
+                    }
+                  }
+                </select>
+              </label>
+            }
+            <label>Activity date <input type="date" formControlName="on" required /></label>
+            <label
+              >{{
+                kind === 'amend' || kind === 'reverse' || kind === 'cancel'
+                  ? 'Reason'
+                  : 'Note (optional)'
+              }}
+              <input formControlName="note" maxlength="200" />
+            </label>
+          }
+          @if (!job.contract || (kind !== 'cancel' && kind !== 'reverse')) {
+            <label
+              >{{ !job.contract || kind === 'amend' ? 'Agreed amount (CAD)' : 'Amount (CAD)' }}
+              <input formControlName="amount" inputmode="decimal" placeholder="0.00" required />
+            </label>
+          }
+          @if (error()) {
+            <p class="finance-inline-error" role="alert">{{ error() }}</p>
+          }
+          <button type="submit" class="finance-button contract-primary">
+            {{ job.contract ? 'Record activity' : 'Create contract' }}
+          </button>
+        </form>
+      </section>
+    }
+
+    <p class="contract-feedback" role="status">{{ feedback() }}</p>
+
+    <section class="finance-state contract-list" aria-labelledby="contract-list-heading">
+      <h2 id="contract-list-heading" #listHeading tabindex="-1">Contract list</h2>
+      @for (job of contracts(); track job.id) {
+        @if (job.balance; as balance) {
+          <article class="contract-row">
+            <div>
+              <h3>{{ job.client }}</h3>
+              <p>{{ job.job }} · {{ job.id }} · {{ job.acceptedOn }}</p>
+            </div>
+            <div>
+              <strong>{{ label(balance) }}</strong>
+              @if (balance.creditDueCents > 0) {
+                <p>{{ money(balance.creditDueCents) }} credit due</p>
+              } @else if (balance.outstandingCents > 0) {
+                <p>{{ money(balance.outstandingCents) }} outstanding</p>
+              }
+            </div>
+            <button
+              class="finance-button"
+              type="button"
+              #openContract
+              (click)="open(job, openContract)"
+              [attr.aria-label]="'Open contract for ' + job.client"
+            >
+              Open contract
+            </button>
+          </article>
+        }
+      } @empty {
+        <p>
+          {{
+            jobs().length === sampleJobs().length
+              ? 'No contracts yet. Choose an accepted sample job below.'
+              : 'No contracts match these filters.'
+          }}
+        </p>
+      }
+    </section>
+
+    @if (sampleJobs().length) {
+      <section class="finance-state contract-list" aria-labelledby="sample-jobs-heading">
+        <h2 id="sample-jobs-heading">Accepted sample jobs</h2>
+        @for (job of sampleJobs(); track job.id) {
+          <article class="contract-row">
+            <div>
+              <h3>{{ job.client }}</h3>
+              <p>{{ job.job }} · {{ money(job.quoteCents) }} quoted</p>
+            </div>
+            <button
+              class="finance-button"
+              type="button"
+              #createContract
+              (click)="open(job, createContract)"
+              [attr.aria-label]="'Create contract for ' + job.client"
+            >
+              Create contract
+            </button>
+          </article>
+        }
+      </section>
+    }
+  }
+</main>
