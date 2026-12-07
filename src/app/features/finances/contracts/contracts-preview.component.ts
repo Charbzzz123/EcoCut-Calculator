@@ -14,11 +14,9 @@ import { ActivatedRoute } from '@angular/router';
 import type { ContractBalance } from '../../../../../server/src/finance/contract-balance.js';
 import { BackChipComponent } from '@shared/ui/back-chip/back-chip.component.js';
 import { BrandBannerComponent } from '@shared/ui/brand-banner/brand-banner.component.js';
+import { formatCad, parseCad, todayInToronto } from '../finance-money.js';
 import { ContractsPreviewStore, type Activity, type SampleJob } from './contracts-preview.store.js';
 
-const CAD = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
-const LOCAL_DATE = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Toronto' });
-const AMOUNT = /^\d{1,9}(?:\.\d{1,2})?$/;
 const ACTIONS = {
   payment: 'Payment or deposit',
   refund: 'Refund',
@@ -27,18 +25,11 @@ const ACTIONS = {
   cancel: 'Cancel contract',
 } as const;
 
-function cents(value: string): number {
-  if (!AMOUNT.test(value.trim()))
-    throw new Error('Enter a CAD amount with up to two decimal places.');
-  const [dollars, fraction = ''] = value.trim().split('.');
-  return Number(dollars) * 100 + Number(fraction.padEnd(2, '0'));
-}
-
 @Component({
   selector: 'app-contracts-preview',
   imports: [BackChipComponent, BrandBannerComponent, ReactiveFormsModule],
   templateUrl: './contracts-preview.component.html',
-  styleUrls: ['../finances-shell.component.scss', './contracts-preview.component.scss'],
+  styleUrls: ['../finances-shell.component.scss', '../finance-preview.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ContractsPreviewComponent {
@@ -61,7 +52,7 @@ export class ContractsPreviewComponent {
   protected readonly form = this.fb.group({
     kind: this.fb.control<keyof typeof ACTIONS>('payment'),
     amount: '',
-    on: [LOCAL_DATE.format(new Date()), Validators.required],
+    on: [todayInToronto(), Validators.required],
     note: '',
     target: '',
   });
@@ -100,7 +91,7 @@ export class ContractsPreviewComponent {
   });
   protected readonly sampleJobs = computed(() => this.jobs().filter((job) => !job.contract));
   protected readonly editor = computed(() => this.jobs().find((job) => job.id === this.selected()));
-  protected readonly money = (amount: number) => CAD.format(amount / 100);
+  protected readonly money = formatCad;
 
   constructor() {
     void this.load();
@@ -161,7 +152,7 @@ export class ContractsPreviewComponent {
     try {
       const { amount, kind, on, note, target } = this.form.getRawValue();
       if (!job.contract) {
-        this.store.create(job.id, cents(amount));
+        this.store.create(job.id, parseCad(amount));
         this.resetForm('');
         this.feedback.set('Sample contract created.');
         return;
@@ -180,10 +171,10 @@ export class ContractsPreviewComponent {
       switch (kind) {
         case 'payment':
         case 'amend':
-          activity = { ...base, kind, cents: cents(amount) };
+          activity = { ...base, kind, cents: parseCad(amount) };
           break;
         case 'refund':
-          activity = { ...base, kind, paymentId: target, cents: cents(amount) };
+          activity = { ...base, kind, paymentId: target, cents: parseCad(amount) };
           break;
         case 'reverse':
           activity = { ...base, kind, targetId: target };
@@ -205,7 +196,7 @@ export class ContractsPreviewComponent {
     this.form.reset({
       amount,
       kind: this.editor()?.balance?.status === 'canceled' ? 'refund' : 'payment',
-      on: LOCAL_DATE.format(new Date()),
+      on: todayInToronto(),
     });
   }
 }

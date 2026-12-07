@@ -34,6 +34,14 @@ Start with paid expenses, optional vendor and receipt, date, amount in CAD, cate
 
 Allow company-specific labels and archive unused categories without changing history. Keep category separate from what the purchase supports. A repair can belong to a specific trailer and still be company overhead. Allow one receipt to be split between categories, jobs, or equipment, with the split amounts adding up to the receipt. Count reimbursements as settlement of the original expense. Keep equipment acquisitions, financing, sale proceeds, and ordinary operations separately visible for accountant review. Canadian guidance distinguishes routine repairs from improvements that may be capital expenses. [CRA guidance on current and capital expenses](https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/business-expenses/current-capital-expenses.html)
 
+### Expenses demo
+
+In development, open **Finance → Open Expenses demo**. Record a paid expense under a category and link it to a fictional job or overhead. A matching vendor and receipt reference blocks duplicate entry while the original expense is active. Credits and reversals add dated entries to the history. Enter later activity on or after the last entry for that expense.
+
+The date filters use the dates money moved or a correction was recorded. For example, a CAD 220 expense paid in November and a CAD 35 credit received in December show CAD 220 of net spending in November and CAD 35 returned in December.
+
+Sample receipts open inside the selected company. Changes reset on reload. Live expenses and receipt files still need verified company access, private storage, and a privacy review before use.
+
 ## Employee pay and labor cost
 
 Employees already has an hourly rate on the profile, clock records, and crew hours linked to jobs. Use those hours as the starting point. Add a confidential compensation history and a pay-period review so labor cost and actual cash paid can be reconciled.

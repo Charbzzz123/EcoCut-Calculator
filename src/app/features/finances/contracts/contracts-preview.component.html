@@ -22,7 +22,7 @@
   } @else if (store.status() !== 'ready') {
     <section class="finance-state" role="status"><h2>Loading sample contracts</h2></section>
   } @else {
-    <section class="finance-state contract-filters" aria-label="Contract filters">
+    <section class="finance-state finance-preview-filters" aria-label="Contract filters">
       <label
         >Sample company
         <select [value]="company()" (change)="switchCompany($any($event.target).value)">
@@ -71,7 +71,7 @@
     </section>
 
     @let summary = totals();
-    <dl class="contract-stats" aria-label="Totals for matching contracts in CAD">
+    <dl class="finance-preview-stats" aria-label="Totals for matching contracts in CAD">
       <div>
         <dt>Agreed</dt>
         <dd>{{ money(summary.agreedCents) }}</dd>
@@ -91,7 +91,10 @@
     </dl>
 
     @if (editor(); as job) {
-      <section class="finance-state contract-editor" aria-labelledby="contract-editor-heading">
+      <section
+        class="finance-state finance-preview-panel"
+        aria-labelledby="contract-editor-heading"
+      >
         <header class="finance-toolbar">
           <div>
             <h2 id="contract-editor-heading" #editorHeading tabindex="-1">
@@ -105,7 +108,7 @@
         </header>
 
         @if (job.balance; as balance) {
-          <dl class="contract-stats">
+          <dl class="finance-preview-stats">
             <div>
               <dt>Agreed</dt>
               <dd>{{ money(balance.agreedCents) }}</dd>
@@ -127,7 +130,7 @@
 
         @if (job.contract; as contract) {
           <h3>Activity history</h3>
-          <ul class="contract-history">
+          <ul class="finance-preview-history">
             @for (item of contract.history; track item.id) {
               <li>
                 <strong
@@ -142,7 +145,7 @@
           </ul>
         }
 
-        <form [formGroup]="form" (ngSubmit)="save(job)" class="contract-form" novalidate>
+        <form [formGroup]="form" (ngSubmit)="save(job)" class="finance-preview-form" novalidate>
           @let kind = form.controls.kind.value;
           @if (job.contract; as contract) {
             <label
@@ -194,20 +197,20 @@
           @if (error()) {
             <p class="finance-inline-error" role="alert">{{ error() }}</p>
           }
-          <button type="submit" class="finance-button contract-primary">
+          <button type="submit" class="finance-button finance-preview-primary">
             {{ job.contract ? 'Record activity' : 'Create contract' }}
           </button>
         </form>
       </section>
     }
 
-    <p class="contract-feedback" role="status">{{ feedback() }}</p>
+    <p class="finance-preview-feedback" role="status">{{ feedback() }}</p>
 
-    <section class="finance-state contract-list" aria-labelledby="contract-list-heading">
+    <section class="finance-state finance-preview-panel" aria-labelledby="contract-list-heading">
       <h2 id="contract-list-heading" #listHeading tabindex="-1">Contract list</h2>
       @for (job of contracts(); track job.id) {
         @if (job.balance; as balance) {
-          <article class="contract-row">
+          <article class="finance-preview-row">
             <div>
               <h3>{{ job.client }}</h3>
               <p>{{ job.job }} · {{ job.id }} · {{ job.acceptedOn }}</p>
@@ -243,10 +246,10 @@
     </section>
 
     @if (sampleJobs().length) {
-      <section class="finance-state contract-list" aria-labelledby="sample-jobs-heading">
+      <section class="finance-state finance-preview-panel" aria-labelledby="sample-jobs-heading">
         <h2 id="sample-jobs-heading">Accepted sample jobs</h2>
         @for (job of sampleJobs(); track job.id) {
-          <article class="contract-row">
+          <article class="finance-preview-row">
             <div>
               <h3>{{ job.client }}</h3>
               <p>{{ job.job }} · {{ money(job.quoteCents) }} quoted</p>
