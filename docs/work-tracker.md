@@ -207,8 +207,8 @@ Scope approved for phased work. Keep the existing pre-tenant task order for prod
 | Order | ID | Status and dependency | Done when |
 | --- | --- | --- | --- |
 | 1 | FIN-2 | Completed. FIN-1 scope | Contract balance rules cover exact cents, deposits, partial refunds, cancellation, credits, and repeated requests. Unit tests verify the rules |
-| 2 | FIN-3 | Ready for synthetic work. FIN-2. Production use requires PROD-3E | Persist company-owned contracts and dated payment history. Protect against simultaneous writes and duplicate requests. Support corrections, verify linked job ownership, and test two-company isolation |
-| 3 | FIN-4 | Queued. FIN-3 | Add Contracts to Finance and a shortcut from accepted jobs. Reuse the current theme and form patterns. Verify mobile layout, clear balances, loading, empty, retry and validation states in Playwright |
+| 2 | FIN-3 | Completed for synthetic work. Production integration requires PROD-3E | SQLite prototype saves dated history and corrections, guards retries and competing writes, and verifies accepted-job ownership and company scoping with fixtures |
+| 3 | FIN-4 | Ready for synthetic work. FIN-3 | Add Contracts to Finance and a shortcut from accepted jobs. Reuse the current theme and form patterns. Verify mobile layout, clear balances, loading, empty, retry and validation states in Playwright |
 | 4 | FIN-5 | Queued. FIN-3 and FIN-4 | Record categorized expenses and vendor credits once, link costs to jobs, and add private receipt access. Verify cash totals and reversals. Verify provider privacy and storage controls before live receipts |
 | 5 | FIN-6 | Queued. FIN-5 | Register equipment, log service and repair history with expense links, and support Out of service, Retired and Sold. Preserve historical costs and separate sale proceeds from contract income |
 | 6 | FIN-7 | Queued. FIN-5 | Add effective-dated hourly and salary records, approve hours, and reconcile external payroll. Check confidentiality and show missing rate evidence. Move no money |

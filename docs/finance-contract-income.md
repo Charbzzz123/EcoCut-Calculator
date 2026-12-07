@@ -27,6 +27,12 @@ FIN-1 proposal for Charbel to review. Finance currently shows address usage and 
 - Copying a job for next season starts it without the old contract or payments. A job with an active contract cannot be reopened or deleted until the owner resolves the contract. Preserve required financial records under the approved retention policy.
 - An EcoAir owner cannot see EcoCut contracts through search, totals, or direct links. A failed load or save shows a retry. An empty workspace points to an accepted job as the starting point.
 
+## Synthetic storage
+
+FIN-3 uses an isolated SQLite database with fictional jobs owned by two test companies. The contract and history keys include the company. A write checks the latest history and appends its change in one transaction. Corrections preserve the original entries and require a reason. Repeat IDs with different dates or amounts are rejected. History keeps the effective date and the time the change was recorded.
+
+The prototype takes company scope from its caller and has no application routes. The live version requires verified company membership, PostgreSQL integration and cross-company acceptance checks under PROD-3E.
+
 ## Decisions before building
 
 - Confirm one contract per accepted job, or say if a single contract needs to cover several jobs.
