@@ -1,6 +1,8 @@
 export type ContractChange =
-  | { id: string; kind: 'payment' | 'amend'; cents: number }
+  | { id: string; kind: 'payment'; cents: number }
+  | { id: string; kind: 'amend'; cents: number }
   | { id: string; kind: 'refund'; paymentId: string; cents: number }
+  | { id: string; kind: 'reverse'; targetId: string }
   | { id: string; kind: 'cancel' };
 
 export interface ContractBalance {
@@ -24,7 +26,9 @@ function sameChange(first: ContractChange, second: ContractChange): boolean {
       ? 'cents' in second && first.cents === second.cents
       : true) &&
     (first.kind !== 'refund' ||
-      (second.kind === 'refund' && first.paymentId === second.paymentId))
+      (second.kind === 'refund' && first.paymentId === second.paymentId)) &&
+    (first.kind !== 'reverse' ||
+      (second.kind === 'reverse' && first.targetId === second.targetId))
   );
 }
 
@@ -39,6 +43,7 @@ export function calculateContractBalance(
   let canceled = false;
   const applied = new Map<string, ContractChange>();
   const refundable = new Map<string, number>();
+  const reversed = new Set<string>();
 
   for (const change of changes) {
     if (!change.id.trim()) throw new Error('A change ID is required.');
@@ -69,6 +74,36 @@ export function calculateContractBalance(
         }
         refundable.set(change.paymentId, available - change.cents);
         receivedCents -= change.cents;
+        break;
+      }
+      case 'reverse': {
+        const target = applied.get(change.targetId);
+        if (
+          reversed.has(change.targetId) ||
+          (target?.kind !== 'payment' && target?.kind !== 'refund')
+        ) {
+          throw new Error(
+            'Choose a payment or refund that has not been reversed.',
+          );
+        }
+        if (target.kind === 'payment') {
+          if (refundable.get(target.id) !== target.cents) {
+            throw new Error(
+              'Reverse the linked refunds before reversing this payment.',
+            );
+          }
+          refundable.delete(target.id);
+          receivedCents -= target.cents;
+        } else {
+          const restoredCents = receivedCents + target.cents;
+          checkCents(restoredCents, 0);
+          refundable.set(
+            target.paymentId,
+            (refundable.get(target.paymentId) ?? 0) + target.cents,
+          );
+          receivedCents = restoredCents;
+        }
+        reversed.add(change.targetId);
         break;
       }
       case 'amend':
