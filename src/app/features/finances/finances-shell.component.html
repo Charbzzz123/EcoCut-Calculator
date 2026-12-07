@@ -21,6 +21,13 @@
       </div>
       <app-back-chip routerLink="/finances/contracts" label="Open Contracts demo" />
     </section>
+    <section class="finance-state" aria-labelledby="expenses-preview-heading">
+      <div>
+        <h2 id="expenses-preview-heading">Expenses</h2>
+        <p>Try paid expenses, vendor credits and receipt history.</p>
+      </div>
+      <app-back-chip routerLink="/finances/expenses" label="Open Expenses demo" />
+    </section>
   }
 
   @if (loadState() === 'loading') {

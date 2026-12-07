@@ -1,17 +1,16 @@
-.contract-filters,
-.contract-form {
+.finance-preview-filters,
+.finance-preview-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   align-items: end;
   gap: 1rem;
 }
 
-.contract-filters {
+.finance-preview-filters {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
 }
 
-.contract-editor,
-.contract-list {
+.finance-preview-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
@@ -39,16 +38,16 @@ select {
   color-scheme: dark;
 }
 
-.contract-stats {
+.finance-preview-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 0.75rem;
   margin: 0;
 }
 
-.contract-stats > div,
-.contract-row,
-.contract-history li {
+.finance-preview-stats > div,
+.finance-preview-row,
+.finance-preview-history li {
   padding: 0.85rem;
   border: 1px solid var(--border-soft);
   border-radius: 0.85rem;
@@ -56,7 +55,7 @@ select {
 }
 
 dt,
-.contract-history span {
+.finance-preview-history span {
   color: var(--text-muted);
 }
 
@@ -67,27 +66,27 @@ dd {
   overflow-wrap: anywhere;
 }
 
-.contract-row {
+.finance-preview-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1rem;
 }
 
-.contract-row > div:first-child {
+.finance-preview-row > div:first-child {
   flex: 1 1 14rem;
 }
 
 h3,
-.contract-feedback {
+.finance-preview-feedback {
   margin: 0;
 }
 
-.contract-feedback:empty {
+.finance-preview-feedback:empty {
   display: none;
 }
 
-.contract-history {
+.finance-preview-history {
   display: grid;
   gap: 0.5rem;
   margin: 0;
@@ -95,13 +94,13 @@ h3,
   list-style: none;
 }
 
-.contract-history li {
+.finance-preview-history li {
   display: grid;
   gap: 0.3rem;
   overflow-wrap: anywhere;
 }
 
-.contract-primary {
+.finance-preview-primary {
   border-color: var(--border-accent);
   background: var(--surface-card-soft);
 }

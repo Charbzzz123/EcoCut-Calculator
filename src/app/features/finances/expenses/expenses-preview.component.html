@@ -1,0 +1,259 @@
+<main class="finance-shell" aria-labelledby="expenses-heading">
+  <article class="finance-hero">
+    <app-brand-banner />
+    <header class="finance-hero__header">
+      <div class="finance-hero__copy">
+        <p class="eyebrow">Finance · Demo</p>
+        <h1 id="expenses-heading">Expenses</h1>
+        <p class="subtitle">
+          Track sample spending and vendor credits in CAD. Changes reset on reload.
+        </p>
+      </div>
+      <app-back-chip routerLink="/finances" label="Back to Finance" />
+    </header>
+  </article>
+
+  <section class="finance-state finance-preview-panel" aria-label="Expense filters">
+    <div class="finance-preview-filters">
+      <label
+        >Sample company
+        <select #workspace [value]="company()" (change)="switchCompany(workspace.value)">
+          <option value="ecocut">EcoCut</option>
+          <option value="ecoair">EcoAir</option>
+        </select>
+      </label>
+      <label
+        >Search expenses
+        <input
+          #search
+          type="search"
+          [value]="query()"
+          (input)="query.set(search.value)"
+          placeholder="Expense, vendor or reference"
+        />
+      </label>
+      <label
+        >Filter category
+        <select #categoryFilter [value]="category()" (change)="category.set(categoryFilter.value)">
+          <option value="">All categories</option>
+          @for (key of categoryKeys; track key) {
+            <option [value]="key">{{ categories[key] }}</option>
+          }
+        </select>
+      </label>
+      <label
+        >Filter job
+        <select #jobSelect [value]="jobFilter()" (change)="jobFilter.set(jobSelect.value)">
+          <option value="">All jobs and overhead</option>
+          @for (job of jobs(); track job.id) {
+            <option [value]="job.id">{{ job.job }}</option>
+          }
+        </select>
+      </label>
+      <label
+        >Activity from
+        <input #start type="date" [value]="from()" (change)="from.set(start.value)" />
+      </label>
+      <label
+        >Activity through
+        <input #end type="date" [value]="through()" (change)="through.set(end.value)" />
+      </label>
+      <button class="finance-button" type="button" (click)="clearFilters()">Clear filters</button>
+    </div>
+    @if (dateOrderInvalid()) {
+      <p class="finance-inline-error" role="alert">
+        Choose an end date on or after the start date.
+      </p>
+    }
+  </section>
+
+  @if (!dateOrderInvalid()) {
+    @let total = totals();
+    <dl class="finance-preview-stats" aria-label="Cash activity in CAD">
+      <div>
+        <dt>Paid expenses</dt>
+        <dd>{{ money(total.paid) }}</dd>
+      </div>
+      <div>
+        <dt>Net vendor credits</dt>
+        <dd>{{ money(total.credits) }}</dd>
+      </div>
+      <div>
+        <dt>Expense reversals</dt>
+        <dd>{{ money(total.corrections) }}</dd>
+      </div>
+      <div>
+        <dt>Net cash spent</dt>
+        <dd>{{ money(total.net) }}</dd>
+      </div>
+    </dl>
+  }
+
+  <section class="finance-state finance-preview-panel" aria-labelledby="record-expense-heading">
+    <h2 id="record-expense-heading">Record a paid expense</h2>
+    <form class="finance-preview-form" [formGroup]="createForm" (ngSubmit)="create()" novalidate>
+      <label>Description <input formControlName="description" maxlength="120" required /></label>
+      <label
+        >Amount (CAD)
+        <input formControlName="amount" inputmode="decimal" placeholder="0.00" required
+      /></label>
+      <label>Date paid <input type="date" formControlName="on" required /></label>
+      <label
+        >Category
+        <select formControlName="category">
+          @for (key of categoryKeys; track key) {
+            <option [value]="key">{{ categories[key] }}</option>
+          }
+        </select>
+      </label>
+      <label>Vendor (optional) <input formControlName="vendor" maxlength="100" /></label>
+      <label
+        >Sample receipt reference (optional) <input formControlName="reference" maxlength="80"
+      /></label>
+      <label
+        >Sample job
+        <select formControlName="jobId">
+          <option value="">No job · overhead</option>
+          @for (job of jobs(); track job.id) {
+            <option [value]="job.id">{{ job.job }}</option>
+          }
+        </select>
+      </label>
+      <button class="finance-button finance-preview-primary" type="submit">Save expense</button>
+      @if (createError()) {
+        <p class="finance-inline-error" role="alert">{{ createError() }}</p>
+      }
+    </form>
+    @if (jobSource.status() === 'loading') {
+      <p>Loading sample jobs…</p>
+    }
+    @if (jobSource.status() === 'error') {
+      <p role="alert">Could not load sample jobs.</p>
+      <button class="finance-button" type="button" (click)="jobSource.load()">
+        Retry sample jobs
+      </button>
+    }
+  </section>
+
+  <p class="finance-preview-feedback" role="status">{{ feedback() }}</p>
+
+  @if (!dateOrderInvalid()) {
+    <section class="finance-state finance-preview-panel" aria-labelledby="expense-list-heading">
+      <h2 id="expense-list-heading">Expense history</h2>
+      @for (row of rows(); track row.id) {
+        <article class="finance-preview-row">
+          <div>
+            <h3>{{ row.description }}</h3>
+            <p>
+              {{ row.on }} · {{ categories[row.category] }} ·
+              {{ row.jobId ? jobName(row.jobId) : 'Overhead' }}
+            </p>
+            @if (row.vendor || row.reference) {
+              <p>
+                {{ row.vendor }}{{ row.vendor && row.reference ? ' · ' : '' }}{{ row.reference }}
+              </p>
+            }
+          </div>
+          <div>
+            <strong>{{ money(row.state.netCents) }}</strong>
+            <p>{{ row.state.reversed ? 'Reversed' : 'Lifetime net' }}</p>
+          </div>
+          <button
+            class="finance-button"
+            type="button"
+            [attr.aria-label]="'Activity for ' + row.description"
+            [attr.aria-expanded]="selected() === row.id"
+            (click)="selected() === row.id ? closeActivity() : openActivity(row.id)"
+          >
+            Activity
+          </button>
+        </article>
+        @if (selected() === row.id) {
+          <section
+            class="finance-preview-panel"
+            [attr.aria-label]="'Details for ' + row.description"
+          >
+            <ul class="finance-preview-history">
+              <li>
+                <strong>Expense recorded · {{ money(row.cents) }}</strong
+                ><span>{{ row.on }}</span>
+              </li>
+              @for (item of row.history; track item.id) {
+                <li>
+                  <strong>{{ labels[item.action.kind] }} · {{ money(item.cashCents) }}</strong>
+                  <span>{{ item.on }} · {{ item.note }}</span>
+                </li>
+              }
+            </ul>
+            @if (hasReceipt(row.id)) {
+              <div>
+                <button
+                  class="finance-button"
+                  type="button"
+                  [attr.aria-expanded]="receipt()?.id === row.id"
+                  (click)="toggleReceipt(row.id)"
+                >
+                  {{ receipt()?.id === row.id ? 'Hide sample receipt' : 'View sample receipt' }}
+                </button>
+                @if (receipt(); as document) {
+                  <p>
+                    <strong>Sample receipt {{ document.reference }}</strong> ·
+                    {{ document.vendor }} · {{ money(document.cents) }}
+                  </p>
+                }
+              </div>
+            }
+            @if (!row.state.reversed) {
+              <form
+                class="finance-preview-form"
+                [formGroup]="activityForm"
+                (ngSubmit)="record(row.id)"
+                novalidate
+              >
+                @let kind = activityForm.controls.kind.value;
+                <label
+                  >Activity type
+                  <select formControlName="kind">
+                    <option value="credit">{{ labels.credit }}</option>
+                    <option value="reverse-credit">{{ labels['reverse-credit'] }}</option>
+                    <option value="reverse-expense">{{ labels['reverse-expense'] }}</option>
+                  </select>
+                </label>
+                @if (kind === 'credit') {
+                  <label
+                    >Credit amount (CAD)
+                    <input formControlName="amount" inputmode="decimal" required
+                  /></label>
+                } @else if (kind === 'reverse-credit') {
+                  <label
+                    >Vendor credit to reverse
+                    <select formControlName="target">
+                      <option value="">Choose a credit</option>
+                      @for (credit of row.state.credits; track credit.id) {
+                        <option [value]="credit.id">
+                          {{ money(-credit.cashCents) }} · {{ credit.on }} · {{ credit.note }}
+                        </option>
+                      }
+                    </select>
+                  </label>
+                }
+                <label>Activity date <input type="date" formControlName="on" required /></label>
+                <label
+                  >Reason or reference <input formControlName="note" maxlength="160" required
+                /></label>
+                <button class="finance-button finance-preview-primary" type="submit">
+                  Save activity
+                </button>
+                @if (activityError()) {
+                  <p class="finance-inline-error" role="alert">{{ activityError() }}</p>
+                }
+              </form>
+            }
+          </section>
+        }
+      } @empty {
+        <p>No expenses match these filters.</p>
+      }
+    </section>
+  }
+</main>
