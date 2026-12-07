@@ -1,12 +1,12 @@
 # CRM production architecture
 
-Target agreed 2026-12-03. Deployment, performance and recovery are pending. See the [current system](current-state.md), [product scope](../product-brief.md), [hosting decision](../decisions/0002-cloud-run-neon.md) and [ordered tasks](../work-tracker.md#production-readiness--next-work-in-order).
+Target agreed 2026-12-03; identity provider selected 2026-12-06. Deployment, performance and recovery are pending. See the [current system](current-state.md), [product scope](../product-brief.md), [hosting decision](../decisions/0002-cloud-run-neon.md), [identity decision](../decisions/0003-microsoft-entra-external-id.md) and [ordered tasks](../work-tracker.md#production-readiness--next-work-in-order).
 
 ```mermaid
 flowchart LR
   Operator[Owner or employee] --> Edge[CRM HTTPS endpoint]
   Edge --> App[Cloud Run: Angular build and NestJS API]
-  App <--> Identity[Managed login provider]
+  App <--> Identity[Microsoft Entra External ID\nOIDC / MSAL]
   App --> Guard[Session, company membership and role]
   Guard --> DB[(One Neon PostgreSQL project per environment)]
   Job[Scheduled jobs and authenticated webhooks] --> App
@@ -16,10 +16,12 @@ flowchart LR
 
 ## Login and company isolation
 
-- An invite links one named identity to one or more memberships, each with its own company and role. Use a managed OpenID Connect provider, identify users by issuer and subject, require MFA for privileged users and validate the invite before activating membership. Start the pilot with owners. Employee permissions are granted explicitly before employee access is enabled.
+- Microsoft Entra External ID is the selected login provider; its tenant is not set up and login is not implemented yet. Use the hosted OpenID Connect authorization-code flow with PKCE through MSAL. NestJS must validate API access tokens using Entra OIDC metadata and signing keys, including issuer, API audience, expiry, and subject. Never put a client secret in Angular.
+- Link each verified `(issuer, subject)` identity to a CRM user and one or more explicit company memberships, each with its own role. Email is profile data, not an identity key or access grant. Start with owner-created accounts; Charbel grants and revokes memberships. Add a controlled access-request flow later.
+- Require authenticator-app MFA for privileged users after verifying it in the tenant. Keep SMS authentication disabled. Confirm current billing settings and usage before enabling production accounts.
 - For each private request, NestJS validates the session and current membership for the requested company. Company IDs from routes and role headers are untrusted. Revoked membership must stop access on the next protected request. The company switcher lists permitted companies and clears old views, cache and in-flight results on switch.
 - PostgreSQL stores a company ID on business records. Apply default-deny row policies to company data and carry authorized context inside the same database transaction as each query. The runtime role has neither table ownership nor row-policy bypass. Use a separate migration role. Company-aware foreign keys and uniqueness rules prevent cross-company links and collisions. Test using the real runtime role and reused pooled connections. [PostgreSQL row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
-- A company owner administers their own workspace. Platform access to the database and cloud console is separate, restricted and audited. Jobs, exports, webhooks and provider credentials use explicit company scope. Resolve incoming callbacks to a verified company configuration before ingesting them. Keep audit records for access changes, exports and significant writes, with restricted access and without secrets or raw message text.
+- Company roles control company operations, but only Charbel grants or revokes user memberships across companies. Platform access to the database and cloud console is separate, restricted and audited. Jobs, exports, webhooks and provider credentials use explicit company scope. Resolve incoming callbacks to a verified company configuration before ingesting them. Keep audit records for access changes, exports and significant writes, with restricted access and without secrets or raw message text.
 
 ## Storage and migration
 
