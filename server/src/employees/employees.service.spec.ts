@@ -4,7 +4,6 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import type { EmployeesRepository } from './employees.repository';
 import { EmployeesService } from './employees.service';
 import type { EmployeesSnapshot } from './employees.types';
 import type { EntriesService } from '../entries/entries.service';
@@ -268,7 +267,7 @@ describe('EmployeesService', () => {
     repository = new FakeEmployeesRepository();
     entriesService = new FakeEntriesService();
     service = new EmployeesService(
-      repository as unknown as EmployeesRepository,
+      repository,
       entriesService as unknown as EntriesService,
     );
     await service.onModuleInit();

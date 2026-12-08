@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Inject,
   Logger,
   NotFoundException,
   OnModuleInit,
@@ -104,7 +105,11 @@ export class EmployeesService implements OnModuleInit {
   };
 
   constructor(
-    private readonly repository: EmployeesRepository,
+    @Inject(EmployeesRepository)
+    private readonly repository: Pick<
+      EmployeesRepository,
+      'loadSnapshot' | 'saveSnapshot'
+    >,
     private readonly entriesService: EntriesService,
   ) {}
 

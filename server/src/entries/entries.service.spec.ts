@@ -1,7 +1,6 @@
 import { ConflictException, Logger } from '@nestjs/common';
 import type { CreateEntryDto } from './dto/create-entry.dto';
 import { EntriesService } from './entries.service';
-import type { EntriesRepository } from './entries.repository';
 import type { StoredEntry } from './entries.types';
 
 class FakeEntriesRepository {
@@ -50,12 +49,9 @@ describe('EntriesService', () => {
     jest.clearAllMocks();
     syncClientContact.mockReset();
     repository = new FakeEntriesRepository();
-    service = new EntriesService(
-      repository as unknown as EntriesRepository,
-      {
-        syncClientContact,
-      } as never,
-    );
+    service = new EntriesService(repository, {
+      syncClientContact,
+    } as never);
     await service.onModuleInit();
   });
 
@@ -204,9 +200,7 @@ describe('EntriesService', () => {
     } as StoredEntry;
     repository.snapshot = [legacyWarm, legacyCustomer];
 
-    const freshService = new EntriesService(
-      repository as unknown as EntriesRepository,
-    );
+    const freshService = new EntriesService(repository);
     await freshService.onModuleInit();
 
     expect(freshService.listEntries()).toEqual([
@@ -380,9 +374,7 @@ describe('EntriesService', () => {
     };
     repository.snapshot = [persisted];
 
-    const freshService = new EntriesService(
-      repository as unknown as EntriesRepository,
-    );
+    const freshService = new EntriesService(repository);
     await freshService.onModuleInit();
 
     expect(freshService.listEntries()).toHaveLength(1);

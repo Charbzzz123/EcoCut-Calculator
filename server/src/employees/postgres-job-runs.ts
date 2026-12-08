@@ -1,0 +1,183 @@
+import { ForbiddenException } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
+import type { Pool, PoolClient } from 'pg';
+import { EntriesService } from '../entries/entries.service';
+import type { StoredEntry } from '../entries/entries.types';
+import { EmployeesService } from './employees.service';
+import type { EmployeesSnapshot } from './employees.types';
+
+interface JobRunScope {
+  companyId: string;
+  issuer: string;
+  subject: string;
+}
+
+type JobRunAction =
+  | { type: 'start'; historyId: string }
+  | { type: 'finish'; historyId: string; completionNote?: string | null };
+
+// The caller supplies a verified identity. Until the authenticated runtime is
+// connected, the integration test calls this path with a synthetic identity.
+export async function applyPostgresJobRun(
+  pool: Pool,
+  scope: JobRunScope,
+  action: JobRunAction,
+) {
+  const client = await pool.connect();
+  let discard = false;
+  try {
+    await client.query('BEGIN');
+    await client.query('SET LOCAL ROLE ecogrand_runtime');
+    await client.query(
+      `SELECT set_config('crm.company_id', $1, true),
+              set_config('crm.identity_issuer', $2, true),
+              set_config('crm.identity_subject', $3, true)`,
+      [scope.companyId, scope.issuer, scope.subject],
+    );
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended('job-runs:' || $1::uuid::text, 0))",
+      [scope.companyId],
+    );
+    const access = await client.query<{ role: string | null }>(
+      'SELECT crm_access.active_company_role($1) AS role',
+      [scope.companyId],
+    );
+    if (access.rows[0]?.role !== 'owner') throw new ForbiddenException();
+
+    const { rows } = await client.query<{ entry: StoredEntry }>(
+      `SELECT o.legacy_entry || jsonb_build_object('execution', j.execution, 'calendar', j.calendar) AS entry
+       FROM crm_entries.opportunities o
+       LEFT JOIN crm_entries.jobs j ON (j.company_id, j.opportunity_id) = (o.company_id, o.id)
+       WHERE o.company_id = $1`,
+      [scope.companyId],
+    );
+    const loadedEntries = rows.map(({ entry }) => entry);
+    const loadedCrew = await loadCrew(client, scope.companyId);
+    let entries = loadedEntries;
+    let crew = loadedCrew;
+    const entriesService = new EntriesService({
+      loadEntries: () => Promise.resolve(loadedEntries),
+      saveEntries: (next) => {
+        entries = next;
+        return Promise.resolve();
+      },
+    });
+    await entriesService.onModuleInit();
+    const employees = new EmployeesService(
+      {
+        loadSnapshot: () => Promise.resolve(loadedCrew),
+        saveSnapshot: (next) => {
+          crew = next;
+          return Promise.resolve();
+        },
+      },
+      entriesService,
+    );
+    await employees.onModuleInit();
+    const originalEntries = entriesService.listEntries();
+    const originalCrew = {
+      roster: employees.listRoster(),
+      hours: employees.listHoursEntries(),
+      history: employees.listJobHistoryEntries(),
+    };
+    const result =
+      action.type === 'start'
+        ? await employees.startAssignmentRun(action.historyId, 'owner')
+        : await employees.endAssignmentRun(
+            action.historyId,
+            'owner',
+            action.completionNote,
+          );
+    await saveChanges(
+      client,
+      scope.companyId,
+      originalEntries,
+      entries,
+      originalCrew,
+      crew,
+    );
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      discard = true;
+    }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
+}
+
+async function loadCrew(
+  client: PoolClient,
+  companyId: string,
+): Promise<EmployeesSnapshot> {
+  async function read<K extends keyof EmployeesSnapshot>(
+    table: K,
+  ): Promise<EmployeesSnapshot[K]> {
+    const { rows } = await client.query<{
+      legacy_record: EmployeesSnapshot[K][number];
+    }>(
+      `SELECT legacy_record FROM crm_crew.${table} WHERE company_id = $1 ORDER BY id`,
+      [companyId],
+    );
+    return rows.map(
+      ({ legacy_record }) => legacy_record,
+    ) as EmployeesSnapshot[K];
+  }
+  return {
+    roster: await read('roster'),
+    hours: await read('hours'),
+    history: await read('history'),
+  };
+}
+
+function changed<T extends { id: string }>(before: T[], after: T[]): T[] {
+  const prior = new Map(before.map((row) => [row.id, row]));
+  return after.filter((row) => !isDeepStrictEqual(prior.get(row.id), row));
+}
+
+async function saveChanges(
+  client: PoolClient,
+  companyId: string,
+  originalEntries: StoredEntry[],
+  entries: StoredEntry[],
+  originalCrew: EmployeesSnapshot,
+  crew: EmployeesSnapshot,
+) {
+  async function update(sql: string, id: string, values: unknown[]) {
+    const { rowCount } = await client.query(sql, [companyId, id, ...values]);
+    if (rowCount !== 1) throw new Error('Job run record is unavailable.');
+  }
+
+  for (const entry of changed(originalEntries, entries)) {
+    await update(
+      'UPDATE crm_entries.jobs SET execution = $3 WHERE company_id = $1 AND opportunity_id = $2',
+      entry.id,
+      [entry.execution],
+    );
+  }
+  for (const row of changed(originalCrew.roster, crew.roster)) {
+    await update(
+      'UPDATE crm_crew.roster SET legacy_record = $3 WHERE company_id = $1 AND id = $2',
+      row.id,
+      [row],
+    );
+  }
+  for (const row of changed(originalCrew.history, crew.history)) {
+    await update(
+      'UPDATE crm_crew.history SET legacy_record = $3, status = $4, hours_worked = $5 WHERE company_id = $1 AND id = $2',
+      row.id,
+      [row, row.status, row.hoursWorked],
+    );
+  }
+  for (const row of changed(originalCrew.hours, crew.hours)) {
+    await update(
+      'UPDATE crm_crew.hours SET legacy_record = $3, hours = $4, work_date = $5 WHERE company_id = $1 AND id = $2',
+      row.id,
+      [row, row.hours, row.workDate],
+    );
+  }
+}
