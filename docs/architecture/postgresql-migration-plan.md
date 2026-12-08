@@ -48,6 +48,20 @@ Preflight checks the archive's four database checksums and integrity, then check
 
 The current app still reserves address requests in SQLite. This rehearsal creates PostgreSQL counters with runtime read isolation. Runtime writes and shared provider caps belong in the storage integration slice before any live provider traffic changes. Run `npm.cmd run test:storage-scripts --prefix server` for local checks. Set `ECOGRAND_PG_DISPOSABLE_TEST_URL` for the PostgreSQL integration case. That database must be disposable and named `ecogrand_test_*`.
 
+### Clients, opportunities and jobs
+
+Apply [003_entries.sql](../../server/postgres/migrations/003_entries.sql) in staging. Start with a verified, coordinated backup from one company and run preflight from the repository root:
+
+```powershell
+npm.cmd run import:entries --prefix server -- --backup "<archive directory>" --company "<company UUID>" --source "<source id>"
+```
+
+Preflight verifies all four database files, checks the Entries and Employees schemas, and reports counts and a checksum for those two stores. An entry row number in an error refers to the archive's entries sorted by legacy ID. Conflicting contact details, possible split clients and unresolved crew job references stop the batch. Review these in a restricted workspace and correct the source or prepare an explicitly reconciled export before taking a new backup.
+
+After reviewing ownership, the access administrator inserts the approved company UUID, stable source ID and preflight checksum into `crm_entries.sources`. For the staging rehearsal, configure `ECOGRAND_ENTRIES_IMPORT_DATABASE_URL` with a separate login that can assume `ecogrand_entries_import` and has no row security bypass. Repeat the command with `--apply`. It requires the approved source and checksum, reconciles all three tables in one transaction, and checks the saved rows on each identical retry. Changed snapshots or data require review. Use a fresh staging target for a new rehearsal.
+
+Client IDs are deterministic within the company, with the original client key preserved for Communications. Opportunities retain their legacy entry ID and original entry record, including quote configuration, labels and notes. Crew migration resolves `jobEntryId` to `crm_entries.jobs.opportunity_id` within the same company. Accepted entries get jobs even without a date. Reopened entries retain jobs if execution or crew links exist. Past schedules do not imply completion. The app connects to PostgreSQL in the storage integration step.
+
 ### General sequence
 
 1. **Freeze inputs.** Take a coordinated backup of all four SQLite stores and verify the manifest, hashes, schema versions and integrity. Record a stable source ID per originating installation, snapshot ID/hash, and an approved mapping from each source to one company. For a mixed source, require an explicit record-level mapping and verify every linked group. Never infer company from contact information, filenames or a default workspace.
