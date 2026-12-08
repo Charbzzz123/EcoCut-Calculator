@@ -1,0 +1,52 @@
+import {
+  Inject,
+  Injectable,
+  OnModuleDestroy,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { Pool } from 'pg';
+import type { VerifiedEntraIdentity } from '../auth/entra-token-verifier.js';
+import { applyPostgresJobRun } from './postgres-job-runs.js';
+
+export const POSTGRES_JOB_RUN_POOL = Symbol('POSTGRES_JOB_RUN_POOL');
+
+@Injectable()
+export class PostgresJobRunsService implements OnModuleDestroy {
+  constructor(
+    @Inject(POSTGRES_JOB_RUN_POOL) private readonly pool: Pool | null,
+  ) {}
+
+  start(identity: VerifiedEntraIdentity, companyId: string, historyId: string) {
+    if (!this.pool) throw new ServiceUnavailableException();
+    return applyPostgresJobRun(
+      this.pool,
+      { ...identity, companyId },
+      {
+        type: 'start',
+        historyId,
+      },
+    );
+  }
+
+  finish(
+    identity: VerifiedEntraIdentity,
+    companyId: string,
+    historyId: string,
+    completionNote?: string | null,
+  ) {
+    if (!this.pool) throw new ServiceUnavailableException();
+    return applyPostgresJobRun(
+      this.pool,
+      { ...identity, companyId },
+      {
+        type: 'finish',
+        historyId,
+        completionNote,
+      },
+    );
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.pool?.end();
+  }
+}
