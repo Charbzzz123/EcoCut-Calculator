@@ -70,6 +70,18 @@ Assignment IDs are preserved, including for work with no linked CRM job. Employe
 
 The job start and finish transaction will be exercised through the app during PROD-4E, when the runtime uses the PostgreSQL stores.
 
+### Communications and held broadcasts
+
+Apply [005_communications.sql](../../server/postgres/migrations/005_communications.sql) in staging. Run preflight against the same coordinated backup used for Entries:
+
+```powershell
+npm.cmd run import:communications --prefix server -- --backup "<archive directory>" --company "<company UUID>" --source "<source id>"
+```
+
+Preflight verifies the archive, checks the chat and Broadcast schemas, checks links within the source, and reports record counts, required providers and the Communications checksum. The access administrator records the approved checksum and opaque account keys in `crm_communications.sources`. Configure a dedicated account for each required provider. Shared or mixed provider archives require a separate reconciliation plan.
+
+Repeat with `--apply` using the restricted Entries import connection. The import requires the same approved Entries snapshot and resolves CRM links by company and legacy client key. It preserves suppressions, chat cursors, read markers, usage and webhook event keys. Pending dispatch payloads go in a separate held archive. The import uses SQLite and PostgreSQL connections only. Runtime integration must keep held dispatches out of sending and require fresh operator review before any future release.
+
 ### General sequence
 
 1. **Freeze inputs.** Take a coordinated backup of all four SQLite stores and verify the manifest, hashes, schema versions and integrity. Record a stable source ID per originating installation, snapshot ID/hash, and an approved mapping from each source to one company. For a mixed source, require an explicit record-level mapping and verify every linked group. Never infer company from contact information, filenames or a default workspace.
