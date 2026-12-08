@@ -1,6 +1,6 @@
 # PostgreSQL migration plan
 
-DATA-4B · 2026-12-07 · Company access schema implemented in PROD-3B. The SQLite port is planned in PROD-4.
+DATA-4B · 2026-12-07 · Company access schema implemented in PROD-3B. PROD-4A adds the address usage import rehearsal.
 
 EcoCut and EcoAir share one PostgreSQL database per environment. Each business record belongs to a company, and each person uses one login with explicit memberships. This plan maps the [four SQLite stores](sqlite-inventory.md) to that design. [Company access boundaries](company-access-boundaries.md) cover who may use each operation.
 
@@ -33,6 +33,22 @@ To run the [company access checks](../../server/postgres/tests/company_access.sq
 Start and finish actions update the job, assignment, crew history and hours as one database transaction. Where Calendar or another provider also changes, record the correlated provider operation durably. Retry with a stable operation key and reconcile uncertain responses before trying again.
 
 ## Import and cutover
+
+### Address quota counters
+
+Apply [002_address_usage.sql](../../server/postgres/migrations/002_address_usage.sql) after the company access migration on a separate staging database. The access administrator registers each dedicated Google account in `crm_usage.address_accounts` with its company UUID, opaque account key, and stable legacy source ID. The account key identifies the provider account without storing its secret. This first slice supports one legacy source per account and dedicated accounts only. Resolve shared accounts and overlapping exports before activating PostgreSQL quota enforcement.
+
+Use a coordinated frozen backup made with the [SQLite backup runbook](../runbooks/sqlite-backup-restore.md). Run preflight from the repository root:
+
+```powershell
+npm.cmd run import:address-usage --prefix server -- --backup "<archive directory>" --company "<company UUID>" --account "<opaque key>" --source "<source id>"
+```
+
+Preflight checks the archive's four database checksums and integrity, then checks the address store schema and counter rows. It does not connect to PostgreSQL. For a synthetic rehearsal, load `ECOGRAND_ADDRESS_IMPORT_DATABASE_URL` from ignored local configuration and repeat with `--apply`. Its login must be able to assume `ecogrand_usage_import`, have no superuser or row security bypass privileges, and be separate from the app and access administrator credentials. The importer requires the preapproved binding. It compares the saved and restored counts and timestamps before committing. Replaying the same archive checks target values and returns unchanged. A different snapshot, existing untracked counters, or changed target rows require review. Failed batches roll back the counts and ledger together.
+
+The current app still reserves address requests in SQLite. This rehearsal creates PostgreSQL counters with runtime read isolation. Runtime writes and shared provider caps belong in the storage integration slice before any live provider traffic changes. Run `npm.cmd run test:storage-scripts --prefix server` for local checks. Set `ECOGRAND_PG_DISPOSABLE_TEST_URL` for the PostgreSQL integration case. That database must be disposable and named `ecogrand_test_*`.
+
+### General sequence
 
 1. **Freeze inputs.** Take a coordinated backup of all four SQLite stores and verify the manifest, hashes, schema versions and integrity. Record a stable source ID per originating installation, snapshot ID/hash, and an approved mapping from each source to one company. For a mixed source, require an explicit record-level mapping and verify every linked group. Never infer company from contact information, filenames or a default workspace.
 2. **Preflight in staging.** Read snapshots without writing to them. Reject unknown ownership, cross-company links, dangling references and unreadable values. Compare the legacy client grouping within each company, but surface collisions and conflicting contact details for explicit decisions before assigning stable IDs. Check provider links and overlapping counters against the confirmed account mapping from PROD-2A. Keep reports limited to counts, reason codes and opaque references.
