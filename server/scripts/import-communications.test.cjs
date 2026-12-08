@@ -328,16 +328,37 @@ test(
         { hours: 1.25, requests: 7, legacy_key: clientEmail },
       ]);
       await t.test(
-        'job start and finish commit together with crew changes',
+        'job run API checks identity and commits job and crew changes together',
         async () => {
           require('reflect-metadata');
           require('ts-node').register({
             project: join(__dirname, '..', 'tsconfig.json'),
             transpileOnly: true,
+            experimentalResolver: true,
           });
+          const { Module } = require('@nestjs/common');
+          const { Test } = require('@nestjs/testing');
+          const request = require('supertest');
+          const { generateKeyPair, SignJWT } = await import('jose');
+          const { publicKey, privateKey } = await generateKeyPair('RS256');
           const {
-            applyPostgresJobRun,
-          } = require('../src/employees/postgres-job-runs.ts');
+            EmployeesModule,
+          } = require('../src/employees/employees.module.ts');
+          const {
+            EmployeesRepository,
+          } = require('../src/employees/employees.repository.ts');
+          const { EntriesModule } = require('../src/entries/entries.module.ts');
+          const {
+            EntriesService,
+          } = require('../src/entries/entries.service.ts');
+          const {
+            EntraTokenVerifier,
+            extractBearerToken,
+            verifyAccessToken,
+          } = require('../src/auth/entra-token-verifier.ts');
+          const {
+            POSTGRES_JOB_RUN_POOL,
+          } = require('../src/employees/postgres-job-runs.service.ts');
           const scope = {
             companyId: company.companyId,
             issuer: 'urn:synthetic',
@@ -365,12 +386,17 @@ test(
           await admin.query('GRANT ecogrand_runtime TO ' + runtimeLogin);
           databaseUrl.username = runtimeLogin;
           const pool = new Pool({ connectionString: databaseUrl.href });
-          const start = { type: 'start', historyId: 'history' };
-          const finish = {
-            type: 'finish',
-            historyId: 'history',
-            completionNote: 'Finished',
-          };
+          const otherCompanyId = '00000000-0000-4000-8000-000000000004';
+          const audience = 'crm-job-test-api';
+          const issueToken = (subject, tokenAudience = audience) =>
+            new SignJWT({ scp: 'access_as_user' })
+              .setProtectedHeader({ alg: 'RS256' })
+              .setIssuer(scope.issuer)
+              .setSubject(subject)
+              .setAudience(tokenAudience)
+              .setExpirationTime('5m')
+              .sign(privateKey);
+          let app;
           const readRun = async () =>
             (
               await admin.query(`
@@ -381,26 +407,76 @@ test(
         `)
             ).rows[0];
           try {
-            await assert.rejects(
-              applyPostgresJobRun(
-                pool,
-                { ...scope, subject: 'unknown' },
-                start,
-              ),
-              { status: 403 },
+            await admin.query(
+              "INSERT INTO crm_access.companies VALUES ($1, 'test-air', 'Other test company')",
+              [otherCompanyId],
             );
-            const starts = await Promise.allSettled([
-              applyPostgresJobRun(pool, scope, start),
-              applyPostgresJobRun(pool, scope, start),
+            class FixtureEntriesModule {}
+            Module({
+              providers: [
+                {
+                  provide: EntriesService,
+                  useValue: { listEntries: () => [] },
+                },
+              ],
+              exports: [EntriesService],
+            })(FixtureEntriesModule);
+            const module = await Test.createTestingModule({
+              imports: [EmployeesModule],
+            })
+              .overrideModule(EntriesModule)
+              .useModule(FixtureEntriesModule)
+              .overrideProvider(EmployeesRepository)
+              .useValue({
+                loadSnapshot: async () => ({
+                  roster: [],
+                  hours: [],
+                  history: [],
+                }),
+              })
+              .overrideProvider(POSTGRES_JOB_RUN_POOL)
+              .useValue(pool)
+              .overrideProvider(EntraTokenVerifier)
+              .useValue({
+                verifyAuthorization: (header) =>
+                  verifyAccessToken(
+                    extractBearerToken(header),
+                    { issuer: scope.issuer },
+                    audience,
+                    async () => publicKey,
+                  ),
+              })
+              .compile();
+            app = module.createNestApplication({ logger: false });
+            await app.init();
+            const post = (action, token, companyId = scope.companyId) => {
+              const call = request(app.getHttpServer())
+                .post(
+                  `/employees/postgres/companies/${companyId}/history/history/${action}`,
+                )
+                .set('x-operator-role', 'owner');
+              return token ? call.auth(token, { type: 'bearer' }) : call;
+            };
+            const ownerToken = await issueToken(scope.subject);
+            const unknownToken = await issueToken('unknown');
+            const wrongAudienceToken = await issueToken(
+              scope.subject,
+              'other-api',
+            );
+            const scheduled = await readRun();
+            await post('start').expect(401);
+            await post('start', wrongAudienceToken).expect(401);
+            await post('start', unknownToken).expect(403);
+            await post('start', ownerToken, otherCompanyId).expect(403);
+            assert.deepEqual(await readRun(), scheduled);
+
+            const starts = await Promise.all([
+              post('start', ownerToken),
+              post('start', ownerToken),
             ]);
-            assert.deepEqual(starts.map((result) => result.status).sort(), [
-              'fulfilled',
-              'rejected',
-            ]);
-            assert.equal(
-              starts.find((result) => result.status === 'rejected').reason
-                .status,
-              409,
+            assert.deepEqual(
+              starts.map((result) => result.status).sort(),
+              [201, 409],
             );
             const running = await readRun();
             assert.equal(running.execution.status, 'running');
@@ -414,16 +490,25 @@ test(
             CREATE TRIGGER reject_test_hours BEFORE UPDATE ON crm_crew.hours
             FOR EACH ROW EXECUTE FUNCTION crm_crew.reject_test_hours();
           `);
-            await assert.rejects(
-              applyPostgresJobRun(pool, scope, finish),
-              /test hours failure/,
-            );
+            const finish = () =>
+              post('end', ownerToken).send({ completionNote: 'Finished' });
+            await finish().expect(500);
             assert.deepEqual(await readRun(), running);
             await admin.query(
               'DROP TRIGGER reject_test_hours ON crm_crew.hours',
             );
 
-            await applyPostgresJobRun(pool, scope, finish);
+            await admin.query(
+              'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
+              [scope.companyId, ownerId],
+            );
+            await finish().expect(403);
+            assert.deepEqual(await readRun(), running);
+            await admin.query(
+              'UPDATE crm_access.memberships SET revoked_at = NULL WHERE company_id = $1 AND user_id = $2',
+              [scope.companyId, ownerId],
+            );
+            await finish().expect(201);
             const completed = await readRun();
             assert.equal(completed.execution.status, 'completed');
             assert.equal(completed.status, 'completed');
@@ -433,16 +518,15 @@ test(
             );
             assert.equal(completed.hours.hours, completed.execution.totalHours);
             assert.equal(completed.execution.completionNote, 'Finished');
-            await assert.rejects(applyPostgresJobRun(pool, scope, finish), {
-              status: 409,
-            });
+            await finish().expect(409);
             assert.deepEqual(await readRun(), completed);
             assert.equal(
               (await pool.query('SELECT * FROM crm_entries.jobs')).rowCount,
               0,
             );
           } finally {
-            await pool.end();
+            if (app) await app.close();
+            else await pool.end();
           }
         },
       );
