@@ -168,7 +168,11 @@ test(
     const admin = new Client({ connectionString: testDatabaseUrl });
     await admin.connect();
     t.after(() => admin.end());
-    for (const name of ['001_company_access.sql', '002_address_usage.sql']) {
+    for (const name of [
+      '001_company_access.sql',
+      '002_address_usage.sql',
+      '006_address_reservations.sql',
+    ]) {
       await admin.query(
         readFileSync(
           join(__dirname, '..', 'postgres', 'migrations', name),
@@ -198,6 +202,10 @@ test(
       [ownerId],
     );
     await admin.query(
+      "INSERT INTO crm_access.identities (issuer, subject, user_id) VALUES ('urn:ecogrand:synthetic', 'address-usage', $1)",
+      [ownerId],
+    );
+    await admin.query(
       "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'owner')",
       [cut.companyId, ownerId],
     );
@@ -213,11 +221,14 @@ test(
       const client = new Client({ connectionString: url.toString() });
       await client.connect();
       t.after(() => client.end());
-      return client;
+      return { client, url };
     };
-    const importLogin = await createLogin('ecogrand_usage_import');
-    const secondImportLogin = await createLogin('ecogrand_usage_import');
-    const appLogin = await createLogin('ecogrand_runtime');
+    const { client: importLogin } = await createLogin('ecogrand_usage_import');
+    const { client: secondImportLogin } = await createLogin(
+      'ecogrand_usage_import',
+    );
+    const { client: appLogin, url: runtimeUrl } =
+      await createLogin('ecogrand_runtime');
     const cutSnapshot = readAddressSnapshot(
       await fixture(t, [['2026-12', 'autocomplete_requests', 400, updatedAt]]),
     );
@@ -305,6 +316,108 @@ test(
     await assert.rejects(
       appLogin.query('SELECT * FROM crm_usage.address_imports'),
       { code: '42501' },
+    );
+
+    await t.test(
+      'two application instances share the same quota',
+      async (t) => {
+        require('reflect-metadata');
+        require('ts-node').register({
+          project: join(__dirname, '..', 'tsconfig.json'),
+          transpileOnly: true,
+        });
+        const { Test } = require('@nestjs/testing');
+        const {
+          AddressesModule,
+        } = require('../src/addresses/addresses.module.ts');
+        const {
+          AddressesService,
+        } = require('../src/addresses/addresses.service.ts');
+        const {
+          AddressesUsageRepository,
+        } = require('../src/addresses/addresses.repository.ts');
+        const env = {
+          NODE_ENV: 'test',
+          ADDRESS_PROVIDER: 'google',
+          GOOGLE_MAPS_API_KEY: 'test-key',
+          ADDRESS_DETAILS_CAP_MONTHLY: '4',
+          ECOGRAND_SYNTHETIC_ADDRESS_DATABASE_URL: runtimeUrl.href,
+          ECOGRAND_SYNTHETIC_ADDRESS_COMPANY_ID: cut.companyId,
+          ECOGRAND_SYNTHETIC_ADDRESS_ACCOUNT_KEY: cut.accountKey,
+        };
+        for (const [name, value] of Object.entries(env)) {
+          const previous = process.env[name];
+          process.env[name] = value;
+          t.after(() => {
+            if (previous === undefined) delete process.env[name];
+            else process.env[name] = previous;
+          });
+        }
+        async function startModule() {
+          const module = await Test.createTestingModule({
+            imports: [AddressesModule],
+          }).compile();
+          t.after(() => module.close());
+          return module;
+        }
+        const first = await startModule();
+        const second = await startModule();
+        const provider = t.mock.method(global, 'fetch', async () =>
+          Response.json({
+            id: 'synthetic',
+            formattedAddress: '1 Example Street',
+          }),
+        );
+        const services = [
+          first.get(AddressesService),
+          second.get(AddressesService),
+        ];
+        const results = await Promise.all(
+          Array.from({ length: 12 }, (_, index) =>
+            services[index % 2].validate({ suggestionId: 'synthetic' }),
+          ),
+        );
+        assert.equal(
+          results.filter(({ status }) => status === 'quota_reached').length,
+          8,
+        );
+        assert.equal(provider.mock.callCount(), 4);
+        assert.equal(
+          (await services[1].getUsage()).counts.placeDetailsRequests,
+          4,
+        );
+        const store = first.get(AddressesUsageRepository);
+        assert.equal(
+          await store.tryReserveRequest(
+            '2026-12',
+            'autocomplete_requests',
+            401,
+          ),
+          true,
+        );
+        assert.equal(
+          await store.tryReserveRequest(
+            '2026-12',
+            'autocomplete_requests',
+            401,
+          ),
+          false,
+        );
+        assert.equal(
+          (await store.getMonthlyCounts('2026-12')).autocomplete_requests,
+          401,
+        );
+        process.env.ECOGRAND_SYNTHETIC_ADDRESS_COMPANY_ID = air.companyId;
+        process.env.ECOGRAND_SYNTHETIC_ADDRESS_ACCOUNT_KEY = air.accountKey;
+        const unauthorized = await startModule();
+        await assert.rejects(
+          unauthorized
+            .get(AddressesService)
+            .validate({ suggestionId: 'synthetic' }),
+          /Address usage account unavailable/,
+        );
+        assert.equal(provider.mock.callCount(), 4);
+      },
     );
 
     await admin.query(
