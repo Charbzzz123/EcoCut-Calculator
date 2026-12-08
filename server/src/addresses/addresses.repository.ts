@@ -12,8 +12,23 @@ interface UsageRow {
   readonly count: number;
 }
 
+export interface AddressUsageStore {
+  getMonthlyCounts(
+    monthKey: string,
+  ):
+    | Record<AddressUsageMetric, number>
+    | Promise<Record<AddressUsageMetric, number>>;
+  tryReserveRequest(
+    monthKey: string,
+    metric: AddressUsageMetric,
+    cap: number,
+  ): boolean | Promise<boolean>;
+}
+
 @Injectable()
-export class AddressesUsageRepository implements OnModuleDestroy {
+export class AddressesUsageRepository
+  implements AddressUsageStore, OnModuleDestroy
+{
   private readonly logger = new Logger(AddressesUsageRepository.name);
   private readonly dbPath = resolveSqlitePath(
     'address-usage.db',

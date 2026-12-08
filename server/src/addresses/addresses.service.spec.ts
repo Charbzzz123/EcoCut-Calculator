@@ -1,4 +1,4 @@
-import type { AddressesUsageRepository } from './addresses.repository';
+import type { AddressUsageStore } from './addresses.repository';
 import { Logger } from '@nestjs/common';
 import { AddressesService } from './addresses.service';
 import type { AddressUsageMetric } from './addresses.types';
@@ -8,7 +8,7 @@ interface MonthlyUsage {
   readonly place_details_requests: number;
 }
 
-class FakeAddressesUsageRepository {
+class FakeAddressesUsageRepository implements AddressUsageStore {
   private readonly store = new Map<string, MonthlyUsage>();
 
   getMonthlyCounts(monthKey: string): MonthlyUsage {
@@ -48,9 +48,7 @@ describe('AddressesService', () => {
     process.env.ADDRESS_AUTOCOMPLETE_CAP_MONTHLY = '10';
     process.env.ADDRESS_DETAILS_CAP_MONTHLY = '10';
     repository = new FakeAddressesUsageRepository();
-    service = new AddressesService(
-      repository as unknown as AddressesUsageRepository,
-    );
+    service = new AddressesService(repository);
   });
 
   it('returns too_short without calling provider', async () => {
@@ -65,9 +63,7 @@ describe('AddressesService', () => {
   it('returns quota_reached for autocomplete when cap is hit', async () => {
     process.env.ADDRESS_AUTOCOMPLETE_CAP_MONTHLY = '1';
     repository.tryReserveRequest(currentMonth, 'autocomplete_requests', 10);
-    service = new AddressesService(
-      repository as unknown as AddressesUsageRepository,
-    );
+    service = new AddressesService(repository);
 
     const fetchSpy = jest.spyOn(global, 'fetch');
     const response = await service.suggest('123 Main');
@@ -113,9 +109,7 @@ describe('AddressesService', () => {
 
   it('counts failed provider attempts and blocks later calls at the monthly cap', async () => {
     process.env.ADDRESS_AUTOCOMPLETE_CAP_MONTHLY = '1';
-    service = new AddressesService(
-      repository as unknown as AddressesUsageRepository,
-    );
+    service = new AddressesService(repository);
     const fetchSpy = jest
       .spyOn(global, 'fetch')
       .mockResolvedValue(new Response('provider unavailable', { status: 503 }));
@@ -152,9 +146,7 @@ describe('AddressesService', () => {
 
   it('reserves no usage when the provider is not configured', async () => {
     process.env.GOOGLE_MAPS_API_KEY = '';
-    service = new AddressesService(
-      repository as unknown as AddressesUsageRepository,
-    );
+    service = new AddressesService(repository);
     const response = await service.suggest('123 Main');
 
     expect(response.status).toBe('provider_unconfigured');
@@ -224,9 +216,7 @@ describe('AddressesService', () => {
 
   it('counts failed place-details attempts against the cap', async () => {
     process.env.ADDRESS_DETAILS_CAP_MONTHLY = '1';
-    service = new AddressesService(
-      repository as unknown as AddressesUsageRepository,
-    );
+    service = new AddressesService(repository);
     const fetchSpy = jest
       .spyOn(global, 'fetch')
       .mockResolvedValue(new Response('provider unavailable', { status: 503 }));

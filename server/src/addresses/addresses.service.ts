@@ -1,6 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { safeErrorCode } from '../logging/safe-error-code';
-import { AddressesUsageRepository } from './addresses.repository';
+import {
+  AddressesUsageRepository,
+  type AddressUsageStore,
+} from './addresses.repository';
 import type {
   AddressSuggestResponse,
   AddressSuggestion,
@@ -51,14 +54,17 @@ export class AddressesService {
     .toLowerCase();
   private readonly apiKey = (process.env.GOOGLE_MAPS_API_KEY ?? '').trim();
 
-  constructor(private readonly usageRepository: AddressesUsageRepository) {}
+  constructor(
+    @Inject(AddressesUsageRepository)
+    private readonly usageRepository: AddressUsageStore,
+  ) {}
 
   async suggest(
     rawQuery: string,
     sessionToken?: string,
   ): Promise<AddressSuggestResponse> {
     const query = rawQuery.trim();
-    const usage = this.getUsageSnapshot();
+    const usage = await this.getUsageSnapshot();
 
     if (query.length < 3) {
       return {
@@ -79,16 +85,16 @@ export class AddressesService {
     }
 
     if (
-      !this.usageRepository.tryReserveRequest(
+      !(await this.usageRepository.tryReserveRequest(
         usage.monthKey,
         'autocomplete_requests',
         usage.caps.autocompleteRequests,
-      )
+      ))
     ) {
       return {
         status: 'quota_reached',
         suggestions: [],
-        usage: this.getUsageSnapshot(),
+        usage: await this.getUsageSnapshot(usage.monthKey),
         message:
           'Monthly autocomplete cap reached. Address search is paused until reset.',
       };
@@ -118,7 +124,7 @@ export class AddressesService {
         return {
           status: 'provider_error',
           suggestions: [],
-          usage: this.getUsageSnapshot(),
+          usage: await this.getUsageSnapshot(usage.monthKey),
           message: 'Address provider returned an error while searching.',
         };
       }
@@ -129,7 +135,7 @@ export class AddressesService {
       return {
         status: 'ok',
         suggestions,
-        usage: this.getUsageSnapshot(),
+        usage: await this.getUsageSnapshot(usage.monthKey),
       };
     } catch (error) {
       this.logger.warn(
@@ -138,7 +144,7 @@ export class AddressesService {
       return {
         status: 'provider_error',
         suggestions: [],
-        usage: this.getUsageSnapshot(),
+        usage: await this.getUsageSnapshot(usage.monthKey),
         message: 'Unable to reach address provider.',
       };
     }
@@ -147,7 +153,7 @@ export class AddressesService {
   async validate(
     request: AddressValidateRequest,
   ): Promise<AddressValidateResponse> {
-    const usage = this.getUsageSnapshot();
+    const usage = await this.getUsageSnapshot();
     const suggestionId = request.suggestionId?.trim();
 
     if (!suggestionId) {
@@ -169,16 +175,16 @@ export class AddressesService {
     }
 
     if (
-      !this.usageRepository.tryReserveRequest(
+      !(await this.usageRepository.tryReserveRequest(
         usage.monthKey,
         'place_details_requests',
         usage.caps.placeDetailsRequests,
-      )
+      ))
     ) {
       return {
         verified: false,
         status: 'quota_reached',
-        usage: this.getUsageSnapshot(),
+        usage: await this.getUsageSnapshot(usage.monthKey),
         message: 'Monthly address details cap reached. Try again after reset.',
       };
     }
@@ -208,7 +214,7 @@ export class AddressesService {
         return {
           verified: false,
           status: 'provider_error',
-          usage: this.getUsageSnapshot(),
+          usage: await this.getUsageSnapshot(usage.monthKey),
           message: 'Address provider returned an error during validation.',
         };
       }
@@ -220,7 +226,7 @@ export class AddressesService {
         return {
           verified: false,
           status: 'invalid',
-          usage: this.getUsageSnapshot(),
+          usage: await this.getUsageSnapshot(usage.monthKey),
           message: 'Selected address is incomplete. Pick a full civic address.',
         };
       }
@@ -228,7 +234,7 @@ export class AddressesService {
       return {
         verified: true,
         status: 'verified',
-        usage: this.getUsageSnapshot(),
+        usage: await this.getUsageSnapshot(usage.monthKey),
         normalizedAddress: normalized,
       };
     } catch (error) {
@@ -236,13 +242,13 @@ export class AddressesService {
       return {
         verified: false,
         status: 'provider_error',
-        usage: this.getUsageSnapshot(),
+        usage: await this.getUsageSnapshot(usage.monthKey),
         message: 'Unable to reach address provider for validation.',
       };
     }
   }
 
-  getUsage(): AddressUsageSnapshot {
+  getUsage(): Promise<AddressUsageSnapshot> {
     return this.getUsageSnapshot();
   }
 
@@ -352,9 +358,11 @@ export class AddressesService {
     return component?.shortText?.trim() ?? component?.longText?.trim() ?? '';
   }
 
-  private getUsageSnapshot(): AddressUsageSnapshot {
-    const monthKey = this.currentMonthKey();
-    const countsByMetric = this.usageRepository.getMonthlyCounts(monthKey);
+  private async getUsageSnapshot(
+    monthKey = this.currentMonthKey(),
+  ): Promise<AddressUsageSnapshot> {
+    const countsByMetric =
+      await this.usageRepository.getMonthlyCounts(monthKey);
     const capsByMetricName = this.readMetricCapsByMetricName();
 
     const counts: AddressUsageCounts = {
