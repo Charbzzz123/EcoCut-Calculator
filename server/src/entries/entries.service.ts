@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Inject,
   BadRequestException,
   ConflictException,
   Logger,
@@ -65,7 +66,11 @@ export class EntriesService implements OnModuleInit {
   private clients = new Map<string, ClientSummary>();
 
   constructor(
-    private readonly repository: EntriesRepository,
+    @Inject(EntriesRepository)
+    private readonly repository: Pick<
+      EntriesRepository,
+      'loadEntries' | 'saveEntries'
+    >,
     @Optional()
     private readonly chats?: CommunicationsChatsService,
   ) {}

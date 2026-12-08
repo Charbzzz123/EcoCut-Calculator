@@ -5,7 +5,7 @@ const { tmpdir } = require('node:os');
 const { dirname, join } = require('node:path');
 const { test } = require('node:test');
 const Database = require('better-sqlite3');
-const { Client } = require('pg');
+const { Client, Pool } = require('pg');
 const { createBackup } = require('./sqlite-archive.cjs');
 const { readCommunicationsSnapshot } = require('./communications-snapshot.cjs');
 const { importCommunications } = require('./import-communications.cjs');
@@ -60,12 +60,29 @@ function seedWorkflowStore(db, name) {
             status: 'active',
           },
         ],
-        history: [],
+        history: [
+          {
+            id: 'history',
+            employeeId: 'worker',
+            jobEntryId: 'job',
+            assignmentId: 'assignment',
+            status: 'scheduled',
+            hoursWorked: 0,
+            linkedHoursEntryId: 'hours',
+            siteLabel: 'Example site',
+            address: '1 Example St',
+            scheduledStart: archiveDate,
+            scheduledEnd: '2026-01-04T11:00:00Z',
+          },
+        ],
         hours: [
           {
             id: 'hours',
             employeeId: 'worker',
             jobEntryId: 'job',
+            assignmentId: 'assignment',
+            historyEntryId: 'history',
+            source: 'assignment',
             hours: 1.25,
             workDate: '2026-01-04',
             updatedAt: archiveDate,
@@ -193,6 +210,7 @@ test(
     const suffix = randomBytes(6).toString('hex');
     const name = 'ecogrand_test_comms_' + suffix;
     const login = 'fixture_comms_' + suffix;
+    const runtimeLogin = 'fixture_job_' + suffix;
     const password = randomBytes(24).toString('hex');
     let admin;
     let writer;
@@ -208,6 +226,7 @@ test(
         '003_entries.sql',
         '004_crew.sql',
         '005_communications.sql',
+        '007_job_run_transactions.sql',
       ]) {
         await admin.query(
           readFileSync(
@@ -308,6 +327,125 @@ test(
       assert.deepEqual(linked.rows, [
         { hours: 1.25, requests: 7, legacy_key: clientEmail },
       ]);
+      await t.test(
+        'job start and finish commit together with crew changes',
+        async () => {
+          require('reflect-metadata');
+          require('ts-node').register({
+            project: join(__dirname, '..', 'tsconfig.json'),
+            transpileOnly: true,
+          });
+          const {
+            applyPostgresJobRun,
+          } = require('../src/employees/postgres-job-runs.ts');
+          const scope = {
+            companyId: company.companyId,
+            issuer: 'urn:synthetic',
+            subject: 'job-owner',
+          };
+          const ownerId = '00000000-0000-4000-8000-000000000003';
+          await admin.query('INSERT INTO crm_access.users (id) VALUES ($1)', [
+            ownerId,
+          ]);
+          await admin.query(
+            'INSERT INTO crm_access.identities VALUES ($1, $2, $3)',
+            [scope.issuer, scope.subject, ownerId],
+          );
+          await admin.query(
+            "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'owner')",
+            [scope.companyId, ownerId],
+          );
+          await admin.query(
+            'CREATE ROLE ' +
+              runtimeLogin +
+              " LOGIN PASSWORD '" +
+              password +
+              "'",
+          );
+          await admin.query('GRANT ecogrand_runtime TO ' + runtimeLogin);
+          databaseUrl.username = runtimeLogin;
+          const pool = new Pool({ connectionString: databaseUrl.href });
+          const start = { type: 'start', historyId: 'history' };
+          const finish = {
+            type: 'finish',
+            historyId: 'history',
+            completionNote: 'Finished',
+          };
+          const readRun = async () =>
+            (
+              await admin.query(`
+          SELECT j.execution, h.status, h.legacy_record AS history, w.legacy_record AS hours
+          FROM crm_entries.jobs j
+          JOIN crm_crew.history h ON (h.company_id, h.job_id) = (j.company_id, j.opportunity_id)
+          JOIN crm_crew.hours w ON (w.company_id, w.history_id) = (h.company_id, h.id)
+        `)
+            ).rows[0];
+          try {
+            await assert.rejects(
+              applyPostgresJobRun(
+                pool,
+                { ...scope, subject: 'unknown' },
+                start,
+              ),
+              { status: 403 },
+            );
+            const starts = await Promise.allSettled([
+              applyPostgresJobRun(pool, scope, start),
+              applyPostgresJobRun(pool, scope, start),
+            ]);
+            assert.deepEqual(starts.map((result) => result.status).sort(), [
+              'fulfilled',
+              'rejected',
+            ]);
+            assert.equal(
+              starts.find((result) => result.status === 'rejected').reason
+                .status,
+              409,
+            );
+            const running = await readRun();
+            assert.equal(running.execution.status, 'running');
+            assert.equal(running.history.runStartedAt, running.hours.clockInAt);
+            assert.equal(running.execution.startedAt, running.hours.clockInAt);
+
+            await admin.query(`
+            CREATE FUNCTION crm_crew.reject_test_hours() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'test hours failure'; END;
+            $$;
+            CREATE TRIGGER reject_test_hours BEFORE UPDATE ON crm_crew.hours
+            FOR EACH ROW EXECUTE FUNCTION crm_crew.reject_test_hours();
+          `);
+            await assert.rejects(
+              applyPostgresJobRun(pool, scope, finish),
+              /test hours failure/,
+            );
+            assert.deepEqual(await readRun(), running);
+            await admin.query(
+              'DROP TRIGGER reject_test_hours ON crm_crew.hours',
+            );
+
+            await applyPostgresJobRun(pool, scope, finish);
+            const completed = await readRun();
+            assert.equal(completed.execution.status, 'completed');
+            assert.equal(completed.status, 'completed');
+            assert.equal(
+              completed.hours.clockOutAt,
+              completed.execution.endedAt,
+            );
+            assert.equal(completed.hours.hours, completed.execution.totalHours);
+            assert.equal(completed.execution.completionNote, 'Finished');
+            await assert.rejects(applyPostgresJobRun(pool, scope, finish), {
+              status: 409,
+            });
+            assert.deepEqual(await readRun(), completed);
+            assert.equal(
+              (await pool.query('SELECT * FROM crm_entries.jobs')).rowCount,
+              0,
+            );
+          } finally {
+            await pool.end();
+          }
+        },
+      );
       assert.equal(
         (await writer.query('SELECT * FROM crm_communications.records'))
           .rowCount,
@@ -326,6 +464,7 @@ test(
         if (admin) await admin.end();
         await control.query('DROP DATABASE IF EXISTS ' + name);
         await control.query('DROP ROLE IF EXISTS ' + login);
+        await control.query('DROP ROLE IF EXISTS ' + runtimeLogin);
       } finally {
         await control.end();
       }
