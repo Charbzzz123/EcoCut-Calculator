@@ -56,6 +56,14 @@ Employees already has an hourly rate on the profile, clock records, and crew hou
 
 **Labor cost and cash flow answer different questions.** For example, CAD 1,000 gross with CAD 200 withheld and CAD 100 employer contributions gives CAD 1,100 labor cost before other benefits. Cash out is CAD 800 on payday and CAD 300 when remitted. The CAD 200 employee withholding is already included in gross wages. Keep employee reimbursements separate from wages and use them to settle the original expense. Payroll calculations, filings, pay slips, and money movement stay with the external payroll system in the proposed first version. [CRA payroll guide](https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/t4001/employers-guide-payroll-deductions-remittances.html) · [Revenu Québec deductions and contributions](https://www.revenuquebec.ca/en/businesses/source-deductions-and-employer-contributions/calculating-source-deductions-and-contributions/)
 
+### Payroll demo
+
+Open **Finance → Open Payroll demo** in development. Choose a sample company and employee to add rates with effective dates, review daily hours, and flag missing rates. Approved hours retain their original rate. Hourly estimates show job and overhead costs separately. Salary is recorded per pay frequency and stays out of the hourly estimate.
+
+Enter a fictional provider statement after approving the recorded hours for that period. The review locks the dates. Record the dates of net pay and remittance separately to see what remains outstanding. For CAD 1,000 gross, CAD 200 withheld and CAD 100 in employer contributions, the labor cost is CAD 1,100. Recording CAD 800 of net pay leaves CAD 300 outstanding.
+
+The demo resets on reload. Live employee records, authorization, overnight shift review, payroll corrections, and provider integration remain future work.
+
 ## Equipment and maintenance
 
 - **Register the asset.** Keep company, asset tag, name, type, make/model, optional serial or VIN, acquisition date and cost, vendor, location, and warranty expiry. Use a unique asset tag within each company. Attach an acquisition receipt or link the existing expense. Track rentals separately from owned equipment.
