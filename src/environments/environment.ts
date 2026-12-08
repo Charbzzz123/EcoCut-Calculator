@@ -1,5 +1,14 @@
-export const environment = {
+import type { Environment } from './environment.types';
+
+export const environment: Environment = {
   production: true,
   apiBaseUrl: '/api',
   enforceVerifiedAddress: false,
-} as const;
+  entra: {
+    enabled: false,
+    clientId: '',
+    authority: '',
+    knownAuthority: '',
+    apiScope: '',
+  },
+};

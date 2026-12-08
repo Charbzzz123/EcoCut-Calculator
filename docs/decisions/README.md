@@ -5,7 +5,7 @@ Record one consequential decision per file. Use [the template](0000-template.md)
 | ADR                                         | Status                                         | Question                                                |
 | ------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------- |
 | [0002](0002-cloud-run-neon.md)              | Selected for pilot                             | Cloud Run deployment and Neon PostgreSQL                |
-| [0003](0003-microsoft-entra-external-id.md) | Selected; tenant setup and implementation open | Entra External ID, identity boundary, and PROD-3 slices |
+| [0003](0003-microsoft-entra-external-id.md) | Selected; test tenant configured, implementation in progress | Entra External ID, identity boundary, and PROD-3 slices |
 
 [Archived decisions](../history/README.md)
 

@@ -1,0 +1,44 @@
+<main class="auth-test" aria-labelledby="auth-test-title">
+  <section class="auth-card">
+    <div class="auth-brand" aria-label="EcoGrand CRM">
+      <span class="auth-brand__mark" aria-hidden="true">E</span>
+      <span>EcoGrand CRM</span>
+    </div>
+
+    <p class="auth-eyebrow">LOCAL DEVELOPMENT CHECK</p>
+    <h1 id="auth-test-title">Sign-in connection</h1>
+    <p class="auth-copy">
+      Check that Entra can sign you in and that the API accepts its access token.
+      This test does not open company data.
+    </p>
+
+    @if (state() === 'checking') {
+      <p class="auth-status" role="status">Preparing sign-in…</p>
+    } @else if (state() === 'verifying') {
+      <p class="auth-status" role="status">Checking your access token…</p>
+    } @else if (state() === 'verified') {
+      <div class="auth-result auth-result--success" role="status">
+        <span class="auth-result__icon" aria-hidden="true">✓</span>
+        <div>
+          <strong>API verified your sign-in</strong>
+          <p>{{ accountName() }}</p>
+        </div>
+      </div>
+      <button class="auth-button auth-button--secondary" type="button" (click)="signOut()">
+        Sign out
+      </button>
+    } @else if (state() === 'signed-out') {
+      <p class="auth-status" role="status">Ready to sign in.</p>
+      <button class="auth-button" type="button" (click)="signIn()">
+        Sign in with Entra
+      </button>
+    } @else {
+      <p class="auth-result auth-result--error" role="alert">{{ errorMessage() }}</p>
+      <button class="auth-button" type="button" (click)="signIn()">
+        Try sign-in again
+      </button>
+    }
+
+    <p class="auth-footnote">Local test only · No customer records are accessed</p>
+  </section>
+</main>

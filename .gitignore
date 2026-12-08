@@ -44,6 +44,7 @@ __screenshots__/
 ecocut-calendar-link-*.json
 secrets/
 .env
+/server/entra-proof.env
 server/node_modules/
 # Keep legacy database copies ignored after the path migration.
 server/server/data/

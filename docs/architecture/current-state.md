@@ -29,7 +29,7 @@ flowchart LR
 
 ## Production constraints visible in code
 
-1. `server/src/main.ts` creates a Nest app and listens on a port; it does not establish operator authentication. Employee endpoints accept a client-supplied `x-operator-role` header. Treat this as a demo role switch, not production authorization. Do not expose write endpoints to the public until identity and server-side permissions are implemented and verified.
+1. `server/src/main.ts` blocks production startup until authentication, company authorization, and isolation are complete. The local-only `/auth/proof` endpoint validates an Entra access token, but it does not protect other API routes or grant company access. Employee endpoints still accept a client-supplied `x-operator-role` header in development; treat it as a demo role switch, not production authorization.
 2. SQLite files need persistent storage, a single-writer deployment plan, verified online backups, and tested restore. Ephemeral service filesystems cannot be the source of truth. Manual verified backup/restore commands are in the [SQLite runbook](../runbooks/sqlite-backup-restore.md); scheduling, encryption, retention, and an offsite destination still need hosting decisions.
 3. Employee demo records are seeded only in non-production environments; an empty production employees database starts empty. Each database path can be overridden through environment variables.
 4. There is no declared production deployment, global request validation policy, or centralized telemetry in this repository. A one-time SQLite path migration command is documented in the [Quo Chats runbook](../runbooks/quo-chats.md).
