@@ -62,6 +62,14 @@ After reviewing ownership, the access administrator inserts the approved company
 
 Client IDs are deterministic within the company, with the original client key preserved for Communications. Opportunities retain their legacy entry ID and original entry record, including quote configuration, labels and notes. Crew migration resolves `jobEntryId` to `crm_entries.jobs.opportunity_id` within the same company. Accepted entries get jobs even without a date. Reopened entries retain jobs if execution or crew links exist. Past schedules do not imply completion. The app connects to PostgreSQL in the storage integration step.
 
+### Roster, assignments and hours
+
+Apply [004_crew.sql](../../server/postgres/migrations/004_crew.sql) after the Entries migration in staging. Run the same Entries command with an additional `--crew` flag. Preflight checks the roster, assignments, history and hours without connecting to PostgreSQL. Add `--apply` after importing Entries from the same approved backup. The crew import checks that the company, source and checksum match the Entries import.
+
+Assignment IDs are preserved, including for work with no linked CRM job. Employee, job, assignment, continuity and hours references stay within the company. Rates and hours use exact PostgreSQL numeric columns. The legacy records preserve original timestamps, labels, notes and statuses for reconciliation. The import verifies every row and commits the roster, assignments, history, hours and ledger together. A retry verifies the same records again.
+
+The job start and finish transaction will be exercised through the app during PROD-4E, when the runtime uses the PostgreSQL stores.
+
 ### General sequence
 
 1. **Freeze inputs.** Take a coordinated backup of all four SQLite stores and verify the manifest, hashes, schema versions and integrity. Record a stable source ID per originating installation, snapshot ID/hash, and an approved mapping from each source to one company. For a mixed source, require an explicit record-level mapping and verify every linked group. Never infer company from contact information, filenames or a default workspace.
