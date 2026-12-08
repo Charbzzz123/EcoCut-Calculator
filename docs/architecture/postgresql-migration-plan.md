@@ -1,8 +1,18 @@
 # PostgreSQL migration plan
 
-DATA-4B · 2026-12-07 · Proposed design for PROD-3B and PROD-4
+DATA-4B · 2026-12-07 · Company access schema implemented in PROD-3B. The SQLite port is planned in PROD-4.
 
 EcoCut and EcoAir share one PostgreSQL database per environment. Each business record belongs to a company, and each person uses one login with explicit memberships. This plan maps the [four SQLite stores](sqlite-inventory.md) to that design. [Company access boundaries](company-access-boundaries.md) cover who may use each operation.
+
+## Company access schema
+
+Apply [001_company_access.sql](../../server/postgres/migrations/001_company_access.sql) once per database as the migration owner with permission to create group roles. Use PostgreSQL 17 for the reference environment. Give the API a separate login that inherits `ecogrand_runtime` and has no table ownership, role administration, row security bypass, or membership in the migration or access administration roles. Reserve `ecogrand_access_admin` for the separate membership administration path. Company owner and employee roles are company-specific records. They do not confer access administration.
+
+Each user can have one or more explicit identity links. Verified issuer and subject identify a login. A user can have different roles in different companies. Revoking a membership removes access to that company. Disabling a user removes access to all companies.
+
+For a protected operation, start a transaction, then set `crm.identity_issuer` and `crm.identity_subject` from the verified access token, and `crm.company_id` from the requested company. Bind each value as a query parameter and pass `true` as the third argument to PostgreSQL's `set_config` so it lasts only for that transaction. Execute the queries on the same connection. Use `crm_access.active_company_role(company_id)` to check membership and enforce operation permissions. Row policies enforce the selected company on reads and writes for tables that adopt the helper. The context variables depend on a trusted API connection. Never expose arbitrary SQL or allow requests to supply identity claims directly. Workspace listing across companies needs a separate, narrowly scoped read path in PROD-3D.
+
+To run the [company access checks](../../server/postgres/tests/company_access.sql), apply the migration in a **disposable** database, then run the fixture with `psql -X -v ON_ERROR_STOP=1 -f server/postgres/tests/company_access.sql` as a test administrator that can assume both group roles. The fixture creates synthetic companies, users and job rows and checks company reads and writes, membership changes, disabled users, issuer matching, and clearing context after commit and rollback. It leaves its test data in that database. PostgreSQL is not yet wired into the running application.
 
 ## Ownership and keys
 
