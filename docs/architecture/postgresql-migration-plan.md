@@ -70,7 +70,7 @@ Apply [004_crew.sql](../../server/postgres/migrations/004_crew.sql) after the En
 
 Assignment IDs are preserved, including for work with no linked CRM job. Employee, job, assignment, continuity and hours references stay within the company. Rates and hours use exact PostgreSQL numeric columns. The legacy records preserve original timestamps, labels, notes and statuses for reconciliation. The import verifies every row and commits the roster, assignments, history, hours and ledger together. A retry verifies the same records again.
 
-The job start and finish transaction will be exercised through the app during PROD-4E, when the runtime uses the PostgreSQL stores.
+The synthetic job run rehearsal applies [007_job_run_transactions.sql](../../server/postgres/migrations/007_job_run_transactions.sql) and runs the existing Start and Finish rules against imported PostgreSQL records. The transaction serializes run changes per company and saves job execution, crew history, roster activity, and linked hours together. The rehearsal covers concurrent starts and rollback after an hours write fails. The workflow still needs to be connected to the authenticated API and its company scope.
 
 ### Communications and held broadcasts
 
