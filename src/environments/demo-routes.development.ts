@@ -2,6 +2,14 @@ import type { Routes } from '@angular/router';
 
 export const demoRoutes: Routes = [
   {
+    path: 'finances/payroll',
+    loadComponent: () =>
+      import('../app/features/finances/payroll/payroll-preview.component.js').then(
+        (m) => m.PayrollPreviewComponent,
+      ),
+    title: 'EcoCut | Payroll demo',
+  },
+  {
     path: 'finances/equipment',
     loadComponent: () =>
       import('../app/features/finances/equipment/equipment-preview.component.js').then(

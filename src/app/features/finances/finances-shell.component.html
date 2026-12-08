@@ -35,6 +35,13 @@
       </div>
       <app-back-chip routerLink="/finances/equipment" label="Open Equipment demo" />
     </section>
+    <section class="finance-state" aria-labelledby="payroll-preview-heading">
+      <div>
+        <h2 id="payroll-preview-heading">Payroll review</h2>
+        <p>Review sample hours, pay history, and provider statements.</p>
+      </div>
+      <app-back-chip routerLink="/finances/payroll" label="Open Payroll demo" />
+    </section>
   }
 
   @if (loadState() === 'loading') {

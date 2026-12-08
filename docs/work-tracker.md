@@ -211,8 +211,8 @@ Scope approved for phased work. Keep the existing pre-tenant task order for prod
 | 3 | FIN-4 | Complete for synthetic work. FIN-3 | Contracts demo in Finance and a shortcut from accepted jobs. Uses fictional data and shared balance rules. Live finance remains gated on PROD-3E |
 | 4 | FIN-5 | Complete for synthetic work. FIN-3 and FIN-4 | Paid expenses, job links, vendor credits, reversals, and company scoped sample receipt views. Live records and receipt files require PROD-3E and verified storage/privacy controls |
 | 5 | FIN-6 | Complete for synthetic work. FIN-5 | Equipment register, maintenance history with expense links, status history, and separately recorded sale payments |
-| 6 | FIN-7 | Ready for synthetic work. FIN-5 | Add effective-dated hourly and salary records, approve hours, and reconcile external payroll. Check confidentiality and show missing rate evidence. Move no money |
-| 7 | FIN-8 | Queued. FIN-5 through FIN-7 | Add bills, split receipts, reimbursements, service reminders, and monthly exports. Reconcile payments and transfers without counting spending twice |
+| 6 | FIN-7 | Complete for synthetic work. FIN-5 | Effective dates for pay rates, hours approval, locked provider statement review, and separate net pay and remittance records. Live payroll access remains gated |
+| 7 | FIN-8 | Ready for synthetic work. FIN-5 through FIN-7 | Add bills, split receipts, reimbursements, service reminders, and monthly exports. Reconcile payments and transfers without counting spending twice |
 | 8 | FIN-9 | Queued. FIN-6 through FIN-8 | Add job contribution, season comparisons, and equipment cost reports. Explain incomplete totals and link them to source records |
 
 ## In Progress / Backlog

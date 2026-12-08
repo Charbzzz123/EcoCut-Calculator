@@ -1,0 +1,263 @@
+<main class="finance-shell" aria-labelledby="payroll-heading">
+  <article class="finance-hero">
+    <app-brand-banner />
+    <header class="finance-hero__header">
+      <div class="finance-hero__copy">
+        <p class="eyebrow">Finance · Demo</p>
+        <h1 id="payroll-heading">Payroll review</h1>
+        <p class="subtitle">
+          Review fictional hours and compare them with a sample provider statement. Changes reset on
+          reload.
+        </p>
+      </div>
+      <app-back-chip routerLink="/finances" label="Back to Finance" />
+    </header>
+  </article>
+
+  <section class="finance-state finance-preview-panel" aria-label="Payroll workspace">
+    <div class="finance-preview-filters">
+      <label
+        >Sample company
+        <select #workspace [value]="company()" (change)="switchCompany(workspace.value)">
+          <option value="ecocut">EcoCut</option>
+          <option value="ecoair">EcoAir</option>
+        </select>
+      </label>
+      <label
+        >Sample employee
+        <select #staff [value]="selected()" (change)="selectEmployee(staff.value)">
+          @for (person of people(); track person.id) {
+            <option [value]="person.id">{{ person.name }}</option>
+          }
+        </select>
+      </label>
+    </div>
+    <p class="finance-preview-feedback" role="status">{{ message() }}</p>
+  </section>
+
+  @if (employee(); as person) {
+    <section class="finance-state finance-preview-panel" aria-labelledby="rates-heading">
+      <h2 id="rates-heading">Pay history</h2>
+      <ul class="finance-preview-history">
+        @for (item of person.rates; track item.on) {
+          <li>
+            <strong>{{ item.kind }} · {{ money(item.cents) }}</strong
+            ><span>Effective {{ item.on }}</span>
+          </li>
+        } @empty {
+          <li>No pay rate on file.</li>
+        }
+      </ul>
+      <form class="finance-preview-form" [formGroup]="rate" (ngSubmit)="saveRate()" novalidate>
+        <label
+          >Pay type
+          <select formControlName="kind">
+            @for (kind of payTypes; track kind) {
+              <option [value]="kind">{{ kind }}</option>
+            }
+          </select>
+        </label>
+        <label>Effective date <input type="date" formControlName="on" required /></label>
+        <label
+          >Rate or salary amount (CAD) <input formControlName="amount" inputmode="decimal" required
+        /></label>
+        <button class="finance-button finance-preview-primary" type="submit">Save pay rate</button>
+        @if (error()?.action === 'rate') {
+          <p class="finance-inline-error" role="alert">{{ error()?.text }}</p>
+        }
+      </form>
+    </section>
+
+    <section class="finance-state finance-preview-panel" aria-labelledby="hours-heading">
+      <h2 id="hours-heading">Hours to review</h2>
+      @for (item of shifts(); track item.id) {
+        <article class="finance-preview-row">
+          <div>
+            <h3>{{ item.on }}</h3>
+            <p>{{ item.start }} to {{ item.end }} · {{ item.allocation }}</p>
+            @if (item.approved; as approved) {
+              <p>
+                Approved ·
+                {{
+                  approved.estimate === null
+                    ? 'Covered by salary'
+                    : money(approved.estimate) + ' estimated base pay'
+                }}
+              </p>
+            } @else if (!item.rate) {
+              <p>Missing pay rate</p>
+            } @else {
+              <p>Awaiting approval · {{ item.rate.kind }} {{ money(item.rate.cents) }}</p>
+            }
+          </div>
+          @if (!item.approved && item.rate) {
+            <button
+              type="button"
+              class="finance-button"
+              [attr.aria-label]="'Approve hours for ' + item.on + ' at ' + item.start"
+              (click)="approve(item.id)"
+            >
+              Approve hours
+            </button>
+          }
+        </article>
+      } @empty {
+        <p>No hours recorded for this employee.</p>
+      }
+      @if (error()?.action === 'approval') {
+        <p class="finance-inline-error" role="alert">{{ error()?.text }}</p>
+      }
+      <form class="finance-preview-form" [formGroup]="shift" (ngSubmit)="saveShift()" novalidate>
+        <label>Work date <input type="date" formControlName="on" required /></label>
+        <label>Start time <input type="time" formControlName="start" required /></label>
+        <label>End time <input type="time" formControlName="end" required /></label>
+        <label
+          >Cost allocation
+          <select formControlName="allocation">
+            <option>Job</option>
+            <option>Overhead</option>
+          </select></label
+        >
+        <button class="finance-button finance-preview-primary" type="submit">Add hours</button>
+        @if (error()?.action === 'shift') {
+          <p class="finance-inline-error" role="alert">{{ error()?.text }}</p>
+        }
+      </form>
+    </section>
+  }
+
+  <section class="finance-state finance-preview-panel" aria-labelledby="statement-heading">
+    <h2 id="statement-heading">Review a provider statement</h2>
+    <p>
+      Enter the amounts reported by the provider. Saving locks the period after all recorded hours
+      are approved.
+    </p>
+    <form class="finance-preview-form" [formGroup]="review" (ngSubmit)="reconcile()" novalidate>
+      <label>Period start <input type="date" formControlName="from" required /></label>
+      <label>Period end <input type="date" formControlName="through" required /></label>
+      <label
+        >Statement reference <input formControlName="reference" maxlength="100" required
+      /></label>
+      <label>Gross pay (CAD) <input formControlName="gross" inputmode="decimal" required /></label>
+      <label
+        >Employee withholdings (CAD) <input formControlName="withheld" inputmode="decimal" required
+      /></label>
+      <label
+        >Employer contributions (CAD)
+        <input formControlName="employer" inputmode="decimal" required
+      /></label>
+      <button class="finance-button finance-preview-primary" type="submit">
+        Save and lock review
+      </button>
+      @if (error()?.action === 'review') {
+        <p class="finance-inline-error" role="alert">{{ error()?.text }}</p>
+      }
+    </form>
+  </section>
+
+  <section class="finance-state finance-preview-panel" aria-labelledby="reviewed-heading">
+    <h2 id="reviewed-heading">Reviewed payroll</h2>
+    @for (item of reviews(); track item.id) {
+      <article class="finance-preview-row">
+        <div>
+          <h3>{{ item.reference }}</h3>
+          <p>{{ item.from }} to {{ item.through }} · Locked</p>
+        </div>
+        <button
+          class="finance-button"
+          type="button"
+          [attr.aria-label]="'Details for ' + item.reference"
+          [attr.aria-expanded]="selectedReview() === item.id"
+          (click)="selectReview(selectedReview() === item.id ? '' : item.id)"
+        >
+          Details
+        </button>
+      </article>
+      @if (selectedReview() === item.id) {
+        <section
+          class="finance-state finance-preview-panel"
+          [attr.aria-label]="item.reference + ' details'"
+        >
+          <dl class="finance-preview-stats">
+            <div>
+              <dt>Gross pay</dt>
+              <dd>{{ money(item.gross) }}</dd>
+            </div>
+            <div>
+              <dt>Withholdings</dt>
+              <dd>{{ money(item.withheld) }}</dd>
+            </div>
+            <div>
+              <dt>Employer contributions</dt>
+              <dd>{{ money(item.employer) }}</dd>
+            </div>
+            <div>
+              <dt>Labor cost</dt>
+              <dd>{{ money(item.totals.labor) }}</dd>
+            </div>
+            <div>
+              <dt>Net pay</dt>
+              <dd>{{ money(item.totals.net) }}</dd>
+            </div>
+            <div>
+              <dt>Remittance</dt>
+              <dd>{{ money(item.totals.remittance) }}</dd>
+            </div>
+            <div>
+              <dt>Cash paid</dt>
+              <dd>{{ money(item.totals.cash) }}</dd>
+            </div>
+            <div>
+              <dt>Outstanding</dt>
+              <dd>{{ money(item.totals.outstanding) }}</dd>
+            </div>
+          </dl>
+          <p>
+            Approved hourly estimates · Job {{ money(item.estimate.job) }} · Overhead
+            {{ money(item.estimate.overhead) }}. Salary is included in the provider's gross pay.
+          </p>
+          <p>
+            Net pay
+            {{
+              item.payday ? 'recorded on ' + item.payday : item.totals.net ? 'pending' : 'not due'
+            }}
+            · Remittance
+            {{
+              item.remittance
+                ? 'recorded on ' + item.remittance
+                : item.totals.remittance
+                  ? 'pending'
+                  : 'not due'
+            }}
+          </p>
+          @if (item.totals.outstanding > 0) {
+            <div class="finance-preview-form" [formGroup]="settlement">
+              <label
+                >External payment date <input type="date" formControlName="on" required
+              /></label>
+              @if (!item.payday && item.totals.net) {
+                <button type="button" class="finance-button" (click)="settle(item.id, 'payday')">
+                  Record net pay
+                </button>
+              }
+              @if (!item.remittance && item.totals.remittance) {
+                <button
+                  type="button"
+                  class="finance-button"
+                  (click)="settle(item.id, 'remittance')"
+                >
+                  Record remittance
+                </button>
+              }
+              @if (error()?.action === 'settlement') {
+                <p class="finance-inline-error" role="alert">{{ error()?.text }}</p>
+              }
+            </div>
+          }
+        </section>
+      }
+    } @empty {
+      <p>No reviewed statements for this company.</p>
+    }
+  </section>
+</main>
