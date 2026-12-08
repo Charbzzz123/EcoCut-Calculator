@@ -72,6 +72,8 @@ Assignment IDs are preserved, including for work with no linked CRM job. Employe
 
 The synthetic job run rehearsal applies [007_job_run_transactions.sql](../../server/postgres/migrations/007_job_run_transactions.sql) and runs the existing Start and Finish rules against imported PostgreSQL records. The transaction serializes run changes per company and saves job execution, crew history, roster activity, and linked hours together. The rehearsal covers concurrent starts and rollback after an hours write fails. The workflow still needs to be connected to the authenticated API and its company scope.
 
+The API now has a synthetic-only authenticated seam at `POST /employees/postgres/companies/:companyId/history/:entryId/start` and `/end`. It verifies the Entra bearer token, then PostgreSQL checks the verified issuer and subject against the requested company membership in the same transaction. The database currently permits owners only for this operation, matching the owner-only pilot. The endpoint is disabled unless `ECOGRAND_SYNTHETIC_JOB_RUNS_DATABASE_URL` points to a local `ecogrand_test_*` database in development or test mode; use the restricted runtime login and synthetic records. Never configure this variable with a hosted or customer-data database. The normal SQLite-backed employee routes remain unchanged. This endpoint does not complete PROD-3C: other business routes still need API authorization and cross-company tests before production data is enabled.
+
 ### Communications and held broadcasts
 
 Apply [005_communications.sql](../../server/postgres/migrations/005_communications.sql) in staging. Run preflight against the same coordinated backup used for Entries:

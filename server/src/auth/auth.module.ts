@@ -5,5 +5,6 @@ import { EntraTokenVerifier } from './entra-token-verifier.js';
 @Module({
   controllers: [AuthController],
   providers: [EntraTokenVerifier],
+  exports: [EntraTokenVerifier],
 })
 export class AuthModule {}
