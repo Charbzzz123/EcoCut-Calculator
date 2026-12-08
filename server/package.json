@@ -16,13 +16,14 @@
     "backup:data": "node scripts/backup-sqlite-data.cjs",
     "restore:data": "node scripts/restore-sqlite-data.cjs",
     "import:address-usage": "node scripts/import-address-usage.cjs",
+    "import:entries": "node scripts/import-entries.cjs",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "test:storage-scripts": "node --test scripts/sqlite-archive.test.cjs scripts/import-address-usage.test.cjs",
+    "test:storage-scripts": "node --test --test-concurrency=1 scripts/sqlite-archive.test.cjs scripts/import-address-usage.test.cjs scripts/import-entries.test.cjs",
     "check": "npm run lint && npm run test:cov"
   },
   "dependencies": {
