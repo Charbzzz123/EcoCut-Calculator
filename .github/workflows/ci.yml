@@ -31,6 +31,20 @@ jobs:
     name: Server Check
     runs-on: ubuntu-latest
     needs: frontend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: ecogrand_test_address
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ecogrand_test_address"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: server
@@ -45,6 +59,10 @@ jobs:
         run: npm ci
       - name: Lint & Test (npm run check)
         run: npm run check
+      - name: Verify SQLite and PostgreSQL import
+        env:
+          ECOGRAND_PG_DISPOSABLE_TEST_URL: postgresql://postgres:test-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/ecogrand_test_address
+        run: npm run test:storage-scripts
 
   browser-e2e:
     name: Browser End-to-End
