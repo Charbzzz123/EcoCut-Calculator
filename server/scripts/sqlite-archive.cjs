@@ -179,32 +179,8 @@ const createBackup = async ({
   }
 };
 
-const restoreBackup = async ({ backupDirectory, destinationDirectory }) => {
-  if (!backupDirectory || !destinationDirectory) {
-    throw new Error('Backup and restore destination directories are required.');
-  }
-  const resolvedBackupDirectory = path.resolve(backupDirectory);
-  const resolvedDestination = path.resolve(destinationDirectory);
-  if (!existsSync(resolvedBackupDirectory)) {
-    throw new Error(
-      `Backup directory was not found: ${resolvedBackupDirectory}`,
-    );
-  }
-  if (existsSync(resolvedDestination)) {
-    throw new Error(
-      `Restore destination already exists; choose a new directory: ${resolvedDestination}`,
-    );
-  }
-  if (
-    isWithin(resolvedBackupDirectory, resolvedDestination) ||
-    isWithin(resolvedDestination, resolvedBackupDirectory)
-  ) {
-    throw new Error(
-      'Restore destination must be separate from the backup directory.',
-    );
-  }
-
-  const manifestPath = path.join(resolvedBackupDirectory, 'manifest.json');
+const readBackupManifest = (backupDirectory) => {
+  const manifestPath = path.join(backupDirectory, 'manifest.json');
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   if (
     manifest.format !== BACKUP_FORMAT ||
@@ -233,7 +209,59 @@ const restoreBackup = async ({ backupDirectory, destinationDirectory }) => {
   if (manifest.databases.length !== STORES.length) {
     throw new Error('Backup contains an unexpected database list.');
   }
+  return manifest;
+};
 
+const verifyBackupStore = (backupDirectory, manifest, storeName) => {
+  const store = STORES.find(({ name }) => name === storeName);
+  const record = manifest.databases.find(({ name }) => name === storeName);
+  if (!store || !record || record.file !== store.file) {
+    throw new Error('Invalid backup store: ' + storeName);
+  }
+  const filePath = path.join(backupDirectory, store.file);
+  if (!existsSync(filePath) || sha256File(filePath) !== record.sha256) {
+    throw new Error('Backup checksum failed for ' + storeName + '.');
+  }
+  // Opening a WAL-mode backup can leave an empty WAL and a shared memory file.
+  // An archive must not rely on unverified journal contents for its rows.
+  if (
+    ['-wal', '-journal'].some((suffix) => {
+      const sidecar = filePath + suffix;
+      return existsSync(sidecar) && statSync(sidecar).size > 0;
+    })
+  ) {
+    throw new Error('Unexpected SQLite sidecar for ' + storeName + '.');
+  }
+  verifyDatabase(filePath);
+  return { filePath, sha256: record.sha256 };
+};
+
+const restoreBackup = async ({ backupDirectory, destinationDirectory }) => {
+  if (!backupDirectory || !destinationDirectory) {
+    throw new Error('Backup and restore destination directories are required.');
+  }
+  const resolvedBackupDirectory = path.resolve(backupDirectory);
+  const resolvedDestination = path.resolve(destinationDirectory);
+  if (!existsSync(resolvedBackupDirectory)) {
+    throw new Error(
+      `Backup directory was not found: ${resolvedBackupDirectory}`,
+    );
+  }
+  if (existsSync(resolvedDestination)) {
+    throw new Error(
+      `Restore destination already exists; choose a new directory: ${resolvedDestination}`,
+    );
+  }
+  if (
+    isWithin(resolvedBackupDirectory, resolvedDestination) ||
+    isWithin(resolvedDestination, resolvedBackupDirectory)
+  ) {
+    throw new Error(
+      'Restore destination must be separate from the backup directory.',
+    );
+  }
+
+  const manifest = readBackupManifest(resolvedBackupDirectory);
   const parentDirectory = path.dirname(resolvedDestination);
   mkdirSync(parentDirectory, { recursive: true });
   const stagingDirectory = mkdtempSync(
@@ -244,17 +272,13 @@ const restoreBackup = async ({ backupDirectory, destinationDirectory }) => {
   );
   try {
     for (const store of STORES) {
-      const backupRecord = backupByName.get(store.name);
-      const sourcePath = path.join(resolvedBackupDirectory, store.file);
-      if (
-        !existsSync(sourcePath) ||
-        sha256File(sourcePath) !== backupRecord.sha256
-      ) {
-        throw new Error(`Backup checksum failed for ${store.name}.`);
-      }
-      verifyDatabase(sourcePath);
+      const { filePath } = verifyBackupStore(
+        resolvedBackupDirectory,
+        manifest,
+        store.name,
+      );
       await backupOneDatabase(
-        sourcePath,
+        filePath,
         path.join(stagingDirectory, store.file),
       );
     }
@@ -311,6 +335,8 @@ const reportCliError = (error) => {
 
 module.exports = {
   createBackup,
+  readBackupManifest,
+  verifyBackupStore,
   resolveActiveDatabasePaths,
   restoreBackup,
   runBackupCli,
