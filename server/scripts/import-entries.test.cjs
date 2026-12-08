@@ -15,7 +15,8 @@ const Database = require('better-sqlite3');
 const { Client } = require('pg');
 const { createBackup } = require('./sqlite-archive.cjs');
 const { readEntriesSnapshot } = require('./entries-snapshot.cjs');
-const { importEntries } = require('./import-entries.cjs');
+const { readCrewSnapshot } = require('./crew-snapshot.cjs');
+const { importEntries, importCrew } = require('./import-entries.cjs');
 
 const date = '2026-01-02T14:00:00.000Z';
 const cut = {
@@ -43,7 +44,7 @@ const entry = (id, overrides = {}) => ({
   ...overrides,
 });
 
-async function archive(t, entries, links = []) {
+async function archive(t, entries, links = [], crew) {
   const folder = mkdtempSync(join(tmpdir(), 'ecogrand-entries-test-'));
   t.after(() => {
     assert.equal(dirname(folder), tmpdir());
@@ -78,10 +79,12 @@ async function archive(t, entries, links = []) {
           'CREATE TABLE employees_state (id text PRIMARY KEY, payload text)',
         );
         db.prepare("INSERT INTO employees_state VALUES ('default', ?)").run(
-          JSON.stringify({
-            history: links.map((jobEntryId) => ({ jobEntryId })),
-            hours: [{ jobEntryId: null }],
-          }),
+          JSON.stringify(
+            crew ?? {
+              history: links.map((jobEntryId) => ({ jobEntryId })),
+              hours: [{ jobEntryId: null }],
+            },
+          ),
         );
       }
     } finally {
@@ -207,6 +210,97 @@ test('preflight rejects ambiguous grouping, dangling links and inconsistent life
   }
 });
 
+function crewFixture() {
+  const base = {
+    employeeId: 'employee',
+    jobEntryId: 'same-id',
+    assignmentId: 'assignment',
+  };
+  return {
+    roster: [
+      {
+        id: 'employee',
+        fullName: 'Test Employee',
+        hourlyRate: 31.25,
+        status: 'inactive',
+      },
+    ],
+    history: [
+      {
+        ...base,
+        id: 'history',
+        scheduledStart: date,
+        scheduledEnd: '2026-01-02T15:00:00Z',
+        status: 'completed',
+        hoursWorked: 1.25,
+        linkedHoursEntryId: 'linked-hours',
+        clientNameSnapshot: 'Past name',
+      },
+    ],
+    hours: [
+      {
+        ...base,
+        id: 'linked-hours',
+        historyEntryId: 'history',
+        workDate: '2026-01-02',
+        updatedAt: date,
+        hours: 1.25,
+        source: 'assignment',
+      },
+      {
+        id: 'manual-hours',
+        employeeId: 'employee',
+        workDate: '2026-01-01',
+        updatedAt: date,
+        hours: 0.75,
+      },
+    ],
+  };
+}
+
+test('crew preflight preserves manual and linked hours and refuses broken links', async (t) => {
+  const fixture = crewFixture();
+  const path = await archive(t, [entry('same-id')], [], fixture);
+  const crew = readCrewSnapshot(path);
+  assert.deepEqual(crew.assignments, [{ id: 'assignment', job_id: 'same-id' }]);
+  assert.deepEqual(crew.history[0].legacy_record, fixture.history[0]);
+  assert.equal(crew.hours[1].source, 'manual');
+  assert.equal(crew.hours[1].job_id, null);
+  assert.equal(crew.roster[0].hourly_rate, 31.25);
+  const output = execFileSync(
+    process.execPath,
+    [
+      join(__dirname, 'import-entries.cjs'),
+      '--backup',
+      path,
+      '--company',
+      cut.companyId,
+      '--source',
+      cut.sourceId,
+      '--crew',
+    ],
+    {
+      encoding: 'utf8',
+      env: { ...process.env, ECOGRAND_ENTRIES_IMPORT_DATABASE_URL: '' },
+    },
+  );
+  assert.deepEqual(JSON.parse(output), {
+    status: 'preflight',
+    roster: 1,
+    assignments: 1,
+    history: 1,
+    hours: 2,
+    snapshotSha256: crew.snapshotHash,
+  });
+  fixture.history[0].linkedHoursEntryId = 'missing';
+  assert.throws(() => readCrewSnapshot(path + '-missing'), /verify or read/);
+  const broken = await archive(t, [entry('same-id')], [], fixture);
+  assert.throws(
+    () => readCrewSnapshot(broken),
+    /Invalid history and hours link/,
+  );
+});
+
 const testDatabaseUrl = process.env.ECOGRAND_PG_DISPOSABLE_TEST_URL;
 test(
   'PostgreSQL isolates companies, reconciles retries and rolls back all rows',
@@ -231,7 +325,11 @@ test(
       await control.query('CREATE DATABASE ' + database);
       url.pathname = '/' + database;
       const admin = await connect(url.href);
-      for (const migration of ['001_company_access.sql', '003_entries.sql']) {
+      for (const migration of [
+        '001_company_access.sql',
+        '003_entries.sql',
+        '004_crew.sql',
+      ]) {
         await admin.query(
           readFileSync(
             join(__dirname, '..', 'postgres', 'migrations', migration),
@@ -239,9 +337,14 @@ test(
           ),
         );
       }
-      const snapshot = readEntriesSnapshot(
-        await archive(t, [entry('same-id', { variant: 'customer' })]),
+      const path = await archive(
+        t,
+        [entry('same-id', { variant: 'customer' })],
+        [],
+        crewFixture(),
       );
+      const snapshot = readEntriesSnapshot(path);
+      const crew = readCrewSnapshot(path);
       const airSnapshot = readEntriesSnapshot(
         await archive(t, [
           entry('same-id', {
@@ -281,6 +384,10 @@ test(
         importEntries(writer, { ...air, sourceId: cut.sourceId }, snapshot),
         /binding/,
       );
+      await assert.rejects(
+        importCrew(writer, cut, crew),
+        /Import entries.*first/,
+      );
       const results = await Promise.all([
         importEntries(writer, cut, snapshot),
         importEntries(retry, cut, snapshot),
@@ -314,6 +421,25 @@ test(
         /snapshot does not match/,
       );
       await importEntries(writer, air, airSnapshot);
+      await assert.rejects(importCrew(writer, cut, { ...crew, hours: [] }), {
+        code: '23503',
+      });
+      for (const table of [
+        'roster',
+        'assignments',
+        'history',
+        'hours',
+        'imports',
+      ]) {
+        const rows = await admin.query('SELECT 1 FROM crm_crew.' + table);
+        assert.equal(rows.rowCount, 0);
+      }
+      assert.equal((await importCrew(writer, cut, crew)).status, 'imported');
+      assert.equal((await importCrew(retry, cut, crew)).status, 'unchanged');
+      const total = await admin.query(
+        'SELECT sum(hours)::text AS total FROM crm_crew.hours',
+      );
+      assert.equal(total.rows[0].total, '2.00');
       await writer.query('SET ROLE ecogrand_entries_import');
       await writer.query("SELECT set_config('crm.company_id', $1, false)", [
         air.companyId,
@@ -321,6 +447,10 @@ test(
       assert.deepEqual(
         (await writer.query('SELECT company_id FROM crm_entries.jobs')).rows,
         [{ company_id: air.companyId }],
+      );
+      assert.equal(
+        (await writer.query('SELECT * FROM crm_crew.hours')).rowCount,
+        0,
       );
       await assert.rejects(writer.query('DELETE FROM crm_entries.jobs'), {
         code: '42501',
