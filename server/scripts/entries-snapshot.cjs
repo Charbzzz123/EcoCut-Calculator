@@ -39,7 +39,7 @@ function readStore(filePath, namespace, read) {
   }
 }
 
-function readEntriesSnapshot(archivePath) {
+function readEntriesSnapshot(archivePath, projectCrew) {
   try {
     const manifest = readBackupManifest(archivePath);
     const stores = new Map(
@@ -59,9 +59,12 @@ function readEntriesSnapshot(archivePath) {
         .pluck()
         .get(),
     );
+    const rawCrew = crew === undefined ? null : JSON.parse(crew);
+    const entriesData = mapEntries(rows, rawCrew);
     return {
       snapshotHash: digest(entries.sha256 + ':' + employees.sha256),
-      ...mapEntries(rows, crew === undefined ? null : JSON.parse(crew)),
+      ...entriesData,
+      ...(projectCrew && { crew: projectCrew(rawCrew, entriesData.jobs) }),
     };
   } catch (error) {
     if (error instanceof EntriesImportError) throw error;
@@ -282,4 +285,4 @@ function mapEntries(rows, crew) {
   return { clients: [...clients.values()], opportunities, jobs };
 }
 
-module.exports = { EntriesImportError, readEntriesSnapshot };
+module.exports = { EntriesImportError, readEntriesSnapshot, timestamp };
