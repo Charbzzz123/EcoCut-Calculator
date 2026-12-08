@@ -449,14 +449,18 @@ test(
               .compile();
             app = module.createNestApplication({ logger: false });
             await app.init();
-            const post = (action, token, companyId = scope.companyId) => {
+            const historyRequest = (method, path, token, companyId) => {
               const call = request(app.getHttpServer())
-                .post(
-                  `/employees/postgres/companies/${companyId}/history/history/${action}`,
-                )
+                [
+                  method
+                ](`/employees/postgres/companies/${companyId}/history/${path}`)
                 .set('x-operator-role', 'owner');
               return token ? call.auth(token, { type: 'bearer' }) : call;
             };
+            const post = (action, token, companyId = scope.companyId) =>
+              historyRequest('post', `history/${action}`, token, companyId);
+            const get = (token, companyId = scope.companyId, id = 'history') =>
+              historyRequest('get', id, token, companyId);
             const ownerToken = await issueToken(scope.subject);
             const unknownToken = await issueToken('unknown');
             const wrongAudienceToken = await issueToken(
@@ -464,6 +468,12 @@ test(
               'other-api',
             );
             const scheduled = await readRun();
+            await get().expect(401);
+            await get(wrongAudienceToken).expect(401);
+            await get(unknownToken).expect(403);
+            await get(ownerToken, otherCompanyId).expect(403);
+            await get(ownerToken, scope.companyId, 'missing').expect(404);
+            await get(ownerToken).expect(200, scheduled.history);
             await post('start').expect(401);
             await post('start', wrongAudienceToken).expect(401);
             await post('start', unknownToken).expect(403);
@@ -482,6 +492,7 @@ test(
             assert.equal(running.execution.status, 'running');
             assert.equal(running.history.runStartedAt, running.hours.clockInAt);
             assert.equal(running.execution.startedAt, running.hours.clockInAt);
+            await get(ownerToken).expect(200, running.history);
 
             await admin.query(`
             CREATE FUNCTION crm_crew.reject_test_hours() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -503,6 +514,7 @@ test(
               [scope.companyId, ownerId],
             );
             await finish().expect(403);
+            await get(ownerToken).expect(403);
             assert.deepEqual(await readRun(), running);
             await admin.query(
               'UPDATE crm_access.memberships SET revoked_at = NULL WHERE company_id = $1 AND user_id = $2',
@@ -518,6 +530,7 @@ test(
             );
             assert.equal(completed.hours.hours, completed.execution.totalHours);
             assert.equal(completed.execution.completionNote, 'Finished');
+            await get(ownerToken).expect(200, completed.history);
             await finish().expect(409);
             assert.deepEqual(await readRun(), completed);
             assert.equal(

@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { VerifiedEntraIdentity } from '../auth/entra-token-verifier.js';
-import { applyPostgresJobRun } from './postgres-job-runs.js';
+import {
+  applyPostgresJobRun,
+  readPostgresJobHistory,
+} from './postgres-job-runs.js';
 
 export const POSTGRES_JOB_RUN_POOL = Symbol('POSTGRES_JOB_RUN_POOL');
 
@@ -15,6 +18,19 @@ export class PostgresJobRunsService implements OnModuleDestroy {
   constructor(
     @Inject(POSTGRES_JOB_RUN_POOL) private readonly pool: Pool | null,
   ) {}
+
+  readHistory(
+    identity: VerifiedEntraIdentity,
+    companyId: string,
+    historyId: string,
+  ) {
+    if (!this.pool) throw new ServiceUnavailableException();
+    return readPostgresJobHistory(
+      this.pool,
+      { ...identity, companyId },
+      historyId,
+    );
+  }
 
   start(identity: VerifiedEntraIdentity, companyId: string, historyId: string) {
     if (!this.pool) throw new ServiceUnavailableException();

@@ -74,6 +74,8 @@ The synthetic job run rehearsal applies [007_job_run_transactions.sql](../../ser
 
 The API now has a synthetic-only authenticated seam at `POST /employees/postgres/companies/:companyId/history/:entryId/start` and `/end`. It verifies the Entra bearer token, then PostgreSQL checks the verified issuer and subject against the requested company membership in the same transaction. The database currently permits owners only for this operation, matching the owner-only pilot. The endpoint is disabled unless `ECOGRAND_SYNTHETIC_JOB_RUNS_DATABASE_URL` points to a local `ecogrand_test_*` database in development or test mode; use the restricted runtime login and synthetic records. Never configure this variable with a hosted or customer-data database. The normal SQLite-backed employee routes remain unchanged. This endpoint does not complete PROD-3C: other business routes still need API authorization and cross-company tests before production data is enabled.
 
+For a single job history record, use `GET /employees/postgres/companies/:companyId/history/:entryId` with the same synthetic configuration and bearer token. An active owner can read the persisted history before and after a run. The API returns 403 if the user lacks owner access and 404 if an authorized owner requests a missing record.
+
 ### Communications and held broadcasts
 
 Apply [005_communications.sql](../../server/postgres/migrations/005_communications.sql) in staging. Run preflight against the same coordinated backup used for Entries:
