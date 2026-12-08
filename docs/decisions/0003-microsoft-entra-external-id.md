@@ -1,6 +1,6 @@
 # 0003 — Microsoft Entra External ID
 
-Status: selected for the CRM; tenant setup and implementation remain open, 2026-12-06.
+Status: selected for the CRM; non-production tenant configured, API integration in progress, 2026-12-08.
 
 ## Need
 
