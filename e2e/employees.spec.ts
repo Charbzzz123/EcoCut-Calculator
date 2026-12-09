@@ -56,11 +56,27 @@ test('employee profile, role controls, filters, and clock board work together', 
   await expect(clockCard).toBeVisible();
   await clockCard.getByRole('button', { name: 'Clock in' }).click();
   await expect(clockCard.getByRole('button', { name: 'Clock out' })).toBeEnabled();
-  await clockCard.getByRole('button', { name: 'Clock out' }).click();
-  await expect(clockCard.getByRole('button', { name: 'Clock in' })).toBeEnabled();
-
   await card.getByRole('button', { name: 'Archive' }).click();
   await expect(card.getByRole('button', { name: 'Restore' })).toBeVisible();
+  await expect(clockCard.getByRole('button', { name: 'Clock out' })).toBeEnabled();
+  await clockCard.getByRole('button', { name: 'Clock out' }).click();
+  await expect(clockCard.getByRole('button', { name: 'Clock out' })).toBeDisabled();
+  await expect(clockCard.getByRole('button', { name: 'Clock in' })).toBeDisabled();
+  const profile = await readProfile();
+  await expect
+    .poll(async () => {
+      const response = await request.get(`${backendUrl}/employees/hours`);
+      expect(response.ok()).toBe(true);
+      const entries = (await response.json()) as {
+        employeeId: string;
+        source: string;
+        clockOutAt: string | null;
+        hours: number;
+      }[];
+      return entries.find((entry) => entry.employeeId === profile.id && entry.source === 'clock');
+    })
+    .toMatchObject({ clockOutAt: expect.any(String), hours: 0.25 });
+
   await page
     .getByRole('group', { name: 'Status filters' })
     .getByRole('button', { name: 'Active', exact: true })

@@ -1817,6 +1817,98 @@ test(
                 ({ id }) => id !== linked.id && id !== manual.id,
               ),
             );
+            const clock = (token, companyId = scope.companyId) =>
+              crewRequest('post', 'hours/clock', token, companyId);
+            const clockIn = {
+              employeeId: profile.id,
+              action: 'clock_in',
+              siteLabel: '  Morning shift  ',
+            };
+            const closeShift = { employeeId: profile.id, action: 'clock_out' };
+            await clock().send(clockIn).expect(401);
+            await clock(wrongAudienceToken).send(clockIn).expect(401);
+            await clock(unknownToken).send(clockIn).expect(403);
+            await clock(ownerToken, otherCompanyId).send(clockIn).expect(404);
+            await clock(ownerToken)
+              .send({ ...clockIn, action: 'pause' })
+              .expect(400);
+            await clock(ownerToken).send(closeShift).expect(409);
+            const beforeClock = await readCrewCounts();
+            const rosterBeforeClock = (
+              await listCrew('roster', ownerToken).expect(200)
+            ).body;
+            await admin.query(`
+              CREATE TRIGGER reject_test_hours BEFORE INSERT ON crm_crew.hours
+              FOR EACH ROW EXECUTE FUNCTION crm_crew.reject_test_hours();
+            `);
+            await clock(ownerToken).send(clockIn).expect(500);
+            assert.deepEqual(await readCrewCounts(), beforeClock);
+            await listCrew('roster', ownerToken).expect(200, rosterBeforeClock);
+            await admin.query(
+              'DROP TRIGGER reject_test_hours ON crm_crew.hours',
+            );
+            const startsClock = await Promise.all([
+              clock(ownerToken).send(clockIn),
+              clock(ownerToken).send(clockIn),
+            ]);
+            assert.deepEqual(
+              startsClock.map(({ status }) => status).sort(),
+              [201, 409],
+            );
+            const openClock = startsClock.find(
+              ({ status }) => status === 201,
+            ).body;
+            assert.equal(openClock.source, 'clock');
+            assert.equal(openClock.siteLabel, 'Morning shift');
+            assert.equal(openClock.hours, 0);
+            assert.ok(openClock.clockInAt);
+            assert.equal(openClock.clockOutAt, null);
+            assert.equal(openClock.workDate, openClock.clockInAt.slice(0, 10));
+            await editHours(openClock.id).send({ hours: 3 }).expect(409);
+            await removeHours(openClock.id).expect(409);
+            await admin.query(
+              'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
+              [scope.companyId, ownerId],
+            );
+            await clock(ownerToken).send(closeShift).expect(403);
+            await admin.query(
+              'UPDATE crm_access.memberships SET revoked_at = NULL WHERE company_id = $1 AND user_id = $2',
+              [scope.companyId, ownerId],
+            );
+            await profileStatus(profile.id, 'archive').expect(201);
+            await clock(ownerToken).send(clockIn).expect(400);
+            const endsClock = await Promise.all([
+              clock(ownerToken).send(closeShift),
+              clock(ownerToken).send(closeShift),
+            ]);
+            assert.deepEqual(
+              endsClock.map(({ status }) => status).sort(),
+              [201, 409],
+            );
+            const closedClock = endsClock.find(
+              ({ status }) => status === 201,
+            ).body;
+            assert.equal(closedClock.id, openClock.id);
+            assert.equal(closedClock.clockInAt, openClock.clockInAt);
+            assert.ok(closedClock.clockOutAt >= openClock.clockInAt);
+            assert.equal(closedClock.hours, 0.25);
+            const clockHours = (
+              await listCrew('hours', ownerToken).expect(200)
+            ).body.records.filter(
+              ({ source, employeeId }) =>
+                source === 'clock' && employeeId === profile.id,
+            );
+            assert.deepEqual(clockHours, [closedClock]);
+            const rosterAfterClock = (
+              await listCrew('roster', ownerToken).expect(200)
+            ).body.records;
+            assert.equal(
+              rosterAfterClock.find(({ id }) => id === profile.id)
+                .lastActivityAt,
+              closedClock.clockOutAt,
+            );
+            await clock(ownerToken).send(clockIn).expect(400);
+            await profileStatus(profile.id, 'restore').expect(201);
           } finally {
             if (app) await app.close();
             else await pool.end();

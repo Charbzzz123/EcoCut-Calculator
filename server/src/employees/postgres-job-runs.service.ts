@@ -9,6 +9,7 @@ import type { VerifiedEntraIdentity } from '../auth/entra-token-verifier.js';
 import type { EmployeeLifecycleReportFilters } from './crew-lifecycle-report';
 import type { CreateStartNextJobAssignmentDto } from './dto/create-start-next-job-assignment.dto';
 import type { CreateHoursEntryDto } from './dto/create-hours-entry.dto';
+import type { CreateClockActionDto } from './dto/create-clock-action.dto';
 import type { UpdateHoursEntryDto } from './dto/update-hours-entry.dto';
 import type { ReassignScheduledHistoryDto } from './dto/reassign-scheduled-history.dto';
 import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
@@ -31,6 +32,19 @@ export class PostgresJobRunsService implements OnModuleDestroy {
   constructor(
     @Inject(POSTGRES_JOB_RUN_POOL) private readonly pool: Pool | null,
   ) {}
+
+  clock(
+    identity: VerifiedEntraIdentity,
+    companyId: string,
+    payload: CreateClockActionDto,
+  ) {
+    if (!this.pool) throw new ServiceUnavailableException();
+    return applyPostgresJobRun(
+      this.pool,
+      { ...identity, companyId },
+      { type: 'clock', payload },
+    );
+  }
 
   logHours(
     identity: VerifiedEntraIdentity,
