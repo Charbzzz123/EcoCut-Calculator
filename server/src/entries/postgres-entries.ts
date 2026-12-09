@@ -7,7 +7,7 @@ import {
 import type { SalesStatus } from './dto/create-entry.dto';
 import type { StoredEntry } from './entries.types';
 
-interface EntryRow {
+export interface EntryRow {
   id: string;
   legacy_entry: StoredEntry;
   created_at: Date;
@@ -18,7 +18,7 @@ interface EntryRow {
   execution: StoredEntry['execution'] | null;
 }
 
-const entryProjection = `
+export const entryProjection = `
   SELECT opportunity.id, opportunity.legacy_entry, opportunity.created_at,
          opportunity.sales_status, opportunity.status_changed_at,
          opportunity.accepted_at, job.calendar, job.execution
@@ -27,7 +27,7 @@ const entryProjection = `
     ON job.company_id = opportunity.company_id
    AND job.opportunity_id = opportunity.id`;
 
-function toEntry(row: EntryRow): StoredEntry {
+export function toEntry(row: EntryRow): StoredEntry {
   return {
     ...row.legacy_entry,
     id: row.id,
