@@ -232,6 +232,7 @@ test(
         '010_create_crew_assignment.sql',
         '011_manage_crew_roster.sql',
         '012_maintain_manual_hours.sql',
+        '013_client_directory_reads.sql',
       ]) {
         await admin.query(
           readFileSync(
@@ -334,7 +335,7 @@ test(
       ]);
       await t.test(
         'entry reads and crew changes enforce company access on PostgreSQL',
-        async () => {
+        async (workflow) => {
           require('reflect-metadata');
           require('ts-node').register({
             project: join(__dirname, '..', 'tsconfig.json'),
@@ -2020,6 +2021,271 @@ test(
             );
             await clock(ownerToken).send(clockIn).expect(400);
             await profileStatus(profile.id, 'restore').expect(201);
+
+            await workflow.test(
+              'client directory and history enforce owner access and preserve company data',
+              async () => {
+                const sharedId = entries.clients[0].id;
+                const leadId =
+                  sharedId === '0'.repeat(64) ? 'f'.repeat(64) : '0'.repeat(64);
+                const read = (token, companyId = scope.companyId, id) => {
+                  const path = `/clients/postgres/companies/${companyId}`;
+                  const call = request(app.getHttpServer())
+                    .get(
+                      id === undefined
+                        ? path
+                        : path + '/' + encodeURIComponent(id),
+                    )
+                    .set('x-operator-role', 'owner');
+                  return token ? call.auth(token, { type: 'bearer' }) : call;
+                };
+                await read().expect(401);
+                await read(
+                  wrongAudienceToken,
+                  scope.companyId,
+                  sharedId,
+                ).expect(401);
+                await read(unknownToken).expect(403);
+                await read(ownerToken, scope.companyId, 'invalid').expect(400);
+                await read(ownerToken).query({ after: 'invalid' }).expect(400);
+                await read(ownerToken).query({ limit: 101 }).expect(400);
+                await read(ownerToken).query('limit=1&limit=2').expect(400);
+                await read(ownerToken, otherCompanyId).expect(200, {
+                  records: [],
+                  nextCursor: null,
+                });
+                await read(ownerToken, otherCompanyId, sharedId).expect(404);
+
+                const email = 'other-client@example.test';
+                const contact = {
+                  firstName: 'Other',
+                  lastName: 'Client',
+                  address: '2 Example St',
+                  phone: '',
+                  email,
+                };
+                await admin.query(
+                  `INSERT INTO crm_entries.clients (company_id, id, legacy_key, contact)
+                 VALUES ($1, $2, $3, $4), ($5, $6, $3, $4)`,
+                  [
+                    scope.companyId,
+                    leadId,
+                    email,
+                    contact,
+                    otherCompanyId,
+                    sharedId,
+                  ],
+                );
+                const insertOpportunity = async (
+                  companyId,
+                  clientId,
+                  id,
+                  status,
+                  form,
+                ) => {
+                  await admin.query(
+                    `INSERT INTO crm_entries.opportunities
+                     (company_id, id, client_id, sales_status, created_at, status_changed_at, legacy_entry)
+                   VALUES ($1, $2, $3, $4, $5, $5, $6)`,
+                    [
+                      companyId,
+                      id,
+                      clientId,
+                      status,
+                      archiveDate,
+                      {
+                        id,
+                        form: { ...form, jobType: 'Trim', jobValue: '25' },
+                        hedges: {},
+                        variant: 'warm-lead',
+                        clientNameSnapshot: 'Historical Client',
+                      },
+                    ],
+                  );
+                };
+                await insertOpportunity(
+                  scope.companyId,
+                  leadId,
+                  'lead-note',
+                  'open',
+                  contact,
+                );
+                await insertOpportunity(
+                  otherCompanyId,
+                  sharedId,
+                  'other-company-note',
+                  'not-proceeding',
+                  contact,
+                );
+                const firstPage = (
+                  await read(ownerToken).query({ limit: 1 }).expect(200)
+                ).body;
+                const nextPage = (
+                  await read(ownerToken)
+                    .query({ limit: 1, after: firstPage.nextCursor })
+                    .expect(200)
+                ).body;
+                assert.deepEqual(
+                  [...firstPage.records, ...nextPage.records].map(
+                    ({ clientId }) => clientId,
+                  ),
+                  [sharedId, leadId].sort(),
+                );
+                assert.equal(nextPage.nextCursor, null);
+                const lead = [...firstPage.records, ...nextPage.records].find(
+                  ({ clientId }) => clientId === leadId,
+                );
+                assert.equal(lead.relationshipStatus, 'lead');
+                assert.equal(lead.openOpportunityCount, 1);
+                assert.equal(lead.lastJobDate, archiveDate);
+                assert.equal(lead.nextJobDate, null);
+
+                const sameId = (
+                  await read(ownerToken, otherCompanyId, sharedId).expect(200)
+                ).body;
+                assert.equal(sameId.email, email);
+                assert.equal(sameId.relationshipStatus, 'inactive');
+                assert.equal(sameId.jobsCount, 1);
+                assert.deepEqual(
+                  sameId.history.map(({ entryId }) => entryId),
+                  ['other-company-note'],
+                );
+                assert.match(
+                  sameId.history[0].displayLabel,
+                  /Historical Client/,
+                );
+                await read(ownerToken, otherCompanyId, leadId).expect(404);
+                await read(ownerToken, scope.companyId, sharedId)
+                  .query({ after: 'lead-note' })
+                  .expect(400);
+                await read(ownerToken, scope.companyId, sharedId)
+                  .query({ after: 'other-company-note' })
+                  .expect(400);
+
+                const current = (
+                  await read(ownerToken, scope.companyId, sharedId).expect(200)
+                ).body;
+                assert.equal(current.email, clientEmail);
+                assert.equal(current.relationshipStatus, 'customer');
+                assert.equal(current.jobsCount, current.history.length);
+                assert.equal(current.openOpportunityCount, 1);
+                assert.ok(current.acceptedOpportunityCount >= 1);
+                assert.deepEqual(
+                  current.history.find(({ entryId }) => entryId === 'job')
+                    .execution,
+                  completedEntry.execution,
+                );
+                const pagedIds = [];
+                let after;
+                do {
+                  const page = (
+                    await read(ownerToken, scope.companyId, sharedId)
+                      .query(after ? { limit: 1, after } : { limit: 1 })
+                      .expect(200)
+                  ).body;
+                  assert.equal(page.jobsCount, current.jobsCount);
+                  pagedIds.push(...page.history.map(({ entryId }) => entryId));
+                  after = page.nextCursor;
+                  assert.ok(pagedIds.length <= current.jobsCount);
+                } while (after);
+                assert.deepEqual(
+                  pagedIds,
+                  current.history.map(({ entryId }) => entryId),
+                );
+
+                const importedContact = entries.clients[0].contact;
+                await insertOpportunity(
+                  scope.companyId,
+                  sharedId,
+                  'unscheduled-client-job',
+                  'accepted',
+                  importedContact,
+                );
+                await insertOpportunity(
+                  scope.companyId,
+                  sharedId,
+                  'future-client-job',
+                  'accepted',
+                  importedContact,
+                );
+                const futureCalendar = {
+                  start: '2099-01-01T10:00:00-05:00',
+                  end: '2099-01-01T11:00:00-05:00',
+                  eventId: 'fixture-future-event',
+                };
+                await admin.query(
+                  'INSERT INTO crm_entries.jobs (company_id, opportunity_id, calendar) VALUES ($1, $2, $3), ($1, $4, NULL)',
+                  [
+                    scope.companyId,
+                    'future-client-job',
+                    futureCalendar,
+                    'unscheduled-client-job',
+                  ],
+                );
+                const upcoming = (
+                  await read(ownerToken, scope.companyId, sharedId)
+                    .query({ limit: 1 })
+                    .expect(200)
+                ).body;
+                assert.equal(upcoming.nextJobDate, '2099-01-01T15:00:00.000Z');
+                assert.equal(upcoming.lastJobDate, current.lastJobDate);
+                assert.equal(
+                  upcoming.lastCalendarEventId,
+                  'fixture-future-event',
+                );
+                assert.equal(
+                  upcoming.toScheduleCount,
+                  current.toScheduleCount + 1,
+                );
+                assert.equal(
+                  upcoming.acceptedOpportunityCount,
+                  current.acceptedOpportunityCount + 2,
+                );
+                assert.equal(upcoming.jobsCount, current.jobsCount + 2);
+                assert.equal(upcoming.history[0].entryId, 'future-client-job');
+                assert.deepEqual(upcoming.history[0].calendar, futureCalendar);
+
+                const runtime = await pool.connect();
+                try {
+                  await runtime.query('BEGIN');
+                  await runtime.query('SET LOCAL ROLE ecogrand_runtime');
+                  await runtime.query(
+                    `SELECT set_config('crm.company_id', $1, true),
+                          set_config('crm.identity_issuer', $2, true),
+                          set_config('crm.identity_subject', $3, true)`,
+                    [scope.companyId, scope.issuer, scope.subject],
+                  );
+                  const visible = await runtime.query(
+                    'SELECT company_id FROM crm_entries.clients',
+                  );
+                  assert.deepEqual(visible.rows, [
+                    { company_id: scope.companyId },
+                    { company_id: scope.companyId },
+                  ]);
+                  await assert.rejects(
+                    runtime.query(
+                      "UPDATE crm_entries.clients SET contact = '{}'::jsonb",
+                    ),
+                    { code: '42501' },
+                  );
+                } finally {
+                  await runtime.query('ROLLBACK');
+                  runtime.release();
+                }
+
+                await admin.query(
+                  "UPDATE crm_access.memberships SET role = 'employee' WHERE company_id = $1 AND user_id = $2",
+                  [otherCompanyId, ownerId],
+                );
+                await read(ownerToken, otherCompanyId, sharedId).expect(403);
+                await admin.query(
+                  'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
+                  [scope.companyId, ownerId],
+                );
+                await read(ownerToken).expect(403);
+                await read(ownerToken, scope.companyId, sharedId).expect(403);
+              },
+            );
           } finally {
             if (app) await app.close();
             else await pool.end();
