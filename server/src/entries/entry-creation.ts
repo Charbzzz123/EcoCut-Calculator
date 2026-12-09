@@ -8,13 +8,13 @@ import type {
 import type { StoredEntry } from './entries.types';
 import { buildJobDisplayLabel } from './job-display-label';
 
-export function buildNewEntry(
-  payload: CreateEntryDto,
-): StoredEntry & {
+type NewEntry = StoredEntry & {
   salesStatus: SalesStatus;
   salesStatusChangedAt: string;
   acceptedAt: string | null;
-} {
+};
+
+export function buildNewEntry(payload: CreateEntryDto): NewEntry {
   const createdAt = new Date().toISOString();
   const clientNameSnapshot = resolveClientName(payload.form);
   const salesStatus: SalesStatus =

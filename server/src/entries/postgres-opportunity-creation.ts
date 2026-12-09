@@ -62,7 +62,7 @@ async function resolveClient(
         { firstName, lastName, address, phone, email },
       ],
     );
-  } catch (error) {
+  } catch (error: unknown) {
     if (
       error &&
       typeof error === 'object' &&
