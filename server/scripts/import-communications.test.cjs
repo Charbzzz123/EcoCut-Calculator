@@ -719,6 +719,27 @@ test(
               [201, 409],
             );
             const running = await readRun();
+            const completeHistory = (
+              token,
+              companyId = scope.companyId,
+              id = 'history',
+            ) =>
+              crewRequest(
+                'post',
+                `history/${encodeURIComponent(id)}/complete`,
+                token,
+                companyId,
+              );
+            await completeHistory().expect(401);
+            await completeHistory(wrongAudienceToken).expect(401);
+            await completeHistory(unknownToken).expect(403);
+            await completeHistory(ownerToken, otherCompanyId).expect(403);
+            await completeHistory(
+              ownerToken,
+              scope.companyId,
+              'missing',
+            ).expect(404);
+            await completeHistory(ownerToken).expect(409);
             const cancel = (
               token,
               companyId = scope.companyId,
@@ -791,6 +812,7 @@ test(
               [scope.companyId, ownerId],
             );
             await finish().expect(403);
+            await completeHistory(ownerToken).expect(403);
             await cancel(ownerToken).expect(403);
             await updateSchedule(ownerToken).send(revisedSchedule).expect(403);
             await clockOut(ownerToken).expect(403);
@@ -1250,6 +1272,71 @@ test(
               },
             ]);
             await cancel(ownerToken, scope.companyId, planned.id).expect(201);
+            await completeHistory(
+              ownerToken,
+              scope.companyId,
+              planned.id,
+            ).expect(409);
+            const offline = (
+              await createAssignment(ownerToken).send(draft).expect(201)
+            ).body;
+            const [offlineHistory] = offline.createdHistory;
+            const [offlineHours] = offline.createdHours;
+            const markComplete = () =>
+              completeHistory(ownerToken, scope.companyId, offlineHistory.id);
+            const beforeCompletion = (
+              await listCrew('roster', ownerToken).expect(200)
+            ).body;
+            await admin.query(`
+              CREATE TRIGGER reject_test_completion BEFORE UPDATE ON crm_crew.history
+              FOR EACH ROW EXECUTE FUNCTION crm_crew.reject_test_hours();
+            `);
+            await markComplete().expect(500);
+            await get(ownerToken, scope.companyId, offlineHistory.id).expect(
+              200,
+              offlineHistory,
+            );
+            await listCrew('roster', ownerToken).expect(200, beforeCompletion);
+            await admin.query(
+              'DROP TRIGGER reject_test_completion ON crm_crew.history',
+            );
+            const completions = await Promise.all([
+              markComplete(),
+              markComplete(),
+            ]);
+            assert.deepEqual(
+              completions.map(({ status }) => status).sort(),
+              [201, 409],
+            );
+            const offlineCompleted = completions.find(
+              ({ status }) => status === 201,
+            ).body;
+            assert.equal(offlineCompleted.status, 'completed');
+            assert.equal(offlineCompleted.runStartedAt, null);
+            assert.ok(offlineCompleted.runEndedAt);
+            assert.equal(
+              offlineCompleted.hoursWorked,
+              offlineHistory.hoursWorked,
+            );
+            await get(ownerToken, scope.companyId, offlineHistory.id).expect(
+              200,
+              offlineCompleted,
+            );
+            const completionHours = (
+              await listCrew('hours', ownerToken).expect(200)
+            ).body.records;
+            assert.deepEqual(
+              completionHours.find(({ id }) => id === offlineHours.id),
+              offlineHours,
+            );
+            const updatedRoster = (
+              await listCrew('roster', ownerToken).expect(200)
+            ).body.records;
+            assert.equal(
+              updatedRoster.find(({ id }) => id === offlineCompleted.employeeId)
+                .lastActivityAt,
+              offlineCompleted.runEndedAt,
+            );
 
             // Reuse the imported client's opportunity data for a separate accepted job.
             const immediateJobId = 'new-linked-job';

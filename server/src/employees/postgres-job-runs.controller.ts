@@ -162,6 +162,16 @@ export class PostgresJobRunsController {
     return this.jobRuns.reassign(identity, companyId, entryId, { employeeId });
   }
 
+  @Post('history/:entryId/complete')
+  async complete(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    return this.jobRuns.complete(identity, companyId, entryId);
+  }
+
   @Post('history/:entryId/cancel')
   async cancel(
     @Headers('authorization') authorization: string | undefined,
