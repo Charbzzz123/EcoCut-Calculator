@@ -486,6 +486,32 @@ test(
               'other-api',
             );
             const scheduled = await readRun();
+            const lifecycleReport = (token, companyId = scope.companyId) =>
+              crewRequest('get', 'reporting/lifecycle', token, companyId);
+            await lifecycleReport().expect(401);
+            await lifecycleReport(wrongAudienceToken).expect(401);
+            await lifecycleReport(unknownToken).expect(403);
+            await lifecycleReport(ownerToken, otherCompanyId).expect(403);
+            await lifecycleReport(ownerToken)
+              .query('from=2026-01-04&from=2026-01-05')
+              .expect(400);
+            await lifecycleReport(ownerToken)
+              .query({ from: 'invalid' })
+              .expect(400);
+            await lifecycleReport(ownerToken)
+              .query({ from: '2026-01-05', to: '2026-01-04' })
+              .expect(400);
+            const initialReport = await lifecycleReport(ownerToken).expect(200);
+            assert.equal(initialReport.body.perEmployee.length, 1);
+            assert.equal(
+              initialReport.body.perEmployee[0].employeeId,
+              scheduled.employee.id,
+            );
+            assert.deepEqual(initialReport.body.window, {
+              from: null,
+              to: null,
+            });
+            assert.equal(initialReport.body.totals.totalTracked, 1);
             const jobOptions = (token, companyId = scope.companyId) =>
               listCrew('job-options', token, companyId);
             await jobOptions().expect(401);
@@ -812,6 +838,7 @@ test(
               [scope.companyId, ownerId],
             );
             await finish().expect(403);
+            await lifecycleReport(ownerToken).expect(403);
             await completeHistory(ownerToken).expect(403);
             await cancel(ownerToken).expect(403);
             await updateSchedule(ownerToken).send(revisedSchedule).expect(403);
@@ -1165,6 +1192,12 @@ test(
               [],
             );
             await jobOptions(ownerToken, otherCompanyId).expect(200, []);
+            const emptyReport = await lifecycleReport(
+              ownerToken,
+              otherCompanyId,
+            ).expect(200);
+            assert.deepEqual(emptyReport.body.perEmployee, []);
+            assert.equal(emptyReport.body.totals.totalTracked, 0);
             for (const collection of ['roster', 'hours']) {
               await listCrew(collection, ownerToken, otherCompanyId).expect(
                 200,
@@ -1312,6 +1345,32 @@ test(
               ({ status }) => status === 201,
             ).body;
             assert.equal(offlineCompleted.status, 'completed');
+            const filteredReport = await lifecycleReport(ownerToken)
+              .query({
+                from: offlineHistory.scheduledStart,
+                to: offlineHistory.scheduledStart,
+                employeeIds: ` ${offlineHistory.employeeId}, non-member, `,
+              })
+              .expect(200);
+            const metrics = {
+              completedOnTime: 1,
+              completedLate: 0,
+              scheduledLate: 0,
+              continuity: 0,
+              totalTracked: 2,
+            };
+            assert.deepEqual(filteredReport.body.window, {
+              from: offlineHistory.scheduledStart,
+              to: offlineHistory.scheduledStart,
+            });
+            assert.deepEqual(filteredReport.body.totals, metrics);
+            assert.deepEqual(filteredReport.body.perEmployee, [
+              {
+                employeeId: offlineHistory.employeeId,
+                fullName: scheduled.employee.fullName,
+                ...metrics,
+              },
+            ]);
             assert.equal(offlineCompleted.runStartedAt, null);
             assert.ok(offlineCompleted.runEndedAt);
             assert.equal(
