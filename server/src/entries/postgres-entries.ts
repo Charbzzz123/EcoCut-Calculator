@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import {
   type CompanyScope,
   withOwnerCompanyTransaction,
@@ -73,14 +73,22 @@ export function readPostgresEntry(
   scope: CompanyScope,
   entryId: string,
 ) {
-  return withOwnerCompanyTransaction(pool, scope, 'read', async (client) => {
-    const { rows } = await client.query<EntryRow>(
-      `${entryProjection}
-       WHERE opportunity.company_id = $1 AND opportunity.id = $2`,
-      [scope.companyId, entryId],
-    );
-    const entry = rows[0];
-    if (!entry) throw new NotFoundException();
-    return toEntry(entry);
-  });
+  return withOwnerCompanyTransaction(pool, scope, 'read', async (client) =>
+    toEntry(await findPostgresEntry(client, scope.companyId, entryId)),
+  );
+}
+
+export async function findPostgresEntry(
+  client: PoolClient,
+  companyId: string,
+  entryId: string,
+): Promise<EntryRow> {
+  const { rows } = await client.query<EntryRow>(
+    `${entryProjection}
+     WHERE opportunity.company_id = $1 AND opportunity.id = $2`,
+    [companyId, entryId],
+  );
+  const entry = rows[0];
+  if (!entry) throw new NotFoundException();
+  return entry;
 }
