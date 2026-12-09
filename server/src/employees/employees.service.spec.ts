@@ -615,6 +615,7 @@ describe('EmployeesService', () => {
     expect(clockIn.clockOutAt).toBeNull();
     expect(clockIn.hours).toBe(0);
 
+    await service.archiveEmployee('emp-owner', 'owner');
     const clockOut = await service.recordClockAction(
       {
         employeeId: 'emp-owner',
@@ -624,6 +625,7 @@ describe('EmployeesService', () => {
     );
 
     expect(clockOut.source).toBe('clock');
+    expect(clockOut.id).toBe(clockIn.id);
     expect(clockOut.clockOutAt).toBeTruthy();
     expect(clockOut.hours).toBeGreaterThan(0);
     expect(clockOut.updatedByRole).toBe('owner');

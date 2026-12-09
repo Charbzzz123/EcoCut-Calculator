@@ -139,15 +139,16 @@ export class EmployeesService implements OnModuleInit {
   ): Promise<EmployeeHoursRecord> {
     this.assertOwnerOrManager(actorRole);
     const employee = this.requireEmployee(payload.employeeId);
-    if (employee.status === 'inactive') {
+    const action = this.normalizeClockAction(payload.action);
+    if (employee.status === 'inactive' && action === 'clock_in') {
       throw new BadRequestException(
-        `Employee "${employee.fullName}" is inactive and cannot be clocked in/out.`,
+        `Employee "${employee.fullName}" is inactive and cannot be clocked in.`,
       );
     }
 
-    const action = this.normalizeClockAction(payload.action);
     const now = new Date();
     const nowIso = now.toISOString();
+    const previousSnapshot = this.snapshot;
 
     if (action === 'clock_in') {
       const existingOpenSession = this.findOpenClockSession(employee.id);
@@ -158,7 +159,7 @@ export class EmployeesService implements OnModuleInit {
       }
 
       const created: EmployeeHoursRecord = {
-        id: this.createHoursEntryId(employee.id),
+        id: `hours-${randomUUID()}`,
         employeeId: employee.id,
         workDate: nowIso.slice(0, 10),
         siteLabel: this.normalizeClockSiteLabel(payload.siteLabel),
@@ -179,7 +180,7 @@ export class EmployeesService implements OnModuleInit {
             : record,
         ),
       };
-      await this.persistSnapshot();
+      await this.persistSnapshotWithRollback(previousSnapshot);
       return created;
     }
 
@@ -196,7 +197,7 @@ export class EmployeesService implements OnModuleInit {
     }
 
     const clockInTimestamp = toTimestamp(openSession.clockInAt);
-    if (clockInTimestamp <= 0) {
+    if (clockInTimestamp <= 0 || clockInTimestamp > now.getTime()) {
       throw new ConflictException(
         `Employee "${employee.fullName}" has an invalid open clock session.`,
       );
@@ -226,7 +227,7 @@ export class EmployeesService implements OnModuleInit {
           : record,
       ),
     };
-    await this.persistSnapshot();
+    await this.persistSnapshotWithRollback(previousSnapshot);
     return updated;
   }
 
@@ -1358,10 +1359,6 @@ export class EmployeesService implements OnModuleInit {
         'Work date must be a valid YYYY-MM-DD date.',
       );
     }
-  }
-
-  private createHoursEntryId(employeeId: string): string {
-    return `hours-${employeeId}-${Date.now()}`;
   }
 
   private normalizeClockAction(value: string): EmployeeClockAction {

@@ -1124,12 +1124,11 @@ export class EmployeesFacade implements OnDestroy {
           null;
         const latestClockSession = employeeClockEntries[0] ?? null;
 
-        const state: EmployeeClockState =
-          employee.status === 'inactive'
+        const state: EmployeeClockState = openClockSession
+          ? 'clocked_in'
+          : employee.status === 'inactive'
             ? 'inactive'
-            : openClockSession
-              ? 'clocked_in'
-              : 'clocked_out';
+            : 'clocked_out';
 
         const durationHours =
           latestClockSession && latestClockSession.clockOutAt
