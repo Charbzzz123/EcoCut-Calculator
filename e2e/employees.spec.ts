@@ -3,6 +3,7 @@ import { backendUrl } from './support';
 
 test('employee profile, role controls, filters, and clock board work together', async ({
   page,
+  request,
 }) => {
   const suffix = Math.floor(1000 + Math.random() * 9000).toString();
   const fullName = `Playwright Worker${suffix}`;
@@ -39,6 +40,16 @@ test('employee profile, role controls, filters, and clock board work together', 
     .getByRole('group', { name: 'Operator role' })
     .getByRole('button', { name: 'Owner' })
     .click();
+  await card.getByRole('button', { name: 'Edit' }).click();
+  const inlineEditor = card.getByRole('region', { name: 'Employee profile editor' });
+  await inlineEditor.getByLabel('Hourly rate *').fill('27.50');
+  await inlineEditor.getByRole('button', { name: 'Save profile' }).click();
+  const readProfile = async () => {
+    const response = await request.get(`${backendUrl}/employees/roster`);
+    expect(response.ok()).toBe(true);
+    return (await response.json()).find((row: { fullName: string }) => row.fullName === fullName);
+  };
+  await expect.poll(readProfile).toMatchObject({ hourlyRate: 27.5, status: 'active' });
 
   await page.getByRole('button', { name: 'Clock board' }).click();
   const clockCard = page.locator('.clock-card').filter({ hasText: fullName });
@@ -60,6 +71,8 @@ test('employee profile, role controls, filters, and clock board work together', 
     .getByRole('button', { name: 'Inactive', exact: true })
     .click();
   await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Restore' }).click();
+  await expect.poll(readProfile).toMatchObject({ hourlyRate: 27.5, status: 'active' });
 });
 
 test('manual hours can be created, edited, and removed for an employee', async ({
