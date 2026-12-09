@@ -4,25 +4,14 @@ import { EntriesModule } from '../entries/entries.module';
 import { EmployeesController } from './employees.controller';
 import { EmployeesRepository } from './employees.repository';
 import { EmployeesService } from './employees.service';
-import { createSyntheticJobRunPool } from './postgres-job-runs.config';
+import { SyntheticPostgresModule } from '../postgres/synthetic-postgres.module';
 import { PostgresJobRunsController } from './postgres-job-runs.controller';
-import {
-  POSTGRES_JOB_RUN_POOL,
-  PostgresJobRunsService,
-} from './postgres-job-runs.service';
+import { PostgresJobRunsService } from './postgres-job-runs.service';
 
 @Module({
-  imports: [AuthModule, EntriesModule],
+  imports: [AuthModule, EntriesModule, SyntheticPostgresModule],
   controllers: [EmployeesController, PostgresJobRunsController],
-  providers: [
-    EmployeesService,
-    EmployeesRepository,
-    PostgresJobRunsService,
-    {
-      provide: POSTGRES_JOB_RUN_POOL,
-      useFactory: createSyntheticJobRunPool,
-    },
-  ],
+  providers: [EmployeesService, EmployeesRepository, PostgresJobRunsService],
   exports: [EmployeesService],
 })
 export class EmployeesModule {}

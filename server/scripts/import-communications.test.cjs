@@ -362,8 +362,8 @@ test(
             verifyAccessToken,
           } = require('../src/auth/entra-token-verifier.ts');
           const {
-            POSTGRES_JOB_RUN_POOL,
-          } = require('../src/employees/postgres-job-runs.service.ts');
+            SYNTHETIC_POSTGRES_POOL,
+          } = require('../src/postgres/synthetic-postgres.module.ts');
           const scope = {
             companyId: company.companyId,
             issuer: 'urn:synthetic',
@@ -442,7 +442,7 @@ test(
                   history: [],
                 }),
               })
-              .overrideProvider(POSTGRES_JOB_RUN_POOL)
+              .overrideProvider(SYNTHETIC_POSTGRES_POOL)
               .useValue(pool)
               .overrideProvider(EntraTokenVerifier)
               .useValue({
