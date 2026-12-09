@@ -1170,7 +1170,17 @@ export class EmployeesService implements OnModuleInit {
       throw new NotFoundException(`Hours entry "${entryId}" not found.`);
     }
 
-    const selectedJob = this.resolveJobSelection(payload.jobEntryId);
+    const jobEntryId =
+      payload.jobEntryId === undefined
+        ? existing.jobEntryId
+        : payload.jobEntryId?.trim();
+    const currentJob =
+      jobEntryId && jobEntryId === existing.jobEntryId
+        ? this.entriesService.listEntries().find(({ id }) => id === jobEntryId)
+        : undefined;
+    const selectedJob = currentJob
+      ? toLoggedJobOption(currentJob, this.snapshot.history)
+      : this.resolveJobSelection(jobEntryId);
     const draft = this.normalizeHoursDraft({
       workDate: payload.workDate ?? existing.workDate,
       siteLabel: payload.siteLabel ?? existing.siteLabel,
@@ -1218,6 +1228,7 @@ export class EmployeesService implements OnModuleInit {
       updatedAt: now,
     };
 
+    const previousSnapshot = this.snapshot;
     this.snapshot = {
       ...this.snapshot,
       hours: this.snapshot.hours.map((entry) =>
@@ -1248,7 +1259,7 @@ export class EmployeesService implements OnModuleInit {
           : record,
       ),
     };
-    await this.persistSnapshot();
+    await this.persistSnapshotWithRollback(previousSnapshot);
     return updated;
   }
 
@@ -1261,6 +1272,7 @@ export class EmployeesService implements OnModuleInit {
     if (!existing) {
       throw new NotFoundException(`Hours entry "${entryId}" not found.`);
     }
+    const previousSnapshot = this.snapshot;
     this.snapshot = {
       ...this.snapshot,
       hours: this.snapshot.hours.filter((entry) => entry.id !== entryId),
@@ -1268,7 +1280,7 @@ export class EmployeesService implements OnModuleInit {
         (entry) => entry.linkedHoursEntryId !== existing.id,
       ),
     };
-    await this.persistSnapshot();
+    await this.persistSnapshotWithRollback(previousSnapshot);
   }
 
   private assertOwner(role: EmployeeOperatorRole): void {
