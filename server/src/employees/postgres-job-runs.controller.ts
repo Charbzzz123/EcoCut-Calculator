@@ -14,6 +14,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
+import { parsePageQuery } from '../postgres/pagination';
 import type { EndAssignmentRunDto } from './dto/end-assignment-run.dto';
 import { parseClockAction } from './dto/parse-clock-action';
 import { parseCreateHoursEntry } from './dto/parse-create-hours-entry';
@@ -226,27 +227,13 @@ export class PostgresJobRunsController {
       throw new NotFoundException();
     }
     const identity = await this.verifier.verifyAuthorization(authorization);
-    const limit =
-      rawLimit === undefined
-        ? 50
-        : typeof rawLimit === 'string' && /^[0-9]+$/.test(rawLimit)
-          ? Number(rawLimit)
-          : NaN;
-    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-      throw new BadRequestException('Limit must be an integer from 1 to 100.');
-    }
-    if (
-      after !== undefined &&
-      (typeof after !== 'string' || !after || after.includes('\0'))
-    ) {
-      throw new BadRequestException('Invalid cursor.');
-    }
+    const page = parsePageQuery(rawLimit, after);
     return this.jobRuns.listCrewRecords(
       identity,
       companyId,
       collection,
-      limit,
-      after ?? null,
+      page.limit,
+      page.after,
     );
   }
 

@@ -1,10 +1,10 @@
 import {
   Inject,
   Injectable,
-  OnModuleDestroy,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Pool } from 'pg';
+import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import type { VerifiedEntraIdentity } from '../auth/entra-token-verifier.js';
 import type { EmployeeLifecycleReportFilters } from './crew-lifecycle-report';
 import type { CreateStartNextJobAssignmentDto } from './dto/create-start-next-job-assignment.dto';
@@ -25,12 +25,10 @@ import {
   type RosterChange,
 } from './postgres-job-runs.js';
 
-export const POSTGRES_JOB_RUN_POOL = Symbol('POSTGRES_JOB_RUN_POOL');
-
 @Injectable()
-export class PostgresJobRunsService implements OnModuleDestroy {
+export class PostgresJobRunsService {
   constructor(
-    @Inject(POSTGRES_JOB_RUN_POOL) private readonly pool: Pool | null,
+    @Inject(SYNTHETIC_POSTGRES_POOL) private readonly pool: Pool | null,
   ) {}
 
   clock(
@@ -261,9 +259,5 @@ export class PostgresJobRunsService implements OnModuleDestroy {
       { ...identity, companyId },
       change,
     );
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    await this.pool?.end();
   }
 }

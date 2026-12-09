@@ -333,7 +333,7 @@ test(
         { hours: 1.25, requests: 7, legacy_key: clientEmail },
       ]);
       await t.test(
-        'job run API checks identity and commits job and crew changes together',
+        'entry reads and crew changes enforce company access on PostgreSQL',
         async () => {
           require('reflect-metadata');
           require('ts-node').register({
@@ -354,6 +354,9 @@ test(
           } = require('../src/employees/employees.repository.ts');
           const { EntriesModule } = require('../src/entries/entries.module.ts');
           const {
+            PostgresEntriesModule,
+          } = require('../src/entries/postgres-entries.module.ts');
+          const {
             EntriesService,
           } = require('../src/entries/entries.service.ts');
           const {
@@ -362,8 +365,8 @@ test(
             verifyAccessToken,
           } = require('../src/auth/entra-token-verifier.ts');
           const {
-            POSTGRES_JOB_RUN_POOL,
-          } = require('../src/employees/postgres-job-runs.service.ts');
+            SYNTHETIC_POSTGRES_POOL,
+          } = require('../src/postgres/synthetic-postgres.module.ts');
           const scope = {
             companyId: company.companyId,
             issuer: 'urn:synthetic',
@@ -430,7 +433,7 @@ test(
               exports: [EntriesService],
             })(FixtureEntriesModule);
             const module = await Test.createTestingModule({
-              imports: [EmployeesModule],
+              imports: [EmployeesModule, PostgresEntriesModule],
             })
               .overrideModule(EntriesModule)
               .useModule(FixtureEntriesModule)
@@ -442,7 +445,7 @@ test(
                   history: [],
                 }),
               })
-              .overrideProvider(POSTGRES_JOB_RUN_POOL)
+              .overrideProvider(SYNTHETIC_POSTGRES_POOL)
               .useValue(pool)
               .overrideProvider(EntraTokenVerifier)
               .useValue({
@@ -487,6 +490,57 @@ test(
               scope.subject,
               'other-api',
             );
+            const entryRequest = (token, companyId = scope.companyId, id) => {
+              const suffix =
+                id === undefined ? '' : '/' + encodeURIComponent(id);
+              const call = request(app.getHttpServer())
+                .get(`/entries/postgres/companies/${companyId}${suffix}`)
+                .set('x-operator-role', 'owner');
+              return token ? call.auth(token, { type: 'bearer' }) : call;
+            };
+            await entryRequest().expect(401);
+            await entryRequest(wrongAudienceToken).expect(401);
+            await entryRequest(unknownToken).expect(403);
+            await entryRequest(ownerToken, otherCompanyId).expect(403);
+            await entryRequest(ownerToken, otherCompanyId, 'job').expect(403);
+            await entryRequest(ownerToken, scope.companyId, 'missing').expect(
+              404,
+            );
+            await entryRequest(ownerToken, scope.companyId, '\0').expect(400);
+            await entryRequest(ownerToken, 'invalid').expect(400);
+            await entryRequest(ownerToken)
+              .query('salesStatus=open&salesStatus=accepted')
+              .expect(400);
+            await entryRequest(ownerToken)
+              .query({ salesStatus: 'invalid' })
+              .expect(400);
+            await entryRequest(ownerToken).query({ limit: 101 }).expect(400);
+            await entryRequest(ownerToken).query({ after: '' }).expect(400);
+            await entryRequest(ownerToken)
+              .query({ salesStatus: 'open' })
+              .expect(200, {
+                records: [],
+                nextCursor: null,
+              });
+            const entry = (
+              await entryRequest(ownerToken, scope.companyId, 'job').expect(200)
+            ).body;
+            assert.equal(entry.salesStatus, 'accepted');
+            const importedEntry = entries.opportunities.find(
+              ({ id }) => id === 'job',
+            );
+            assert.equal(entry.createdAt, importedEntry.created_at);
+            assert.equal(
+              entry.salesStatusChangedAt,
+              importedEntry.status_changed_at,
+            );
+            assert.equal(entry.acceptedAt, importedEntry.accepted_at);
+            await entryRequest(ownerToken)
+              .query({ salesStatus: 'accepted' })
+              .expect(200, {
+                records: [entry],
+                nextCursor: null,
+              });
             const scheduled = await readRun();
             const lifecycleReport = (token, companyId = scope.companyId) =>
               crewRequest('get', 'reporting/lifecycle', token, companyId);
@@ -895,6 +949,12 @@ test(
             await finish().expect(201);
             const completed = await readRun();
             assert.equal(completed.execution.status, 'completed');
+            const completedEntry = (
+              await entryRequest(ownerToken, scope.companyId, 'job').expect(200)
+            ).body;
+            assert.equal(completedEntry.salesStatus, 'accepted');
+            assert.deepEqual(completedEntry.calendar, calendar);
+            assert.deepEqual(completedEntry.execution, completed.execution);
             assert.equal(completed.status, 'completed');
             assert.equal(
               completed.hours.clockOutAt,
@@ -1185,6 +1245,11 @@ test(
               "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'owner')",
               [otherCompanyId, ownerId],
             );
+            await entryRequest(ownerToken, otherCompanyId).expect(200, {
+              records: [],
+              nextCursor: null,
+            });
+            await entryRequest(ownerToken, otherCompanyId, 'job').expect(404);
             await list(ownerToken, otherCompanyId).expect(200, {
               records: [],
               nextCursor: null,
@@ -1416,6 +1481,50 @@ test(
             };
             const immediateJobId = 'new-linked-job';
             await seedAcceptedJob(immediateJobId);
+            await admin.query(
+              `INSERT INTO crm_entries.opportunities
+                (company_id, id, client_id, sales_status, created_at, status_changed_at, legacy_entry)
+               SELECT company_id, 'open-entry', client_id, 'open', created_at, status_changed_at, legacy_entry
+                 FROM crm_entries.opportunities WHERE company_id = $1 AND id = 'job'`,
+              [scope.companyId],
+            );
+            const firstPage = (
+              await entryRequest(ownerToken)
+                .query({ limit: 1, salesStatus: 'accepted' })
+                .expect(200)
+            ).body;
+            assert.deepEqual(
+              firstPage.records.map(({ id }) => id),
+              ['job'],
+            );
+            assert.equal(firstPage.nextCursor, 'job');
+            const lastPage = (
+              await entryRequest(ownerToken)
+                .query({
+                  limit: 1,
+                  salesStatus: 'accepted',
+                  after: firstPage.nextCursor,
+                })
+                .expect(200)
+            ).body;
+            assert.deepEqual(
+              lastPage.records.map(({ id }) => id),
+              [immediateJobId],
+            );
+            assert.equal(lastPage.nextCursor, null);
+            const openEntries = (
+              await entryRequest(ownerToken)
+                .query({ salesStatus: 'open' })
+                .expect(200)
+            ).body;
+            assert.deepEqual(
+              openEntries.records.map(({ id }) => id),
+              ['open-entry'],
+            );
+            assert.equal(openEntries.records[0].salesStatus, 'open');
+            assert.equal(openEntries.records[0].acceptedAt, null);
+            assert.equal(openEntries.records[0].calendar, undefined);
+            assert.equal(openEntries.records[0].execution, undefined);
             const immediateDraft = {
               ...draft,
               jobEntryId: immediateJobId,
@@ -1490,6 +1599,8 @@ test(
               "UPDATE crm_access.memberships SET role = 'employee' WHERE company_id = $1 AND user_id = $2",
               [scope.companyId, ownerId],
             );
+            await entryRequest(ownerToken).expect(403);
+            await entryRequest(ownerToken, scope.companyId, 'job').expect(403);
             await addProfile(ownerToken).send(profileDraft).expect(403);
             await admin.query(
               "UPDATE crm_access.memberships SET role = 'owner' WHERE company_id = $1 AND user_id = $2",

@@ -2,9 +2,9 @@ import { Logger } from '@nestjs/common';
 import { Pool } from 'pg';
 import { safeErrorCode } from '../logging/safe-error-code';
 
-const logger = new Logger('PostgresJobRuns');
+const logger = new Logger('SyntheticPostgres');
 
-export function createSyntheticJobRunPool(
+export function createSyntheticPostgresPool(
   env: NodeJS.ProcessEnv = process.env,
 ): Pool | null {
   const connectionString = env.ECOGRAND_SYNTHETIC_JOB_RUNS_DATABASE_URL?.trim();
