@@ -229,6 +229,7 @@ test(
         '007_job_run_transactions.sql',
         '008_cancel_crew_schedule.sql',
         '009_reassign_crew_schedule.sql',
+        '010_create_crew_assignment.sql',
       ]) {
         await admin.query(
           readFileSync(
@@ -1154,6 +1155,152 @@ test(
             assert.equal(
               (await pool.query('SELECT * FROM crm_entries.jobs')).rowCount,
               0,
+            );
+
+            const createAssignment = (token, companyId = scope.companyId) =>
+              crewRequest(
+                'post',
+                'assignments/start-next-job',
+                token,
+                companyId,
+              );
+            const draft = {
+              jobLabel: 'Follow-up route',
+              address: '3 Example St',
+              scheduledStart: '2099-02-05T10:00:00.000Z',
+              scheduledEnd: '2099-02-05T11:30:00.000Z',
+              employeeIds: [scheduled.employee.id],
+            };
+            await createAssignment().send(draft).expect(401);
+            await createAssignment(wrongAudienceToken).send(draft).expect(401);
+            await createAssignment(unknownToken).send(draft).expect(403);
+            await createAssignment(
+              ownerToken,
+              '00000000-0000-4000-8000-000000000005',
+            )
+              .send(draft)
+              .expect(403);
+            await createAssignment(ownerToken, otherCompanyId)
+              .send(draft)
+              .expect(404);
+            await createAssignment(ownerToken)
+              .send({ ...draft, employeeIds: [42] })
+              .expect(400);
+            await createAssignment(ownerToken)
+              .send({ ...draft, startImmediately: 'true' })
+              .expect(400);
+            await createAssignment(ownerToken)
+              .send({
+                ...draft,
+                scheduledEnd: draft.scheduledStart,
+              })
+              .expect(400);
+            const readCrewCounts = async () =>
+              (
+                await admin.query(
+                  `SELECT (SELECT count(*) FROM crm_crew.assignments) AS assignments,
+                      (SELECT count(*) FROM crm_crew.history) AS history,
+                      (SELECT count(*) FROM crm_crew.hours) AS hours`,
+                )
+              ).rows[0];
+            const beforeCreate = await readCrewCounts();
+            await admin.query(`
+              CREATE TRIGGER reject_test_hours BEFORE INSERT ON crm_crew.hours
+              FOR EACH ROW EXECUTE FUNCTION crm_crew.reject_test_hours();
+            `);
+            await createAssignment(ownerToken).send(draft).expect(500);
+            assert.deepEqual(await readCrewCounts(), beforeCreate);
+            await admin.query(
+              'DROP TRIGGER reject_test_hours ON crm_crew.hours',
+            );
+            const creation = await Promise.all([
+              createAssignment(ownerToken).send(draft),
+              createAssignment(ownerToken).send(draft),
+            ]);
+            assert.deepEqual(
+              creation.map(({ status }) => status).sort(),
+              [201, 409],
+            );
+            const created = creation.find(({ status }) => status === 201).body;
+            assert.equal(created.runStartedAt, null);
+            assert.equal(created.createdHistory.length, 1);
+            assert.equal(created.createdHours.length, 1);
+            const [planned] = created.createdHistory;
+            const [plannedHours] = created.createdHours;
+            assert.equal(planned.linkedHoursEntryId, plannedHours.id);
+            assert.equal(plannedHours.historyEntryId, planned.id);
+            assert.equal(plannedHours.hours, 1.5);
+            await get(ownerToken, scope.companyId, planned.id).expect(
+              200,
+              planned,
+            );
+            const links = await admin.query(
+              `SELECT a.job_id, h.linked_hours_id, w.history_id
+                 FROM crm_crew.assignments a
+                 JOIN crm_crew.history h ON (h.company_id, h.assignment_id) = (a.company_id, a.id)
+                 JOIN crm_crew.hours w ON (w.company_id, w.id) = (h.company_id, h.linked_hours_id)
+                WHERE a.company_id = $1 AND a.id = $2`,
+              [scope.companyId, created.assignmentId],
+            );
+            assert.deepEqual(links.rows, [
+              {
+                job_id: null,
+                linked_hours_id: plannedHours.id,
+                history_id: planned.id,
+              },
+            ]);
+            await cancel(ownerToken, scope.companyId, planned.id).expect(201);
+
+            // Reuse the imported client's opportunity data for a separate accepted job.
+            const immediateJobId = 'new-linked-job';
+            await admin.query(
+              `INSERT INTO crm_entries.opportunities
+                (company_id, id, client_id, sales_status, created_at, status_changed_at, accepted_at, legacy_entry)
+               SELECT company_id, $2, client_id, sales_status, created_at, status_changed_at, accepted_at,
+                      legacy_entry || jsonb_build_object('id', $2::text)
+                 FROM crm_entries.opportunities WHERE company_id = $1 AND id = 'job'`,
+              [scope.companyId, immediateJobId],
+            );
+            await admin.query(
+              'INSERT INTO crm_entries.jobs (company_id, opportunity_id, calendar) VALUES ($1, $2, $3)',
+              [scope.companyId, immediateJobId, calendar],
+            );
+            const immediateDraft = {
+              ...draft,
+              jobEntryId: immediateJobId,
+              startImmediately: true,
+            };
+            const immediate = await createAssignment(ownerToken)
+              .send(immediateDraft)
+              .expect(201);
+            const [activeHistory] = immediate.body.createdHistory;
+            const [activeHours] = immediate.body.createdHours;
+            assert.equal(activeHistory.jobEntryId, immediateJobId);
+            assert.equal(
+              activeHistory.runStartedAt,
+              immediate.body.runStartedAt,
+            );
+            assert.equal(activeHours.clockInAt, immediate.body.runStartedAt);
+            const activeOptions = await jobOptions(ownerToken).expect(200);
+            assert.equal(
+              activeOptions.body.find(
+                ({ entryId }) => entryId === immediateJobId,
+              ).executionStatus,
+              'running',
+            );
+            await createAssignment(ownerToken).send(immediateDraft).expect(409);
+            await crewRequest(
+              'post',
+              `history/${activeHistory.id}/end`,
+              ownerToken,
+              scope.companyId,
+            ).expect(201);
+            const finishedOptions = await jobOptions(ownerToken).expect(200);
+            assert.equal(
+              finishedOptions.body.find(
+                ({ entryId }) => entryId === immediateJobId,
+              ).executionStatus,
+              'completed',
             );
           } finally {
             if (app) await app.close();
