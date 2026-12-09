@@ -99,6 +99,20 @@ export class PostgresJobRunsController {
     return this.jobRuns.start(identity, companyId, entryId);
   }
 
+  @Post('history/:entryId/clock-out')
+  async clockOut(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+    @Body('reason') reason: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (reason !== undefined && typeof reason !== 'string') {
+      throw new BadRequestException('Clock-out reason must be text.');
+    }
+    return this.jobRuns.clockOut(identity, companyId, entryId, reason);
+  }
+
   @Post('history/:entryId/end')
   async finish(
     @Headers('authorization') authorization: string | undefined,
