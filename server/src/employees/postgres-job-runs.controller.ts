@@ -133,6 +133,20 @@ export class PostgresJobRunsController {
     );
   }
 
+  @Post('history/:entryId/reassign')
+  async reassign(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+    @Body('employeeId') employeeId: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (typeof employeeId !== 'string' || !employeeId.trim()) {
+      throw new BadRequestException('employeeId is required for reassignment.');
+    }
+    return this.jobRuns.reassign(identity, companyId, entryId, { employeeId });
+  }
+
   @Post('history/:entryId/cancel')
   async cancel(
     @Headers('authorization') authorization: string | undefined,

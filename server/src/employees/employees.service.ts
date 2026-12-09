@@ -941,13 +941,7 @@ export class EmployeesService implements OnModuleInit {
     }
 
     const linkedHoursIds = this.findLinkedAssignmentHoursEntryIds(existing);
-    if (
-      this.snapshot.hours.some(
-        (entry) =>
-          linkedHoursIds.has(entry.id) &&
-          (entry.clockInAt != null || entry.clockOutAt != null),
-      )
-    ) {
+    if (this.hasRecordedAssignmentHours(linkedHoursIds)) {
       throw new ConflictException(
         'An assignment with recorded clock activity cannot be cancelled.',
       );
@@ -1046,6 +1040,21 @@ export class EmployeesService implements OnModuleInit {
       employeeId: targetEmployee.id,
     };
     const linkedHoursIds = this.findLinkedAssignmentHoursEntryIds(existing);
+    if (this.hasRecordedAssignmentHours(linkedHoursIds)) {
+      throw new ConflictException(
+        'An assignment with recorded clock activity cannot be reassigned.',
+      );
+    }
+    if (
+      this.snapshot.hours.some(
+        (entry) =>
+          entry.historyEntryId === entryId && !linkedHoursIds.has(entry.id),
+      )
+    ) {
+      throw new ConflictException(
+        'An assignment with other linked hours cannot be reassigned.',
+      );
+    }
     const now = new Date().toISOString();
 
     this.snapshot = {
@@ -1833,6 +1842,14 @@ export class EmployeesService implements OnModuleInit {
         'Scheduled end must be after scheduled start.',
       );
     }
+  }
+
+  private hasRecordedAssignmentHours(ids: ReadonlySet<string>): boolean {
+    return this.snapshot.hours.some(
+      (entry) =>
+        ids.has(entry.id) &&
+        (entry.clockInAt != null || entry.clockOutAt != null),
+    );
   }
 
   private findLinkedAssignmentHoursEntryIds(
