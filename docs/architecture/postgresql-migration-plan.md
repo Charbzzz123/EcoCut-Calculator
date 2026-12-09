@@ -70,6 +70,8 @@ Apply [014_create_opportunities.sql](../../server/postgres/migrations/014_create
 
 Apply [015_accept_opportunities.sql](../../server/postgres/migrations/015_accept_opportunities.sql) for `POST /entries/postgres/companies/:companyId/:entryId/accept`. An owner can accept an open opportunity and save its job in one transaction. A new job starts unscheduled. If a job already exists, acceptance preserves its schedule and execution data. Retrying a successful acceptance returns the accepted entry with its original acceptance timestamp. Non-proceeding opportunities and opportunities with active or completed work reject the transition. Scheduling and provider calls use separate workflows.
 
+Apply [016_opportunity_sales_outcomes.sql](../../server/postgres/migrations/016_opportunity_sales_outcomes.sql) for `PATCH /entries/postgres/companies/:companyId/:entryId/sales-status` with one `salesStatus` field. Owners can reopen an opportunity or mark it as not proceeding, then accept it from open. Status changes clear the acceptance timestamp when leaving accepted and retain the linked job and its history. A calendar booking or scheduled crew work must be resolved before reopening or closing. Active and completed work also blocks the transition. Repeating the current status preserves its timestamp.
+
 ### Roster, assignments and hours
 
 Apply [004_crew.sql](../../server/postgres/migrations/004_crew.sql) after the Entries migration in staging. Run the same Entries command with an additional `--crew` flag. Preflight checks the roster, assignments, history and hours without connecting to PostgreSQL. Add `--apply` after importing Entries from the same approved backup. The crew import checks that the company, source and checksum match the Entries import.

@@ -27,6 +27,25 @@ export function changePostgresOpportunityStatus(
       );
     }
 
+    if (target !== 'accepted') {
+      if (entry.calendar) {
+        throw new ConflictException(
+          'Remove the calendar booking before changing the sales status.',
+        );
+      }
+      const crew = await client.query(
+        `SELECT 1 FROM crm_crew.history
+         WHERE company_id = $1 AND job_id = $2 AND status IN ('scheduled', 'completed')
+         LIMIT 1`,
+        [companyId, entryId],
+      );
+      if (crew.rowCount) {
+        throw new ConflictException(
+          'This opportunity has scheduled or completed crew work.',
+        );
+      }
+    }
+
     const updated = await client.query(
       `UPDATE crm_entries.opportunities
        SET sales_status = $3,

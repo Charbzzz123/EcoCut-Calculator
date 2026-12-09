@@ -8,6 +8,7 @@ import {
   Inject,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   ServiceUnavailableException,
@@ -98,6 +99,35 @@ export class PostgresEntriesController {
       { ...identity, companyId },
       entryId,
       'accepted',
+    );
+  }
+
+  @Patch(':entryId/sales-status')
+  async changeSalesStatus(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!entryId || entryId.includes('\0')) {
+      throw new BadRequestException('Invalid entry ID.');
+    }
+    const target = SALES_STATUSES.find(
+      (status) =>
+        body &&
+        typeof body === 'object' &&
+        Object.keys(body).length === 1 &&
+        'salesStatus' in body &&
+        body.salesStatus === status,
+    );
+    if (!target) throw new BadRequestException('Provide a valid salesStatus.');
+    return changePostgresOpportunityStatus(
+      this.pool,
+      { ...identity, companyId },
+      entryId,
+      target,
     );
   }
 

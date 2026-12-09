@@ -212,7 +212,7 @@ async function verifyOpportunityCreation({
   try {
     for (const [sql, values] of [
       [
-        "UPDATE crm_entries.opportunities SET sales_status = 'not-proceeding' WHERE company_id = $1 AND id = $2",
+        "UPDATE crm_entries.opportunities SET sales_status = 'accepted' WHERE company_id = $1 AND id = $2",
         [companyId, lead.id],
       ],
       [
@@ -300,6 +300,66 @@ async function verifyOpportunityCreation({
   assert.equal(convertedClient.openOpportunityCount, 0);
   assert.equal(convertedClient.toScheduleCount, 2);
 
+  const patch = (
+    entryId,
+    salesStatus,
+    token = ownerToken,
+    targetCompany = companyId,
+  ) => {
+    const call = request(app.getHttpServer())
+      .patch(
+        `/entries/postgres/companies/${targetCompany}/${entryId}/sales-status`,
+      )
+      .send({ salesStatus });
+    return token ? call.auth(token, { type: 'bearer' }) : call;
+  };
+  await patch(lead.id, 'open', null).expect(401);
+  await patch(lead.id, 'open', unknownToken).expect(403);
+  await patch(other.id, 'open').expect(404);
+  await patch(other.id, 'open', ownerToken, otherCompanyId).expect(403);
+  await patch(lead.id, 'invalid').expect(400);
+
+  const reopened = (await patch(lead.id, 'open').expect(200)).body;
+  assert.equal(reopened.salesStatus, 'open');
+  assert.equal(reopened.acceptedAt, null);
+  await patch(lead.id, 'open').expect(200, reopened);
+  const closedRequests = await Promise.all([
+    patch(lead.id, 'not-proceeding'),
+    patch(lead.id, 'not-proceeding'),
+  ]);
+  assert.deepEqual(
+    closedRequests.map(({ status }) => status),
+    [200, 200],
+  );
+  assert.deepEqual(closedRequests[0].body, closedRequests[1].body);
+  assert.equal(closedRequests[0].body.salesStatus, 'not-proceeding');
+  await accept(lead.id).expect(409);
+  await patch(lead.id, 'open').expect(200);
+  await patch(lead.id, 'accepted').expect(200);
+  const retained = await admin.query(
+    'SELECT calendar, execution FROM crm_entries.jobs WHERE company_id = $1 AND opportunity_id = $2',
+    [companyId, lead.id],
+  );
+  assert.deepEqual(retained.rows, createdJobs.rows);
+
+  await admin.query(
+    `INSERT INTO crm_crew.history (company_id, id, employee_id, job_id, hours_worked, status, legacy_record)
+     SELECT company_id, 'sales-outcome-fixture', id, $2, 0, 'scheduled', '{}'::jsonb
+     FROM crm_crew.roster WHERE company_id = $1 ORDER BY id LIMIT 1`,
+    [companyId, lead.id],
+  );
+  await patch(lead.id, 'open').expect(409);
+  await admin.query(
+    "UPDATE crm_crew.history SET status = 'cancelled' WHERE company_id = $1 AND id = 'sales-outcome-fixture'",
+    [companyId],
+  );
+  await patch(lead.id, 'not-proceeding').expect(200);
+  const history = await admin.query(
+    "SELECT job_id, status FROM crm_crew.history WHERE company_id = $1 AND id = 'sales-outcome-fixture'",
+    [companyId],
+  );
+  assert.deepEqual(history.rows, [{ job_id: lead.id, status: 'cancelled' }]);
+
   const scheduled = {
     start: '2026-08-17T12:00:00Z',
     end: '2026-08-17T13:00:00Z',
@@ -314,6 +374,8 @@ async function verifyOpportunityCreation({
   );
   const reaccepted = (await accept(accepted.id).expect(200)).body;
   assert.deepEqual(reaccepted.calendar, scheduled);
+  await patch(accepted.id, 'open').expect(409);
+  await patch(accepted.id, 'not-proceeding').expect(409);
   const closed = (await submit(body).expect(201)).body;
   await admin.query(
     "UPDATE crm_entries.opportunities SET sales_status = 'not-proceeding' WHERE company_id = $1 AND id = $2",
@@ -331,6 +393,7 @@ async function verifyOpportunityCreation({
       [companyId, accepted.id, { status }],
     );
     await accept(accepted.id).expect(409);
+    await patch(accepted.id, 'not-proceeding').expect(409);
   }
 }
 
