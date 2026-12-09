@@ -64,6 +64,29 @@ export class PostgresJobRunsController {
     );
   }
 
+  @Get('reporting/lifecycle')
+  async readLifecycleReport(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Query('from') from: unknown,
+    @Query('to') to: unknown,
+    @Query('employeeIds') employeeIds: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (
+      (from !== undefined && typeof from !== 'string') ||
+      (to !== undefined && typeof to !== 'string') ||
+      (employeeIds !== undefined && typeof employeeIds !== 'string')
+    ) {
+      throw new BadRequestException('Specify each report filter once.');
+    }
+    return this.jobRuns.readLifecycleReport(identity, companyId, {
+      from: from?.trim() || null,
+      to: to?.trim() || null,
+      employeeIds: employeeIds?.split(','),
+    });
+  }
+
   @Get('job-options')
   async readJobOptions(
     @Headers('authorization') authorization: string | undefined,

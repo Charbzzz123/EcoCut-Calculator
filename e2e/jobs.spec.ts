@@ -186,6 +186,18 @@ test('manual job assignment can be scheduled, edited, reassigned, and cancelled 
       );
     })
     .toMatchObject({ status: 'completed', runStartedAt: null, hoursWorked: 1 });
+  const lifecycle = await request.get(`${backendUrl}/employees/reporting/lifecycle`, {
+    params: {
+      employeeIds: replacementId,
+      from: offlineHistory.scheduledStart,
+      to: offlineHistory.scheduledStart,
+    },
+  });
+  expect(lifecycle.ok()).toBe(true);
+  expect(await lifecycle.json()).toMatchObject({
+    totals: { completedOnTime: 1, completedLate: 0, totalTracked: 1 },
+    perEmployee: [{ employeeId: replacementId, fullName: replacementName, totalTracked: 1 }],
+  });
 });
 
 test('an active run supports an early crew exit before the remaining crew ends it', async ({

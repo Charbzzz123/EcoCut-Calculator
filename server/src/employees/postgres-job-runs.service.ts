@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { VerifiedEntraIdentity } from '../auth/entra-token-verifier.js';
+import type { EmployeeLifecycleReportFilters } from './crew-lifecycle-report';
 import type { CreateStartNextJobAssignmentDto } from './dto/create-start-next-job-assignment.dto';
 import type { ReassignScheduledHistoryDto } from './dto/reassign-scheduled-history.dto';
 import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
@@ -15,6 +16,7 @@ import {
   readPostgresCrewReadiness,
   readPostgresJobHistory,
   readPostgresJobOptions,
+  readPostgresLifecycleReport,
   type CrewCollection,
 } from './postgres-job-runs.js';
 
@@ -36,6 +38,19 @@ export class PostgresJobRunsService implements OnModuleDestroy {
       this.pool,
       { ...identity, companyId },
       { type: 'create', payload },
+    );
+  }
+
+  readLifecycleReport(
+    identity: VerifiedEntraIdentity,
+    companyId: string,
+    filters: EmployeeLifecycleReportFilters,
+  ) {
+    if (!this.pool) throw new ServiceUnavailableException();
+    return readPostgresLifecycleReport(
+      this.pool,
+      { ...identity, companyId },
+      filters,
     );
   }
 

@@ -4,6 +4,10 @@ import type { Pool, PoolClient } from 'pg';
 import { EntriesService } from '../entries/entries.service';
 import type { StoredEntry } from '../entries/entries.types';
 import { computeReadiness } from './crew-readiness';
+import {
+  buildLifecycleReport,
+  type EmployeeLifecycleReportFilters,
+} from './crew-lifecycle-report';
 import type { CreateStartNextJobAssignmentDto } from './dto/create-start-next-job-assignment.dto';
 import type { ReassignScheduledHistoryDto } from './dto/reassign-scheduled-history.dto';
 import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
@@ -344,6 +348,27 @@ export function readPostgresJobOptions(pool: Pool, scope: JobRunScope) {
 }
 
 export function readPostgresCrewReadiness(pool: Pool, scope: JobRunScope) {
+  return readRosterAndHistory(pool, scope, computeReadiness);
+}
+
+export function readPostgresLifecycleReport(
+  pool: Pool,
+  scope: JobRunScope,
+  filters: EmployeeLifecycleReportFilters,
+) {
+  return readRosterAndHistory(pool, scope, (roster, history) =>
+    buildLifecycleReport(roster, history, filters),
+  );
+}
+
+function readRosterAndHistory<T>(
+  pool: Pool,
+  scope: JobRunScope,
+  summarize: (
+    roster: EmployeeProfileRecord[],
+    history: EmployeeJobHistoryRecord[],
+  ) => T,
+) {
   return withJobRunScope(pool, scope, 'read', async (client) => {
     const roster = await loadCrewCollection(client, scope.companyId, 'roster');
     const history = await loadCrewCollection(
@@ -351,7 +376,7 @@ export function readPostgresCrewReadiness(pool: Pool, scope: JobRunScope) {
       scope.companyId,
       'history',
     );
-    return computeReadiness(roster, history);
+    return summarize(roster, history);
   });
 }
 
