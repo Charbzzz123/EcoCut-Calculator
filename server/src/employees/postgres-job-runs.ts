@@ -30,6 +30,7 @@ type JobRunAction =
   | { type: 'clock-out'; historyId: string; reason?: string }
   | { type: 'schedule'; historyId: string; patch: UpdateScheduledHistoryDto }
   | { type: 'cancel'; historyId: string }
+  | { type: 'complete'; historyId: string }
   | {
       type: 'reassign';
       historyId: string;
@@ -62,6 +63,8 @@ function runJobAction(employees: EmployeesService, action: JobRunAction) {
       );
     case 'cancel':
       return employees.cancelScheduledHistoryEntry(action.historyId, 'owner');
+    case 'complete':
+      return employees.completeJobHistoryEntry(action.historyId, 'owner');
     case 'reassign':
       return employees.reassignScheduledHistoryEntry(
         action.historyId,

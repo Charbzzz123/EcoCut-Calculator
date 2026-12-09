@@ -784,9 +784,9 @@ export class EmployeesService implements OnModuleInit {
     if (!existing) {
       throw new NotFoundException(`Job history entry "${entryId}" not found.`);
     }
-    if (existing.status === 'completed') {
+    if (existing.status !== 'scheduled') {
       throw new ConflictException(
-        `Job history entry "${entryId}" is already completed.`,
+        `Only scheduled entries can be marked complete (entry "${entryId}").`,
       );
     }
     if (isRunActive(existing)) {
@@ -802,6 +802,7 @@ export class EmployeesService implements OnModuleInit {
       runEndedAt: now,
     };
 
+    const previousSnapshot = this.snapshot;
     this.snapshot = {
       ...this.snapshot,
       history: this.snapshot.history.map((entry) =>
@@ -813,7 +814,7 @@ export class EmployeesService implements OnModuleInit {
           : employee,
       ),
     };
-    await this.persistSnapshot();
+    await this.persistSnapshotWithRollback(previousSnapshot);
     return completed;
   }
 
