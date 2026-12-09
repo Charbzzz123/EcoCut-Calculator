@@ -469,7 +469,7 @@ describe('EmployeesService', () => {
       },
       'manager',
     );
-    expect(created.id).toContain('emp-lina-sarkis-');
+    expect(created.id).toMatch(/^emp-[\da-f-]{36}$/);
     expect(service.listRoster().some((entry) => entry.id === created.id)).toBe(
       true,
     );
