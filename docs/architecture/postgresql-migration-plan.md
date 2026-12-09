@@ -76,6 +76,8 @@ The API now has a synthetic-only authenticated seam at `POST /employees/postgres
 
 For a single job history record, use `GET /employees/postgres/companies/:companyId/history/:entryId` with the same synthetic configuration and bearer token. An active owner can read the persisted history before and after a run. The API returns 403 if the user lacks owner access and 404 if an authorized owner requests a missing record.
 
+To list history, use `GET /employees/postgres/companies/:companyId/history`. It returns `{ records, nextCursor }` in ascending history ID order. The default page size is 50 and `limit` accepts 1 to 100. Pass the returned cursor as the URL-encoded `after` parameter for the next page. A null cursor marks the end, and a page past the last result returns an empty array. The same owner and company checks apply.
+
 ### Communications and held broadcasts
 
 Apply [005_communications.sql](../../server/postgres/migrations/005_communications.sql) in staging. Run preflight against the same coordinated backup used for Entries:

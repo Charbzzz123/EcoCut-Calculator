@@ -80,6 +80,32 @@ export function readPostgresJobHistory(
   });
 }
 
+export function listPostgresJobHistory(
+  pool: Pool,
+  scope: JobRunScope,
+  limit: number,
+  after: string | null,
+) {
+  return withJobRunScope(pool, scope, 'read', async (client) => {
+    const { rows } = await client.query<{
+      id: string;
+      record: EmployeeJobHistoryRecord;
+    }>(
+      `SELECT id, legacy_record AS record
+       FROM crm_crew.history
+       WHERE company_id = $1 AND ($2::text IS NULL OR id > $2)
+       ORDER BY id
+       LIMIT $3`,
+      [scope.companyId, after, limit + 1],
+    );
+    const page = rows.slice(0, limit);
+    return {
+      records: page.map(({ record }) => record),
+      nextCursor: rows.length > limit ? page[limit - 1].id : null,
+    };
+  });
+}
+
 export function applyPostgresJobRun(
   pool: Pool,
   scope: JobRunScope,
