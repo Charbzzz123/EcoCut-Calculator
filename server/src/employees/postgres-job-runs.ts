@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 import { EntriesService } from '../entries/entries.service';
 import type { StoredEntry } from '../entries/entries.types';
 import { computeReadiness } from './crew-readiness';
+import type { CreateStartNextJobAssignmentDto } from './dto/create-start-next-job-assignment.dto';
 import type { ReassignScheduledHistoryDto } from './dto/reassign-scheduled-history.dto';
 import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
 import { EmployeesService } from './employees.service';
@@ -12,6 +13,7 @@ import type {
   EmployeeHoursRecord,
   EmployeeJobHistoryRecord,
   EmployeeProfileRecord,
+  EmployeeStartNextJobAssignmentResult,
   EmployeesSnapshot,
 } from './employees.types';
 
@@ -22,6 +24,7 @@ interface JobRunScope {
 }
 
 type JobRunAction =
+  | { type: 'create'; payload: CreateStartNextJobAssignmentDto }
   | { type: 'start'; historyId: string }
   | { type: 'finish'; historyId: string; completionNote?: string | null }
   | { type: 'clock-out'; historyId: string; reason?: string }
@@ -35,6 +38,8 @@ type JobRunAction =
 
 function runJobAction(employees: EmployeesService, action: JobRunAction) {
   switch (action.type) {
+    case 'create':
+      return employees.createStartNextJobAssignment(action.payload, 'owner');
     case 'start':
       return employees.startAssignmentRun(action.historyId, 'owner');
     case 'finish':
@@ -208,6 +213,16 @@ export function applyPostgresJobRun(
       history: employees.listJobHistoryEntries(),
     };
     const result = await runJobAction(employees, action);
+    if ('createdHistory' in result) {
+      await insertAssignment(client, scope.companyId, result);
+      const createdHistory = new Set(result.createdHistory.map(({ id }) => id));
+      const createdHours = new Set(result.createdHours.map(({ id }) => id));
+      crew = {
+        ...crew,
+        history: crew.history.filter(({ id }) => !createdHistory.has(id)),
+        hours: crew.hours.filter(({ id }) => !createdHours.has(id)),
+      };
+    }
     const reassigning = action.type === 'reassign';
     if (reassigning) {
       await client.query(
@@ -245,6 +260,61 @@ export function applyPostgresJobRun(
     }
     return result;
   });
+}
+
+async function insertAssignment(
+  client: PoolClient,
+  companyId: string,
+  assignment: EmployeeStartNextJobAssignmentResult,
+) {
+  await client.query(
+    'INSERT INTO crm_crew.assignments (company_id, id, job_id) VALUES ($1, $2, $3)',
+    [
+      companyId,
+      assignment.assignmentId,
+      assignment.createdHistory[0]?.jobEntryId ?? null,
+    ],
+  );
+  for (const row of assignment.createdHistory) {
+    await client.query(
+      `INSERT INTO crm_crew.history
+         (company_id, id, employee_id, job_id, assignment_id, continuity_id,
+          linked_hours_id, hours_worked, status, legacy_record)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        companyId,
+        row.id,
+        row.employeeId,
+        row.jobEntryId,
+        assignment.assignmentId,
+        row.continuitySourceHistoryEntryId,
+        row.linkedHoursEntryId,
+        row.hoursWorked,
+        row.status,
+        row,
+      ],
+    );
+  }
+  for (const row of assignment.createdHours) {
+    await client.query(
+      `INSERT INTO crm_crew.hours
+         (company_id, id, employee_id, job_id, assignment_id, history_id,
+          hours, work_date, source, legacy_record)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        companyId,
+        row.id,
+        row.employeeId,
+        row.jobEntryId,
+        assignment.assignmentId,
+        row.historyEntryId,
+        row.hours,
+        row.workDate,
+        row.source,
+        row,
+      ],
+    );
+  }
 }
 
 async function loadEntries(client: PoolClient, companyId: string) {
