@@ -7,12 +7,40 @@ import {
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import type { EndAssignmentRunDto } from './dto/end-assignment-run.dto';
+import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
 import { PostgresJobRunsService } from './postgres-job-runs.service';
+
+const scheduleFields = [
+  'siteLabel',
+  'address',
+  'scheduledStart',
+  'scheduledEnd',
+] as const satisfies readonly (keyof UpdateScheduledHistoryDto)[];
+
+function parseSchedulePatch(body: unknown): UpdateScheduledHistoryDto {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new BadRequestException('Provide a schedule change.');
+  }
+  const fields = Object.entries(body);
+  if (
+    fields.length === 0 ||
+    fields.some(
+      ([field, value]) =>
+        !scheduleFields.some((allowed) => allowed === field) ||
+        typeof value !== 'string' ||
+        !value.trim(),
+    )
+  ) {
+    throw new BadRequestException('Use non-empty text for schedule fields.');
+  }
+  return Object.fromEntries(fields);
+}
 
 @Controller('employees/postgres/companies/:companyId')
 export class PostgresJobRunsController {
@@ -87,6 +115,22 @@ export class PostgresJobRunsController {
   ) {
     const identity = await this.verifier.verifyAuthorization(authorization);
     return this.jobRuns.readHistory(identity, companyId, entryId);
+  }
+
+  @Patch('history/:entryId/schedule')
+  async updateSchedule(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    return this.jobRuns.updateSchedule(
+      identity,
+      companyId,
+      entryId,
+      parseSchedulePatch(body),
+    );
   }
 
   @Post('history/:entryId/start')

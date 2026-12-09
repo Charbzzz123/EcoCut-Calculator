@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 import { EntriesService } from '../entries/entries.service';
 import type { StoredEntry } from '../entries/entries.types';
 import { computeReadiness } from './crew-readiness';
+import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
 import { EmployeesService } from './employees.service';
 import { listLoggedJobOptions } from './logged-job-options';
 import type {
@@ -22,7 +23,8 @@ interface JobRunScope {
 type JobRunAction =
   | { type: 'start'; historyId: string }
   | { type: 'finish'; historyId: string; completionNote?: string | null }
-  | { type: 'clock-out'; historyId: string; reason?: string };
+  | { type: 'clock-out'; historyId: string; reason?: string }
+  | { type: 'schedule'; historyId: string; patch: UpdateScheduledHistoryDto };
 
 function runJobAction(employees: EmployeesService, action: JobRunAction) {
   switch (action.type) {
@@ -38,6 +40,12 @@ function runJobAction(employees: EmployeesService, action: JobRunAction) {
       return employees.clockOutAssignmentMember(
         action.historyId,
         { reason: action.reason },
+        'owner',
+      );
+    case 'schedule':
+      return employees.updateScheduledHistoryEntry(
+        action.historyId,
+        action.patch,
         'owner',
       );
   }
