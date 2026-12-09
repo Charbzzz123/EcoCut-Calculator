@@ -400,10 +400,12 @@ test(
           const readRun = async () =>
             (
               await admin.query(`
-          SELECT j.execution, h.status, h.legacy_record AS history, w.legacy_record AS hours
+          SELECT j.execution, h.status, h.legacy_record AS history,
+                 w.legacy_record AS hours, r.legacy_record AS employee
           FROM crm_entries.jobs j
           JOIN crm_crew.history h ON (h.company_id, h.job_id) = (j.company_id, j.opportunity_id)
           JOIN crm_crew.hours w ON (w.company_id, w.history_id) = (h.company_id, h.id)
+          JOIN crm_crew.roster r ON (r.company_id, r.id) = (h.company_id, h.employee_id)
         `)
             ).rows[0];
           try {
@@ -449,20 +451,25 @@ test(
               .compile();
             app = module.createNestApplication({ logger: false });
             await app.init();
-            const historyRequest = (method, suffix, token, companyId) => {
+            const crewRequest = (method, path, token, companyId) => {
               const call = request(app.getHttpServer())
-                [
-                  method
-                ](`/employees/postgres/companies/${companyId}/history${suffix}`)
+                [method](`/employees/postgres/companies/${companyId}/${path}`)
                 .set('x-operator-role', 'owner');
               return token ? call.auth(token, { type: 'bearer' }) : call;
             };
             const post = (action, token, companyId = scope.companyId) =>
-              historyRequest('post', `/history/${action}`, token, companyId);
+              crewRequest(
+                'post',
+                `history/history/${action}`,
+                token,
+                companyId,
+              );
             const get = (token, companyId = scope.companyId, id = 'history') =>
-              historyRequest('get', `/${id}`, token, companyId);
+              crewRequest('get', `history/${id}`, token, companyId);
+            const listCrew = (collection, token, companyId = scope.companyId) =>
+              crewRequest('get', collection, token, companyId);
             const list = (token, companyId = scope.companyId) =>
-              historyRequest('get', '', token, companyId);
+              listCrew('history', token, companyId);
             const ownerToken = await issueToken(scope.subject);
             const unknownToken = await issueToken('unknown');
             const wrongAudienceToken = await issueToken(
@@ -470,6 +477,23 @@ test(
               'other-api',
             );
             const scheduled = await readRun();
+            await listCrew('assignments', ownerToken).expect(404);
+            for (const [collection, record] of [
+              ['roster', scheduled.employee],
+              ['hours', scheduled.hours],
+            ]) {
+              await listCrew(collection).expect(401);
+              await listCrew(collection, ownerToken, otherCompanyId).expect(
+                403,
+              );
+              await listCrew(collection, ownerToken)
+                .query({ limit: 0 })
+                .expect(400);
+              await listCrew(collection, ownerToken).expect(200, {
+                records: [record],
+                nextCursor: null,
+              });
+            }
             await get().expect(401);
             await get(wrongAudienceToken).expect(401);
             await get(unknownToken).expect(403);
@@ -529,6 +553,8 @@ test(
             await finish().expect(403);
             await get(ownerToken).expect(403);
             await list(ownerToken).expect(403);
+            await listCrew('roster', ownerToken).expect(403);
+            await listCrew('hours', ownerToken).expect(403);
             assert.deepEqual(await readRun(), running);
             await admin.query(
               'UPDATE crm_access.memberships SET revoked_at = NULL WHERE company_id = $1 AND user_id = $2',
@@ -545,6 +571,10 @@ test(
             assert.equal(completed.hours.hours, completed.execution.totalHours);
             assert.equal(completed.execution.completionNote, 'Finished');
             await get(ownerToken).expect(200, completed.history);
+            await listCrew('hours', ownerToken).expect(200, {
+              records: [completed.hours],
+              nextCursor: null,
+            });
             await finish().expect(409);
             assert.deepEqual(await readRun(), completed);
             const second = {
@@ -587,6 +617,15 @@ test(
               records: [],
               nextCursor: null,
             });
+            for (const collection of ['roster', 'hours']) {
+              await listCrew(collection, ownerToken, otherCompanyId).expect(
+                200,
+                {
+                  records: [],
+                  nextCursor: null,
+                },
+              );
+            }
             assert.equal(
               (await pool.query('SELECT * FROM crm_entries.jobs')).rowCount,
               0,

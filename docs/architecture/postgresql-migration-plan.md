@@ -76,7 +76,7 @@ The API now has a synthetic-only authenticated seam at `POST /employees/postgres
 
 For a single job history record, use `GET /employees/postgres/companies/:companyId/history/:entryId` with the same synthetic configuration and bearer token. An active owner can read the persisted history before and after a run. The API returns 403 if the user lacks owner access and 404 if an authorized owner requests a missing record.
 
-To list history, use `GET /employees/postgres/companies/:companyId/history`. It returns `{ records, nextCursor }` in ascending history ID order. The default page size is 50 and `limit` accepts 1 to 100. Pass the returned cursor as the URL-encoded `after` parameter for the next page. A null cursor marks the end, and a page past the last result returns an empty array. The same owner and company checks apply.
+Use `GET /employees/postgres/companies/:companyId/history`, `/roster`, or `/hours` under the same company prefix to list imported records. Each returns `{ records, nextCursor }` in ascending record ID order. The default page size is 50 and `limit` accepts 1 to 100. Pass the returned cursor as the URL-encoded `after` parameter for the next page in the same collection. A null cursor marks the end, and a page past the last result returns an empty array. The same synthetic configuration and company owner checks apply. Hours reads reflect committed job finishes.
 
 ### Communications and held broadcasts
 

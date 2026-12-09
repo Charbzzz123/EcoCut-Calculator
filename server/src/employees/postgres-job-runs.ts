@@ -5,7 +5,9 @@ import { EntriesService } from '../entries/entries.service';
 import type { StoredEntry } from '../entries/entries.types';
 import { EmployeesService } from './employees.service';
 import type {
+  EmployeeHoursRecord,
   EmployeeJobHistoryRecord,
+  EmployeeProfileRecord,
   EmployeesSnapshot,
 } from './employees.types';
 
@@ -80,19 +82,34 @@ export function readPostgresJobHistory(
   });
 }
 
-export function listPostgresJobHistory(
+interface CrewRecords {
+  history: EmployeeJobHistoryRecord;
+  roster: EmployeeProfileRecord;
+  hours: EmployeeHoursRecord;
+}
+
+export type CrewCollection = keyof CrewRecords;
+
+const crewTables = {
+  history: 'crm_crew.history',
+  roster: 'crm_crew.roster',
+  hours: 'crm_crew.hours',
+} satisfies Record<CrewCollection, string>;
+
+export function listPostgresCrewRecords<Collection extends CrewCollection>(
   pool: Pool,
   scope: JobRunScope,
+  collection: Collection,
   limit: number,
   after: string | null,
 ) {
   return withJobRunScope(pool, scope, 'read', async (client) => {
     const { rows } = await client.query<{
       id: string;
-      record: EmployeeJobHistoryRecord;
+      record: CrewRecords[Collection];
     }>(
       `SELECT id, legacy_record AS record
-       FROM crm_crew.history
+       FROM ${crewTables[collection]}
        WHERE company_id = $1 AND ($2::text IS NULL OR id > $2)
        ORDER BY id
        LIMIT $3`,
