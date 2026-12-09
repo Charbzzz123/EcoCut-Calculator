@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -6,12 +7,13 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import type { EndAssignmentRunDto } from './dto/end-assignment-run.dto';
 import { PostgresJobRunsService } from './postgres-job-runs.service';
 
-@Controller('employees/postgres/companies/:companyId/history/:entryId')
+@Controller('employees/postgres/companies/:companyId/history')
 export class PostgresJobRunsController {
   constructor(
     private readonly verifier: EntraTokenVerifier,
@@ -19,6 +21,32 @@ export class PostgresJobRunsController {
   ) {}
 
   @Get()
+  async listHistory(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Query('limit') rawLimit: unknown,
+    @Query('after') after: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    const limit =
+      rawLimit === undefined
+        ? 50
+        : typeof rawLimit === 'string' && /^[0-9]+$/.test(rawLimit)
+          ? Number(rawLimit)
+          : NaN;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestException('Limit must be an integer from 1 to 100.');
+    }
+    if (
+      after !== undefined &&
+      (typeof after !== 'string' || !after || after.includes('\0'))
+    ) {
+      throw new BadRequestException('Invalid history cursor.');
+    }
+    return this.jobRuns.listHistory(identity, companyId, limit, after ?? null);
+  }
+
+  @Get(':entryId')
   async readHistory(
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
@@ -28,7 +56,7 @@ export class PostgresJobRunsController {
     return this.jobRuns.readHistory(identity, companyId, entryId);
   }
 
-  @Post('start')
+  @Post(':entryId/start')
   async start(
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
@@ -38,7 +66,7 @@ export class PostgresJobRunsController {
     return this.jobRuns.start(identity, companyId, entryId);
   }
 
-  @Post('end')
+  @Post(':entryId/end')
   async finish(
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,

@@ -449,18 +449,20 @@ test(
               .compile();
             app = module.createNestApplication({ logger: false });
             await app.init();
-            const historyRequest = (method, path, token, companyId) => {
+            const historyRequest = (method, suffix, token, companyId) => {
               const call = request(app.getHttpServer())
                 [
                   method
-                ](`/employees/postgres/companies/${companyId}/history/${path}`)
+                ](`/employees/postgres/companies/${companyId}/history${suffix}`)
                 .set('x-operator-role', 'owner');
               return token ? call.auth(token, { type: 'bearer' }) : call;
             };
             const post = (action, token, companyId = scope.companyId) =>
-              historyRequest('post', `history/${action}`, token, companyId);
+              historyRequest('post', `/history/${action}`, token, companyId);
             const get = (token, companyId = scope.companyId, id = 'history') =>
-              historyRequest('get', id, token, companyId);
+              historyRequest('get', `/${id}`, token, companyId);
+            const list = (token, companyId = scope.companyId) =>
+              historyRequest('get', '', token, companyId);
             const ownerToken = await issueToken(scope.subject);
             const unknownToken = await issueToken('unknown');
             const wrongAudienceToken = await issueToken(
@@ -474,6 +476,17 @@ test(
             await get(ownerToken, otherCompanyId).expect(403);
             await get(ownerToken, scope.companyId, 'missing').expect(404);
             await get(ownerToken).expect(200, scheduled.history);
+            await list().expect(401);
+            await list(wrongAudienceToken).expect(401);
+            await list(unknownToken).expect(403);
+            await list(ownerToken, otherCompanyId).expect(403);
+            await list(ownerToken).query({ limit: 101 }).expect(400);
+            await list(ownerToken).query('limit=1&limit=2').expect(400);
+            await list(ownerToken).query({ after: '' }).expect(400);
+            await list(ownerToken).expect(200, {
+              records: [scheduled.history],
+              nextCursor: null,
+            });
             await post('start').expect(401);
             await post('start', wrongAudienceToken).expect(401);
             await post('start', unknownToken).expect(403);
@@ -515,6 +528,7 @@ test(
             );
             await finish().expect(403);
             await get(ownerToken).expect(403);
+            await list(ownerToken).expect(403);
             assert.deepEqual(await readRun(), running);
             await admin.query(
               'UPDATE crm_access.memberships SET revoked_at = NULL WHERE company_id = $1 AND user_id = $2',
@@ -533,6 +547,46 @@ test(
             await get(ownerToken).expect(200, completed.history);
             await finish().expect(409);
             assert.deepEqual(await readRun(), completed);
+            const second = {
+              ...scheduled.history,
+              id: 'z/history + 2',
+              jobEntryId: null,
+              assignmentId: null,
+              linkedHoursEntryId: null,
+            };
+            await admin.query(
+              `INSERT INTO crm_crew.history
+                 (company_id, id, employee_id, hours_worked, status, legacy_record)
+               VALUES ($1, $2, $3, $4, $5, $6)`,
+              [
+                scope.companyId,
+                second.id,
+                second.employeeId,
+                second.hoursWorked,
+                second.status,
+                second,
+              ],
+            );
+            await list(ownerToken)
+              .query({ limit: 1 })
+              .expect(200, {
+                records: [completed.history],
+                nextCursor: completed.history.id,
+              });
+            await list(ownerToken)
+              .query({ limit: 1, after: completed.history.id })
+              .expect(200, { records: [second], nextCursor: null });
+            await list(ownerToken)
+              .query({ after: second.id })
+              .expect(200, { records: [], nextCursor: null });
+            await admin.query(
+              "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'owner')",
+              [otherCompanyId, ownerId],
+            );
+            await list(ownerToken, otherCompanyId).expect(200, {
+              records: [],
+              nextCursor: null,
+            });
             assert.equal(
               (await pool.query('SELECT * FROM crm_entries.jobs')).rowCount,
               0,
