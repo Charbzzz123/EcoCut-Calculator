@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
@@ -21,6 +22,7 @@ import { SALES_STATUSES } from './dto/create-entry.dto';
 import { parseOpportunityCreation } from './dto/parse-opportunity-creation';
 import { changePostgresOpportunityStatus } from './postgres-opportunity-status';
 import { createPostgresOpportunity } from './postgres-opportunity-creation';
+import { cancelPostgresJobBooking } from './postgres-job-booking';
 import { listPostgresEntries, readPostgresEntry } from './postgres-entries';
 
 @Controller('entries/postgres/companies/:companyId')
@@ -128,6 +130,24 @@ export class PostgresEntriesController {
       { ...identity, companyId },
       entryId,
       target,
+    );
+  }
+
+  @Delete(':entryId/calendar')
+  async cancelBooking(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!entryId || entryId.includes('\0')) {
+      throw new BadRequestException('Invalid entry ID.');
+    }
+    return cancelPostgresJobBooking(
+      this.pool,
+      { ...identity, companyId },
+      entryId,
     );
   }
 

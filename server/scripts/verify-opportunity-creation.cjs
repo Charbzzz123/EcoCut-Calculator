@@ -395,6 +395,89 @@ async function verifyOpportunityCreation({
     await accept(accepted.id).expect(409);
     await patch(accepted.id, 'not-proceeding').expect(409);
   }
+
+  const cancel = (id, token = ownerToken, targetCompany = companyId) => {
+    const call = request(app.getHttpServer())
+      .delete(`/entries/postgres/companies/${targetCompany}/${id}/calendar`)
+      .set('x-operator-role', 'owner');
+    return token ? call.auth(token, { type: 'bearer' }) : call;
+  };
+  await cancel(accepted.id, null).expect(401);
+  await cancel(accepted.id, unknownToken).expect(403);
+  await cancel(other.id).expect(404);
+  await cancel(accepted.id, ownerToken, otherCompanyId).expect(403);
+  await cancel(accepted.id).expect(409);
+
+  await admin.query(
+    "UPDATE crm_entries.opportunities SET sales_status = 'accepted', accepted_at = status_changed_at WHERE company_id = $1 AND id = $2",
+    [companyId, accepted.id],
+  );
+  const future = { start: '2099-08-17T12:00:00Z', end: '2099-08-17T13:00:00Z' };
+  const setBooking = (calendar) =>
+    admin.query(
+      'UPDATE crm_entries.jobs SET calendar = $3, execution = NULL WHERE company_id = $1 AND opportunity_id = $2',
+      [companyId, accepted.id, calendar],
+    );
+  await setBooking(scheduled);
+  await cancel(accepted.id).expect(409);
+  const linkedBooking = { ...future, eventId: 'test-provider-event' };
+  await setBooking(linkedBooking);
+  await cancel(accepted.id).expect(409);
+  const afterRejected = (
+    await read(
+      `/entries/postgres/companies/${companyId}/${accepted.id}`,
+    ).expect(200)
+  ).body;
+  assert.deepEqual(afterRejected.calendar, linkedBooking);
+
+  await setBooking(future);
+  await admin.query(
+    "UPDATE crm_crew.history SET status = 'scheduled', job_id = $2 WHERE company_id = $1 AND id = 'sales-outcome-fixture'",
+    [companyId, accepted.id],
+  );
+  await cancel(accepted.id).expect(409);
+  await admin.query(
+    "UPDATE crm_crew.history SET status = 'cancelled' WHERE company_id = $1 AND id = 'sales-outcome-fixture'",
+    [companyId],
+  );
+
+  await admin.query(
+    'CREATE TRIGGER reject_fixture_booking_update BEFORE UPDATE OF calendar ON crm_entries.jobs FOR EACH ROW EXECUTE FUNCTION crm_entries.reject_fixture_job()',
+  );
+  try {
+    await cancel(accepted.id).expect(500);
+    const afterFailure = (
+      await read(
+        `/entries/postgres/companies/${companyId}/${accepted.id}`,
+      ).expect(200)
+    ).body;
+    assert.deepEqual(afterFailure.calendar, future);
+  } finally {
+    await admin.query(
+      'DROP TRIGGER reject_fixture_booking_update ON crm_entries.jobs',
+    );
+  }
+  await patch(accepted.id, 'open').expect(409);
+  const cancellations = await Promise.all([
+    cancel(accepted.id),
+    cancel(accepted.id),
+  ]);
+  assert.deepEqual(
+    cancellations.map(({ status }) => status),
+    [200, 200],
+  );
+  assert.deepEqual(cancellations[0].body, cancellations[1].body);
+  assert.equal(cancellations[0].body.calendar, undefined);
+  assert.equal(cancellations[0].body.salesStatus, 'accepted');
+  assert.equal(cancellations[0].body.acceptedAt, afterRejected.acceptedAt);
+  await patch(accepted.id, 'open').expect(200);
+  const afterReopening = await admin.query(
+    "SELECT j.calendar, h.status FROM crm_entries.jobs j JOIN crm_crew.history h ON (h.company_id, h.job_id) = (j.company_id, j.opportunity_id) WHERE j.company_id = $1 AND j.opportunity_id = $2 AND h.id = 'sales-outcome-fixture'",
+    [companyId, accepted.id],
+  );
+  assert.deepEqual(afterReopening.rows, [
+    { calendar: null, status: 'cancelled' },
+  ]);
 }
 
 module.exports = { verifyOpportunityCreation };
