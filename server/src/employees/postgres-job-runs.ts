@@ -24,7 +24,8 @@ type JobRunAction =
   | { type: 'start'; historyId: string }
   | { type: 'finish'; historyId: string; completionNote?: string | null }
   | { type: 'clock-out'; historyId: string; reason?: string }
-  | { type: 'schedule'; historyId: string; patch: UpdateScheduledHistoryDto };
+  | { type: 'schedule'; historyId: string; patch: UpdateScheduledHistoryDto }
+  | { type: 'cancel'; historyId: string };
 
 function runJobAction(employees: EmployeesService, action: JobRunAction) {
   switch (action.type) {
@@ -48,6 +49,8 @@ function runJobAction(employees: EmployeesService, action: JobRunAction) {
         action.patch,
         'owner',
       );
+    case 'cancel':
+      return employees.cancelScheduledHistoryEntry(action.historyId, 'owner');
   }
 }
 
@@ -201,6 +204,26 @@ export function applyPostgresJobRun(
       originalCrew,
       crew,
     );
+    if (action.type === 'cancel') {
+      const remainingHours = new Set(crew.hours.map(({ id }) => id));
+      const removedHours = originalCrew.hours
+        .filter(({ id }) => !remainingHours.has(id))
+        .map(({ id }) => id);
+      if (removedHours.length > 0) {
+        await client.query(
+          `UPDATE crm_crew.history SET linked_hours_id = NULL
+           WHERE company_id = $1 AND id = $2 AND linked_hours_id = ANY($3::text[])`,
+          [scope.companyId, action.historyId, removedHours],
+        );
+        const { rowCount } = await client.query(
+          'DELETE FROM crm_crew.hours WHERE company_id = $1 AND id = ANY($2::text[])',
+          [scope.companyId, removedHours],
+        );
+        if (rowCount !== removedHours.length) {
+          throw new Error('Pending assignment hours could not be removed.');
+        }
+      }
+    }
     return result;
   });
 }
