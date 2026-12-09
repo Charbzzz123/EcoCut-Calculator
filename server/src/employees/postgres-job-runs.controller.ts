@@ -21,6 +21,15 @@ export class PostgresJobRunsController {
     private readonly jobRuns: PostgresJobRunsService,
   ) {}
 
+  @Get('job-options')
+  async readJobOptions(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    return this.jobRuns.readJobOptions(identity, companyId);
+  }
+
   @Get('readiness')
   async readReadiness(
     @Headers('authorization') authorization: string | undefined,

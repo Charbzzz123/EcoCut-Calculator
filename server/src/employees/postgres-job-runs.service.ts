@@ -11,6 +11,7 @@ import {
   listPostgresCrewRecords,
   readPostgresCrewReadiness,
   readPostgresJobHistory,
+  readPostgresJobOptions,
   type CrewCollection,
 } from './postgres-job-runs.js';
 
@@ -21,6 +22,11 @@ export class PostgresJobRunsService implements OnModuleDestroy {
   constructor(
     @Inject(POSTGRES_JOB_RUN_POOL) private readonly pool: Pool | null,
   ) {}
+
+  readJobOptions(identity: VerifiedEntraIdentity, companyId: string) {
+    if (!this.pool) throw new ServiceUnavailableException();
+    return readPostgresJobOptions(this.pool, { ...identity, companyId });
+  }
 
   readReadiness(identity: VerifiedEntraIdentity, companyId: string) {
     if (!this.pool) throw new ServiceUnavailableException();

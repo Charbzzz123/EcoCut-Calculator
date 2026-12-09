@@ -30,7 +30,6 @@ import type {
   EmployeeLifecycleReport,
   EmployeeLifecycleReportRow,
   EmployeeLoggedJobOption,
-  EmployeeLoggedJobStatus,
   EmployeeHoursRecord,
   EmployeeJobHistoryRecord,
   EmployeeOperatorRole,
@@ -39,6 +38,7 @@ import type {
   EmployeeStartNextJobReadiness,
   EmployeesSnapshot,
 } from './employees.types';
+import { listLoggedJobOptions, toLoggedJobOption } from './logged-job-options';
 import { computeHistoryLifecycleSummary } from './history-lifecycle.metrics';
 
 const digitsOnly = (value: string): string => value.replace(/\D/g, '');
@@ -50,11 +50,6 @@ const formatFullName = (firstName: string, lastName: string): string =>
 const toTimestamp = (value: string): number => {
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? 0 : parsed;
-};
-const loggedJobStatusRank: Record<EmployeeLoggedJobStatus, number> = {
-  scheduled: 0,
-  late: 1,
-  completed: 2,
 };
 const sortByHistoryStartDesc = (
   left: EmployeeJobHistoryRecord,
@@ -251,23 +246,10 @@ export class EmployeesService implements OnModuleInit {
   }
 
   listLoggedJobOptions(): EmployeeLoggedJobOption[] {
-    return this.entriesService
-      .listEntries()
-      .filter(
-        (entry) =>
-          (entry.salesStatus ??
-            (entry.variant === 'customer' ? 'accepted' : 'open')) ===
-            'accepted' && Boolean(entry.calendar?.start && entry.calendar?.end),
-      )
-      .map((entry) => this.toLoggedJobOption(entry))
-      .sort((left, right) => {
-        const rankDiff =
-          loggedJobStatusRank[left.status] - loggedJobStatusRank[right.status];
-        if (rankDiff !== 0) {
-          return rankDiff;
-        }
-        return right.scheduledStart.localeCompare(left.scheduledStart);
-      });
+    return listLoggedJobOptions(
+      this.entriesService.listEntries(),
+      this.snapshot.history,
+    );
   }
 
   getLifecycleReport(
@@ -1958,40 +1940,7 @@ export class EmployeesService implements OnModuleInit {
         'This linked job is already completed. Create a new job to schedule more work.',
       );
     }
-    return this.toLoggedJobOption(entry);
-  }
-
-  private toLoggedJobOption(entry: StoredEntry): EmployeeLoggedJobOption {
-    const scheduledStart = entry.calendar?.start ?? entry.createdAt;
-    const scheduledEnd =
-      entry.calendar?.end ?? this.deriveDefaultEndTimestamp(scheduledStart);
-    const linkedHistory = this.snapshot.history.filter(
-      (historyEntry) => historyEntry.jobEntryId === entry.id,
-    );
-    const status = this.resolveLoggedJobStatus({
-      scheduledStart,
-      scheduledEnd,
-      linkedHistory,
-    });
-    const clientName =
-      `${entry.form.firstName} ${entry.form.lastName}`.trim() ||
-      'Unknown client';
-    const clientNameSnapshot = entry.clientNameSnapshot?.trim() || clientName;
-    const siteLabel = this.resolveJobSiteLabel(entry);
-    return {
-      entryId: entry.id,
-      clientName,
-      clientNameSnapshot,
-      displayLabel:
-        entry.displayLabel ??
-        buildJobDisplayLabel(clientNameSnapshot, siteLabel),
-      siteLabel,
-      address: entry.form.address.trim(),
-      scheduledStart,
-      scheduledEnd,
-      status,
-      executionStatus: entry.execution?.status ?? 'scheduled',
-    };
+    return toLoggedJobOption(entry, this.snapshot.history);
   }
 
   private withLinkedJobLabel<
@@ -2024,69 +1973,6 @@ export class EmployeesService implements OnModuleInit {
         linkedEntry?.displayLabel ??
         buildJobDisplayLabel(clientNameSnapshot, jobType),
     };
-  }
-
-  private resolveLoggedJobStatus(input: {
-    scheduledStart: string;
-    scheduledEnd: string;
-    linkedHistory: readonly EmployeeJobHistoryRecord[];
-  }): EmployeeLoggedJobStatus {
-    const nowTimestamp = Date.now();
-    const hasActiveRun = input.linkedHistory.some((entry) =>
-      isRunActive(entry),
-    );
-    if (hasActiveRun) {
-      return 'scheduled';
-    }
-    const scheduledEntries = input.linkedHistory.filter(
-      (entry) => entry.status === 'scheduled',
-    );
-    if (scheduledEntries.length) {
-      const hasUpcomingOrActiveWindow = scheduledEntries.some((entry) => {
-        const endTimestamp = toTimestamp(entry.scheduledEnd);
-        return endTimestamp > nowTimestamp;
-      });
-      return hasUpcomingOrActiveWindow ? 'scheduled' : 'late';
-    }
-
-    const hasCompletedEntry = input.linkedHistory.some(
-      (entry) => entry.status === 'completed',
-    );
-    const hasCancelledEntry = input.linkedHistory.some(
-      (entry) => entry.status === 'cancelled',
-    );
-    if (hasCompletedEntry || hasCancelledEntry) {
-      return 'completed';
-    }
-
-    const scheduledEndTimestamp = toTimestamp(input.scheduledEnd);
-    const scheduledStartTimestamp = toTimestamp(input.scheduledStart);
-    if (
-      scheduledEndTimestamp > 0 &&
-      scheduledStartTimestamp > 0 &&
-      scheduledEndTimestamp < nowTimestamp
-    ) {
-      return 'late';
-    }
-    return 'scheduled';
-  }
-
-  private resolveJobSiteLabel(entry: StoredEntry): string {
-    const jobType = entry.form.jobType?.trim();
-    if (jobType) {
-      return jobType;
-    }
-    const fallbackName =
-      `${entry.form.firstName} ${entry.form.lastName}`.trim();
-    return fallbackName ? `${fallbackName} job` : 'Client job';
-  }
-
-  private deriveDefaultEndTimestamp(startIso: string): string {
-    const startTimestamp = toTimestamp(startIso);
-    if (!startTimestamp) {
-      return startIso;
-    }
-    return new Date(startTimestamp + 3_600_000).toISOString();
   }
 
   private buildLinkedHistoryForHoursEntry(input: {
