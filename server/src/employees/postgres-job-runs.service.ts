@@ -8,8 +8,9 @@ import type { Pool } from 'pg';
 import type { VerifiedEntraIdentity } from '../auth/entra-token-verifier.js';
 import {
   applyPostgresJobRun,
-  listPostgresJobHistory,
+  listPostgresCrewRecords,
   readPostgresJobHistory,
+  type CrewCollection,
 } from './postgres-job-runs.js';
 
 export const POSTGRES_JOB_RUN_POOL = Symbol('POSTGRES_JOB_RUN_POOL');
@@ -20,16 +21,18 @@ export class PostgresJobRunsService implements OnModuleDestroy {
     @Inject(POSTGRES_JOB_RUN_POOL) private readonly pool: Pool | null,
   ) {}
 
-  listHistory(
+  listCrewRecords(
     identity: VerifiedEntraIdentity,
     companyId: string,
+    collection: CrewCollection,
     limit: number,
     after: string | null,
   ) {
     if (!this.pool) throw new ServiceUnavailableException();
-    return listPostgresJobHistory(
+    return listPostgresCrewRecords(
       this.pool,
       { ...identity, companyId },
+      collection,
       limit,
       after,
     );
