@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   Headers,
   Param,
   ParseUUIDPipe,
@@ -16,6 +17,16 @@ export class PostgresJobRunsController {
     private readonly verifier: EntraTokenVerifier,
     private readonly jobRuns: PostgresJobRunsService,
   ) {}
+
+  @Get()
+  async readHistory(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    return this.jobRuns.readHistory(identity, companyId, entryId);
+  }
 
   @Post('start')
   async start(

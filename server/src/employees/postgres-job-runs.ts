@@ -1,10 +1,13 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
 import type { Pool, PoolClient } from 'pg';
 import { EntriesService } from '../entries/entries.service';
 import type { StoredEntry } from '../entries/entries.types';
 import { EmployeesService } from './employees.service';
-import type { EmployeesSnapshot } from './employees.types';
+import type {
+  EmployeeJobHistoryRecord,
+  EmployeesSnapshot,
+} from './employees.types';
 
 interface JobRunScope {
   companyId: string;
@@ -16,17 +19,16 @@ type JobRunAction =
   | { type: 'start'; historyId: string }
   | { type: 'finish'; historyId: string; completionNote?: string | null };
 
-// The caller supplies a verified identity. Until the authenticated runtime is
-// connected, the integration test calls this path with a synthetic identity.
-export async function applyPostgresJobRun(
+async function withJobRunScope<T>(
   pool: Pool,
   scope: JobRunScope,
-  action: JobRunAction,
+  mode: 'read' | 'write',
+  run: (client: PoolClient) => Promise<T>,
 ) {
   const client = await pool.connect();
   let discard = false;
   try {
-    await client.query('BEGIN');
+    await client.query(mode === 'read' ? 'BEGIN READ ONLY' : 'BEGIN');
     await client.query('SET LOCAL ROLE ecogrand_runtime');
     await client.query(
       `SELECT set_config('crm.company_id', $1, true),
@@ -34,16 +36,56 @@ export async function applyPostgresJobRun(
               set_config('crm.identity_subject', $3, true)`,
       [scope.companyId, scope.issuer, scope.subject],
     );
-    await client.query(
-      "SELECT pg_advisory_xact_lock(hashtextextended('job-runs:' || $1::uuid::text, 0))",
-      [scope.companyId],
-    );
+    if (mode === 'write') {
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('job-runs:' || $1::uuid::text, 0))",
+        [scope.companyId],
+      );
+    }
     const access = await client.query<{ role: string | null }>(
       'SELECT crm_access.active_company_role($1) AS role',
       [scope.companyId],
     );
     if (access.rows[0]?.role !== 'owner') throw new ForbiddenException();
 
+    const result = await run(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      discard = true;
+    }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
+}
+
+export function readPostgresJobHistory(
+  pool: Pool,
+  scope: JobRunScope,
+  historyId: string,
+) {
+  return withJobRunScope(pool, scope, 'read', async (client) => {
+    const { rows } = await client.query<{ record: EmployeeJobHistoryRecord }>(
+      `SELECT legacy_record AS record
+       FROM crm_crew.history
+       WHERE company_id = $1 AND id = $2`,
+      [scope.companyId, historyId],
+    );
+    if (!rows[0]) throw new NotFoundException('Job history record not found.');
+    return rows[0].record;
+  });
+}
+
+export function applyPostgresJobRun(
+  pool: Pool,
+  scope: JobRunScope,
+  action: JobRunAction,
+) {
+  return withJobRunScope(pool, scope, 'write', async (client) => {
     const { rows } = await client.query<{ entry: StoredEntry }>(
       `SELECT o.legacy_entry || jsonb_build_object('execution', j.execution, 'calendar', j.calendar) AS entry
        FROM crm_entries.opportunities o
@@ -96,18 +138,8 @@ export async function applyPostgresJobRun(
       originalCrew,
       crew,
     );
-    await client.query('COMMIT');
     return result;
-  } catch (error) {
-    try {
-      await client.query('ROLLBACK');
-    } catch {
-      discard = true;
-    }
-    throw error;
-  } finally {
-    client.release(discard);
-  }
+  });
 }
 
 async function loadCrew(
