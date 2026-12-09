@@ -147,6 +147,45 @@ test('manual job assignment can be scheduled, edited, reassigned, and cancelled 
   expect(await remainingHours.json()).not.toContainEqual(
     expect.objectContaining({ id: plannedHours.id }),
   );
+
+  const offlineLabel = `${label} follow-up`;
+  const offline = await request.post(`${backendUrl}/employees/assignments/start-next-job`, {
+    data: {
+      jobLabel: offlineLabel,
+      address: `${suffix} Route St`,
+      scheduledStart: new Date(localDateTime(4, 10)).toISOString(),
+      scheduledEnd: new Date(localDateTime(4, 11)).toISOString(),
+      employeeIds: [replacementId],
+    },
+  });
+  expect(offline.ok()).toBe(true);
+  const {
+    createdHistory: [offlineHistory],
+  } = await offline.json();
+  await page.reload();
+  await page
+    .getByLabel('Linked client job mode *')
+    .selectOption({ label: 'No specific client job (manual)' });
+  await page.getByRole('button', { name: 'Continue to Step 2' }).click();
+  await crewSearch.fill(replacementName);
+  await page
+    .locator('.crew-card')
+    .filter({ hasText: replacementName })
+    .getByRole('button', { name: 'Select', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Scheduled history' }).click();
+  const offlineCard = page.locator('.history-card').filter({ hasText: offlineLabel });
+  await offlineCard.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('button', { name: 'Complete selected' }).click();
+  await expect(offlineCard).toContainText('completed');
+  await expect
+    .poll(async () => {
+      const response = await request.get(`${backendUrl}/employees/history`);
+      return (await response.json()).find(
+        (record: { id: string }) => record.id === offlineHistory.id,
+      );
+    })
+    .toMatchObject({ status: 'completed', runStartedAt: null, hoursWorked: 1 });
 });
 
 test('an active run supports an early crew exit before the remaining crew ends it', async ({
