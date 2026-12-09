@@ -477,6 +477,30 @@ test(
               'other-api',
             );
             const scheduled = await readRun();
+            const jobOptions = (token, companyId = scope.companyId) =>
+              listCrew('job-options', token, companyId);
+            await jobOptions().expect(401);
+            await jobOptions(wrongAudienceToken).expect(401);
+            await jobOptions(unknownToken).expect(403);
+            await jobOptions(ownerToken, otherCompanyId).expect(403);
+            await jobOptions(ownerToken).expect(200, []);
+            const calendar = {
+              start: scheduled.history.scheduledStart,
+              end: scheduled.history.scheduledEnd,
+            };
+            await admin.query(
+              'UPDATE crm_entries.jobs SET calendar = $3 WHERE company_id = $1 AND opportunity_id = $2',
+              [scope.companyId, 'job', calendar],
+            );
+            const scheduledOptions = await jobOptions(ownerToken).expect(200);
+            assert.equal(scheduledOptions.body.length, 1);
+            const [scheduledOption] = scheduledOptions.body;
+            assert.equal(scheduledOption.entryId, 'job');
+            assert.equal(scheduledOption.clientName, 'Synthetic Client');
+            assert.equal(scheduledOption.siteLabel, 'Trim');
+            assert.equal(scheduledOption.scheduledStart, calendar.start);
+            assert.equal(scheduledOption.scheduledEnd, calendar.end);
+            assert.equal(scheduledOption.executionStatus, 'scheduled');
             await listCrew('readiness').expect(401);
             await listCrew('readiness', wrongAudienceToken).expect(401);
             await listCrew('readiness', unknownToken).expect(403);
@@ -544,6 +568,13 @@ test(
             assert.equal(running.history.runStartedAt, running.hours.clockInAt);
             assert.equal(running.execution.startedAt, running.hours.clockInAt);
             await get(ownerToken).expect(200, running.history);
+            await jobOptions(ownerToken).expect(200, [
+              {
+                ...scheduledOption,
+                status: 'scheduled',
+                executionStatus: 'running',
+              },
+            ]);
             const runningReadiness = await listCrew(
               'readiness',
               ownerToken,
@@ -580,6 +611,7 @@ test(
             await listCrew('roster', ownerToken).expect(403);
             await listCrew('hours', ownerToken).expect(403);
             await listCrew('readiness', ownerToken).expect(403);
+            await jobOptions(ownerToken).expect(403);
             assert.deepEqual(await readRun(), running);
             await admin.query(
               'UPDATE crm_access.memberships SET revoked_at = NULL WHERE company_id = $1 AND user_id = $2',
@@ -596,6 +628,13 @@ test(
             assert.equal(completed.hours.hours, completed.execution.totalHours);
             assert.equal(completed.execution.completionNote, 'Finished');
             await get(ownerToken).expect(200, completed.history);
+            await jobOptions(ownerToken).expect(200, [
+              {
+                ...scheduledOption,
+                status: 'completed',
+                executionStatus: 'completed',
+              },
+            ]);
             const finishedReadiness = await listCrew(
               'readiness',
               ownerToken,
@@ -657,6 +696,7 @@ test(
               200,
               [],
             );
+            await jobOptions(ownerToken, otherCompanyId).expect(200, []);
             for (const collection of ['roster', 'hours']) {
               await listCrew(collection, ownerToken, otherCompanyId).expect(
                 200,

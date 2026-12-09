@@ -5,6 +5,7 @@ import { EntriesService } from '../entries/entries.service';
 import type { StoredEntry } from '../entries/entries.types';
 import { computeReadiness } from './crew-readiness';
 import { EmployeesService } from './employees.service';
+import { listLoggedJobOptions } from './logged-job-options';
 import type {
   EmployeeHoursRecord,
   EmployeeJobHistoryRecord,
@@ -134,14 +135,7 @@ export function applyPostgresJobRun(
   action: JobRunAction,
 ) {
   return withJobRunScope(pool, scope, 'write', async (client) => {
-    const { rows } = await client.query<{ entry: StoredEntry }>(
-      `SELECT o.legacy_entry || jsonb_build_object('execution', j.execution, 'calendar', j.calendar) AS entry
-       FROM crm_entries.opportunities o
-       LEFT JOIN crm_entries.jobs j ON (j.company_id, j.opportunity_id) = (o.company_id, o.id)
-       WHERE o.company_id = $1`,
-      [scope.companyId],
-    );
-    const loadedEntries = rows.map(({ entry }) => entry);
+    const loadedEntries = await loadEntries(client, scope.companyId);
     const loadedCrew = await loadCrew(client, scope.companyId);
     let entries = loadedEntries;
     let crew = loadedCrew;
@@ -187,6 +181,29 @@ export function applyPostgresJobRun(
       crew,
     );
     return result;
+  });
+}
+
+async function loadEntries(client: PoolClient, companyId: string) {
+  const { rows } = await client.query<{ entry: StoredEntry }>(
+    `SELECT o.legacy_entry || jsonb_build_object('execution', j.execution, 'calendar', j.calendar) AS entry
+     FROM crm_entries.opportunities o
+     LEFT JOIN crm_entries.jobs j ON (j.company_id, j.opportunity_id) = (o.company_id, o.id)
+     WHERE o.company_id = $1`,
+    [companyId],
+  );
+  return rows.map(({ entry }) => entry);
+}
+
+export function readPostgresJobOptions(pool: Pool, scope: JobRunScope) {
+  return withJobRunScope(pool, scope, 'read', async (client) => {
+    const entries = await loadEntries(client, scope.companyId);
+    const history = await loadCrewCollection(
+      client,
+      scope.companyId,
+      'history',
+    );
+    return listLoggedJobOptions(entries, history);
   });
 }
 

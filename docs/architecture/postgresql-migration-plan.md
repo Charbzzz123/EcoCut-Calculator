@@ -80,6 +80,8 @@ Use `GET /employees/postgres/companies/:companyId/history`, `/roster`, or `/hour
 
 Use `GET /employees/postgres/companies/:companyId/readiness` for the Start Next Job crew summary. It uses the existing readiness rules and reads the roster and history from one PostgreSQL snapshot. A running job keeps a crew member scheduled even past the original end time. After completion, the next read reflects the updated availability and completed totals. The same synthetic configuration and company owner checks apply.
 
+Use `GET /employees/postgres/companies/:companyId/job-options` for the accepted jobs with a scheduled start and end. It reads calendar, execution, and crew history from the same PostgreSQL snapshot and applies the existing option labels and status rules. Accepted jobs without a schedule are omitted. The response reflects job start and finish after each transaction commits. The same synthetic configuration and company owner checks apply.
+
 ### Communications and held broadcasts
 
 Apply [005_communications.sql](../../server/postgres/migrations/005_communications.sql) in staging. Run preflight against the same coordinated backup used for Entries:
