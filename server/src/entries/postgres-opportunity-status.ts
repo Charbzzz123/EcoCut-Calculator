@@ -5,6 +5,7 @@ import {
   withOwnerCompanyTransaction,
 } from '../postgres/company-transaction';
 import type { SalesStatus } from './dto/create-entry.dto';
+import { requireNoCrewWork } from './postgres-job-booking-guards';
 import { findPostgresEntry, toEntry } from './postgres-entries';
 
 export function changePostgresOpportunityStatus(
@@ -33,17 +34,7 @@ export function changePostgresOpportunityStatus(
           'Remove the calendar booking before changing the sales status.',
         );
       }
-      const crew = await client.query(
-        `SELECT 1 FROM crm_crew.history
-         WHERE company_id = $1 AND job_id = $2 AND status IN ('scheduled', 'completed')
-         LIMIT 1`,
-        [companyId, entryId],
-      );
-      if (crew.rowCount) {
-        throw new ConflictException(
-          'This opportunity has scheduled or completed crew work.',
-        );
-      }
+      await requireNoCrewWork(client, companyId, entryId);
     }
 
     const updated = await client.query(
