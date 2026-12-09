@@ -282,13 +282,6 @@ export function applyPostgresJobRun(
     const result = await runJobAction(employees, action);
     if ('createdHistory' in result) {
       await insertAssignment(client, scope.companyId, result);
-      const createdHistory = new Set(result.createdHistory.map(({ id }) => id));
-      const createdHours = new Set(result.createdHours.map(({ id }) => id));
-      crew = {
-        ...crew,
-        history: crew.history.filter(({ id }) => !createdHistory.has(id)),
-        hours: crew.hours.filter(({ id }) => !createdHours.has(id)),
-      };
     }
     const reassigning = action.type === 'reassign';
     if (reassigning) {
@@ -342,46 +335,56 @@ async function insertAssignment(
       assignment.createdHistory[0]?.jobEntryId ?? null,
     ],
   );
-  for (const row of assignment.createdHistory) {
-    await client.query(
-      `INSERT INTO crm_crew.history
-         (company_id, id, employee_id, job_id, assignment_id, continuity_id,
-          linked_hours_id, hours_worked, status, legacy_record)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [
-        companyId,
-        row.id,
-        row.employeeId,
-        row.jobEntryId,
-        assignment.assignmentId,
-        row.continuitySourceHistoryEntryId,
-        row.linkedHoursEntryId,
-        row.hoursWorked,
-        row.status,
-        row,
-      ],
-    );
-  }
-  for (const row of assignment.createdHours) {
-    await client.query(
-      `INSERT INTO crm_crew.hours
-         (company_id, id, employee_id, job_id, assignment_id, history_id,
-          hours, work_date, source, legacy_record)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [
-        companyId,
-        row.id,
-        row.employeeId,
-        row.jobEntryId,
-        assignment.assignmentId,
-        row.historyEntryId,
-        row.hours,
-        row.workDate,
-        row.source,
-        row,
-      ],
-    );
-  }
+}
+
+async function insertCrewHistory(
+  client: PoolClient,
+  companyId: string,
+  row: EmployeeJobHistoryRecord,
+) {
+  await client.query(
+    `INSERT INTO crm_crew.history
+       (company_id, id, employee_id, job_id, assignment_id, continuity_id,
+        linked_hours_id, hours_worked, status, legacy_record)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [
+      companyId,
+      row.id,
+      row.employeeId,
+      row.jobEntryId,
+      row.assignmentId,
+      row.continuitySourceHistoryEntryId,
+      row.linkedHoursEntryId,
+      row.hoursWorked,
+      row.status,
+      row,
+    ],
+  );
+}
+
+async function insertCrewHours(
+  client: PoolClient,
+  companyId: string,
+  row: EmployeeHoursRecord,
+) {
+  await client.query(
+    `INSERT INTO crm_crew.hours
+       (company_id, id, employee_id, job_id, assignment_id, history_id,
+        hours, work_date, source, legacy_record)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [
+      companyId,
+      row.id,
+      row.employeeId,
+      row.jobEntryId,
+      row.assignmentId,
+      row.historyEntryId,
+      row.hours,
+      row.workDate,
+      row.source,
+      row,
+    ],
+  );
 }
 
 async function loadEntries(client: PoolClient, companyId: string) {
@@ -498,7 +501,12 @@ async function saveChanges(
       [row],
     );
   }
+  const existingHistory = new Set(originalCrew.history.map(({ id }) => id));
   for (const row of changed(originalCrew.history, crew.history)) {
+    if (!existingHistory.has(row.id)) {
+      await insertCrewHistory(client, companyId, row);
+      continue;
+    }
     await update(
       `UPDATE crm_crew.history SET legacy_record = $3, status = $4, hours_worked = $5${reassigning ? ', employee_id = $6' : ''}
        WHERE company_id = $1 AND id = $2`,
@@ -508,7 +516,12 @@ async function saveChanges(
         : [row, row.status, row.hoursWorked],
     );
   }
+  const existingHours = new Set(originalCrew.hours.map(({ id }) => id));
   for (const row of changed(originalCrew.hours, crew.hours)) {
+    if (!existingHours.has(row.id)) {
+      await insertCrewHours(client, companyId, row);
+      continue;
+    }
     await update(
       `UPDATE crm_crew.hours SET legacy_record = $3, hours = $4, work_date = $5${reassigning ? ', employee_id = $6' : ''}
        WHERE company_id = $1 AND id = $2`,
