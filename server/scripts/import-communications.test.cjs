@@ -237,6 +237,7 @@ test(
         '012_maintain_manual_hours.sql',
         '013_client_directory_reads.sql',
         '014_create_opportunities.sql',
+        '015_accept_opportunities.sql',
       ]) {
         await admin.query(
           readFileSync(
@@ -2291,7 +2292,7 @@ test(
               },
             );
             await workflow.test(
-              'opportunity creation is scoped, atomic and retryable',
+              'opportunity creation and acceptance are scoped, atomic and retryable',
               () =>
                 verifyOpportunityCreation({
                   app,

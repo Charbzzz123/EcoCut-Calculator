@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
   Inject,
   Param,
   ParseUUIDPipe,
@@ -17,6 +18,7 @@ import { parsePageQuery } from '../postgres/pagination';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import { SALES_STATUSES } from './dto/create-entry.dto';
 import { parseOpportunityCreation } from './dto/parse-opportunity-creation';
+import { acceptPostgresOpportunity } from './postgres-opportunity-acceptance';
 import { createPostgresOpportunity } from './postgres-opportunity-creation';
 import { listPostgresEntries, readPostgresEntry } from './postgres-entries';
 
@@ -76,6 +78,25 @@ export class PostgresEntriesController {
         ...page,
         salesStatus: salesStatus ?? null,
       },
+    );
+  }
+
+  @Post(':entryId/accept')
+  @HttpCode(200)
+  async accept(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!entryId || entryId.includes('\0')) {
+      throw new BadRequestException('Invalid entry ID.');
+    }
+    return acceptPostgresOpportunity(
+      this.pool,
+      { ...identity, companyId },
+      entryId,
     );
   }
 

@@ -212,6 +212,10 @@ async function verifyOpportunityCreation({
   try {
     for (const [sql, values] of [
       [
+        "UPDATE crm_entries.opportunities SET sales_status = 'not-proceeding' WHERE company_id = $1 AND id = $2",
+        [companyId, lead.id],
+      ],
+      [
         'INSERT INTO crm_entries.jobs (company_id, opportunity_id) VALUES ($1, $2)',
         [companyId, lead.id],
       ],
@@ -236,6 +240,97 @@ async function verifyOpportunityCreation({
     }
   } finally {
     runtime.release();
+  }
+
+  const accept = (id, token = ownerToken, targetCompany = companyId) => {
+    const call = request(app.getHttpServer())
+      .post(`/entries/postgres/companies/${targetCompany}/${id}/accept`)
+      .set('x-operator-role', 'owner');
+    return token ? call.auth(token, { type: 'bearer' }) : call;
+  };
+  await accept(lead.id, null).expect(401);
+  await accept(lead.id, wrongAudienceToken).expect(401);
+  await accept(lead.id, unknownToken).expect(403);
+  await accept(lead.id, ownerToken, otherCompanyId).expect(404);
+  await accept(other.id, ownerToken, companyId).expect(404);
+  await admin.query(
+    'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
+    [otherCompanyId, ownerId],
+  );
+  await accept(other.id, ownerToken, otherCompanyId).expect(403);
+
+  await admin.query(
+    'CREATE TRIGGER reject_fixture_job BEFORE INSERT ON crm_entries.jobs FOR EACH ROW EXECUTE FUNCTION crm_entries.reject_fixture_job()',
+  );
+  try {
+    await accept(lead.id).expect(500);
+    const { clientId: ignored, ...openEntry } = lead;
+    assert.equal(ignored, acceptedClientId);
+    await read(`/entries/postgres/companies/${companyId}/${lead.id}`).expect(
+      200,
+      openEntry,
+    );
+  } finally {
+    await admin.query('DROP TRIGGER reject_fixture_job ON crm_entries.jobs');
+  }
+
+  const both = await Promise.all([accept(lead.id), accept(lead.id)]);
+  assert.deepEqual(
+    both.map(({ status }) => status),
+    [200, 200],
+  );
+  const converted = both[0].body;
+  assert.deepEqual(both[1].body, converted);
+  assert.equal(converted.salesStatus, 'accepted');
+  assert.equal(converted.acceptedAt, converted.salesStatusChangedAt);
+  assert.equal(converted.createdAt, lead.createdAt);
+  assert.deepEqual(converted.form, lead.form);
+  const createdJobs = await admin.query(
+    'SELECT calendar, execution FROM crm_entries.jobs WHERE company_id = $1 AND opportunity_id = $2',
+    [companyId, lead.id],
+  );
+  assert.deepEqual(createdJobs.rows, [{ calendar: null, execution: null }]);
+  await accept(lead.id).expect(200, converted);
+  await submit(body, key).expect(201, lead);
+  const convertedClient = (
+    await read(
+      `/clients/postgres/companies/${companyId}/${lead.clientId}`,
+    ).expect(200)
+  ).body;
+  assert.equal(convertedClient.openOpportunityCount, 0);
+  assert.equal(convertedClient.toScheduleCount, 2);
+
+  const scheduled = {
+    start: '2026-08-17T12:00:00Z',
+    end: '2026-08-17T13:00:00Z',
+  };
+  await admin.query(
+    'UPDATE crm_entries.jobs SET calendar = $3 WHERE company_id = $1 AND opportunity_id = $2',
+    [companyId, accepted.id, scheduled],
+  );
+  await admin.query(
+    "UPDATE crm_entries.opportunities SET sales_status = 'open', accepted_at = NULL WHERE company_id = $1 AND id = $2",
+    [companyId, accepted.id],
+  );
+  const reaccepted = (await accept(accepted.id).expect(200)).body;
+  assert.deepEqual(reaccepted.calendar, scheduled);
+  const closed = (await submit(body).expect(201)).body;
+  await admin.query(
+    "UPDATE crm_entries.opportunities SET sales_status = 'not-proceeding' WHERE company_id = $1 AND id = $2",
+    [companyId, closed.id],
+  );
+  await accept(closed.id).expect(409);
+
+  await admin.query(
+    "UPDATE crm_entries.opportunities SET sales_status = 'open', accepted_at = NULL WHERE company_id = $1 AND id = $2",
+    [companyId, accepted.id],
+  );
+  for (const status of ['running', 'completed']) {
+    await admin.query(
+      'UPDATE crm_entries.jobs SET execution = $3 WHERE company_id = $1 AND opportunity_id = $2',
+      [companyId, accepted.id, { status }],
+    );
+    await accept(accepted.id).expect(409);
   }
 }
 
