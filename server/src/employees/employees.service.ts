@@ -1120,7 +1120,7 @@ export class EmployeesService implements OnModuleInit {
     });
     this.validateHoursDraft(draft);
     const now = new Date().toISOString();
-    const createdId = this.createHoursEntryId(payload.employeeId);
+    const createdId = `hours-${randomUUID()}`;
     const linkedHistory = this.buildLinkedHistoryForHoursEntry({
       hoursEntryId: createdId,
       employeeId: payload.employeeId,
@@ -1144,6 +1144,7 @@ export class EmployeesService implements OnModuleInit {
       updatedByRole: actorRole,
       updatedAt: now,
     };
+    const previousSnapshot = this.snapshot;
     this.snapshot = {
       ...this.snapshot,
       hours: [created, ...this.snapshot.hours],
@@ -1154,7 +1155,7 @@ export class EmployeesService implements OnModuleInit {
         record.id === employee.id ? { ...record, lastActivityAt: now } : record,
       ),
     };
-    await this.persistSnapshot();
+    await this.persistSnapshotWithRollback(previousSnapshot);
     return created;
   }
 
@@ -1332,6 +1333,17 @@ export class EmployeesService implements OnModuleInit {
     if (payload.hours <= 0 || payload.hours > 24) {
       throw new BadRequestException(
         'Hours must be greater than 0 and less than or equal to 24.',
+      );
+    }
+    const workDate = new Date(`${payload.workDate}T00:00:00.000Z`);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(payload.workDate) ||
+      payload.workDate.startsWith('0000-') ||
+      Number.isNaN(workDate.getTime()) ||
+      workDate.toISOString().slice(0, 10) !== payload.workDate
+    ) {
+      throw new BadRequestException(
+        'Work date must be a valid YYYY-MM-DD date.',
       );
     }
   }
@@ -1782,8 +1794,7 @@ export class EmployeesService implements OnModuleInit {
       input.draft.hours,
     );
     return {
-      id:
-        input.currentHistoryId ?? `job-hours-${input.employeeId}-${Date.now()}`,
+      id: input.currentHistoryId ?? `job-${input.hoursEntryId}`,
       employeeId: input.employeeId,
       siteLabel: selectedJob.siteLabel,
       clientNameSnapshot: selectedJob.clientNameSnapshot,

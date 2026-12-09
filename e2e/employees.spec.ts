@@ -106,6 +106,18 @@ test('manual hours can be created, edited, and removed for an employee', async (
   await editor.getByRole('button', { name: 'Save hours' }).click();
   const row = editor.locator('.hours-card').filter({ hasText: 'Training shift' });
   await expect(row).toContainText('2.5h');
+  const hoursAfterCreate = await request.get(`${backendUrl}/employees/hours`);
+  expect(hoursAfterCreate.ok()).toBe(true);
+  expect(await hoursAfterCreate.json()).toContainEqual(
+    expect.objectContaining({
+      source: 'manual',
+      correctionNote: 'Training shift',
+      hours: 2.5,
+      historyEntryId: null,
+      clockInAt: null,
+      clockOutAt: null,
+    }),
+  );
 
   await row.getByRole('button', { name: 'Edit' }).click();
   await editor.getByLabel('Hours *').fill('3');
