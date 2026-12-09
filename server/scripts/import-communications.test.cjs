@@ -16,6 +16,9 @@ const {
 const { readEntriesSnapshot } = require('./entries-snapshot.cjs');
 const { readCrewSnapshot } = require('./crew-snapshot.cjs');
 const { importEntries, importCrew } = require('./import-entries.cjs');
+const {
+  verifyOpportunityCreation,
+} = require('./verify-opportunity-creation.cjs');
 
 const company = {
   companyId: '00000000-0000-4000-8000-000000000001',
@@ -233,6 +236,7 @@ test(
         '011_manage_crew_roster.sql',
         '012_maintain_manual_hours.sql',
         '013_client_directory_reads.sql',
+        '014_create_opportunities.sql',
       ]) {
         await admin.query(
           readFileSync(
@@ -2285,6 +2289,22 @@ test(
                 await read(ownerToken).expect(403);
                 await read(ownerToken, scope.companyId, sharedId).expect(403);
               },
+            );
+            await workflow.test(
+              'opportunity creation is scoped, atomic and retryable',
+              () =>
+                verifyOpportunityCreation({
+                  app,
+                  admin,
+                  scope,
+                  ownerId,
+                  ownerToken,
+                  unknownToken,
+                  wrongAudienceToken,
+                  otherCompanyId,
+                  importedClient: entries.clients[0],
+                  pool,
+                }),
             );
           } finally {
             if (app) await app.close();

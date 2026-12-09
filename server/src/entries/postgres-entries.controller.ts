@@ -1,11 +1,13 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
   Headers,
   Inject,
   Param,
   ParseUUIDPipe,
+  Post,
   Query,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -14,6 +16,8 @@ import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { parsePageQuery } from '../postgres/pagination';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import { SALES_STATUSES } from './dto/create-entry.dto';
+import { parseOpportunityCreation } from './dto/parse-opportunity-creation';
+import { createPostgresOpportunity } from './postgres-opportunity-creation';
 import { listPostgresEntries, readPostgresEntry } from './postgres-entries';
 
 @Controller('entries/postgres/companies/:companyId')
@@ -22,6 +26,31 @@ export class PostgresEntriesController {
     private readonly verifier: EntraTokenVerifier,
     @Inject(SYNTHETIC_POSTGRES_POOL) private readonly pool: Pool | null,
   ) {}
+
+  @Post()
+  async create(
+    @Headers('authorization') authorization: string | undefined,
+    @Headers('idempotency-key') requestId: unknown,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (
+      typeof requestId !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        requestId,
+      )
+    ) {
+      throw new BadRequestException('Provide a UUID v4 Idempotency-Key.');
+    }
+    return createPostgresOpportunity(
+      this.pool,
+      { ...identity, companyId },
+      requestId,
+      parseOpportunityCreation(body),
+    );
+  }
 
   @Get()
   async list(
