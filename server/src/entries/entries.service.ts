@@ -8,7 +8,6 @@ import {
   OnModuleInit,
   Optional,
 } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
 import { CommunicationsChatsService } from '../communications/chats/communications-chats.service';
 import {
   resolveClientName,
@@ -23,6 +22,7 @@ import type {
   SalesStatus,
 } from './dto/create-entry.dto';
 import type { UpdateClientDto } from './dto/update-client.dto';
+import { buildNewEntry, legacyClientKey } from './entry-creation';
 import { EntriesRepository } from './entries.repository';
 import { buildJobDisplayLabel } from './job-display-label';
 import { safeErrorCode } from '../logging/safe-error-code';
@@ -75,23 +75,7 @@ export class EntriesService implements OnModuleInit {
   }
 
   async createEntry(payload: CreateEntryDto): Promise<StoredEntry> {
-    const createdAt = new Date().toISOString();
-    const clientNameSnapshot = resolveClientName(payload.form);
-    const salesStatus: SalesStatus =
-      payload.variant === 'customer' ? 'accepted' : 'open';
-    const created: StoredEntry = {
-      ...payload,
-      id: randomUUID(),
-      createdAt,
-      clientNameSnapshot,
-      displayLabel: buildJobDisplayLabel(
-        clientNameSnapshot,
-        payload.form.jobType,
-      ),
-      salesStatus,
-      salesStatusChangedAt: createdAt,
-      acceptedAt: salesStatus === 'accepted' ? createdAt : null,
-    };
+    const created = buildNewEntry(payload);
     this.entries.push(created);
     this.upsertClientSummary(created);
     await this.repository.saveEntries(this.entries);
@@ -211,7 +195,7 @@ export class EntriesService implements OnModuleInit {
     }
 
     const history = this.entries
-      .filter((entry) => this.computeClientKey(entry) === clientId)
+      .filter((entry) => legacyClientKey(entry.form) === clientId)
       .map((entry) =>
         toClientHistoryEntry(entry, this.resolveSalesStatus(entry)),
       )
@@ -448,7 +432,7 @@ export class EntriesService implements OnModuleInit {
     }
     let matchedEntry: StoredEntry | null = null;
     this.entries = this.entries.map((entry) => {
-      if (this.computeClientKey(entry) !== clientId) {
+      if (legacyClientKey(entry.form) !== clientId) {
         return entry;
       }
       matchedEntry = entry;
@@ -466,9 +450,9 @@ export class EntriesService implements OnModuleInit {
     const resolvedEntry: StoredEntry = matchedEntry;
     await this.repository.saveEntries(this.entries);
     this.rebuildClientSummaries();
-    const newKey = this.computeClientKey({
-      ...resolvedEntry,
-      form: { ...resolvedEntry.form, ...trimmedUpdates },
+    const newKey = legacyClientKey({
+      ...resolvedEntry.form,
+      ...trimmedUpdates,
     });
     const summary = this.clients.get(newKey);
     if (!summary) {
@@ -481,7 +465,7 @@ export class EntriesService implements OnModuleInit {
   async deleteClient(clientId: string): Promise<void> {
     const before = this.entries.length;
     this.entries = this.entries.filter(
-      (entry) => this.computeClientKey(entry) !== clientId,
+      (entry) => legacyClientKey(entry.form) !== clientId,
     );
     if (this.entries.length === before) {
       throw new NotFoundException(`Client ${clientId} not found`);
@@ -509,7 +493,7 @@ export class EntriesService implements OnModuleInit {
   }
 
   private upsertClientSummary(entry: StoredEntry): void {
-    const key = this.computeClientKey(entry);
+    const key = legacyClientKey(entry.form);
     const existing = this.clients.get(key);
     const fullName = `${entry.form.firstName} ${entry.form.lastName}`.trim();
     const jobTimestamp = resolveJobTimestamp(entry);
@@ -615,22 +599,6 @@ export class EntriesService implements OnModuleInit {
     };
   }
 
-  private computeClientKey(entry: StoredEntry): string {
-    const { email, phone, firstName, lastName, address } = entry.form;
-    if (email?.trim()) {
-      return email.trim().toLowerCase();
-    }
-    const phoneDigits = phone?.replace(/\D/g, '');
-    if (phoneDigits) {
-      const addressKey = address?.trim().toLowerCase();
-      const nameKey = `${firstName}::${lastName}`.toLowerCase();
-      const discriminator =
-        addressKey && addressKey.length > 0 ? addressKey : nameKey;
-      return `${phoneDigits}::${discriminator}`;
-    }
-    return `${firstName}::${lastName}::${address}`.toLowerCase();
-  }
-
   private pickLater(current: string | null, candidate: string): string {
     if (!current) {
       return candidate;
@@ -681,7 +649,7 @@ export class EntriesService implements OnModuleInit {
     }
     try {
       await this.chats.syncClientContact({
-        clientId: this.computeClientKey(entry),
+        clientId: legacyClientKey(entry.form),
         firstName: entry.form.firstName,
         lastName: entry.form.lastName,
         fullName: `${entry.form.firstName} ${entry.form.lastName}`.trim(),
