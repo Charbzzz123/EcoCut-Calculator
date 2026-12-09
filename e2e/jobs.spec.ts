@@ -9,7 +9,7 @@ function localDateTime(daysAhead: number, hour: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(hour)}:00`;
 }
 
-test('manual job assignment moves through job, crew, review, and history', async ({
+test('manual job assignment can be scheduled, edited, and cancelled from history', async ({
   page,
   request,
 }) => {
@@ -77,12 +77,21 @@ test('manual job assignment moves through job, crew, review, and history', async
     .getByRole('button', { name: 'Select', exact: true })
     .click();
   await page.getByRole('button', { name: 'Scheduled history' }).click();
-  await expect(page.locator('.history-card').filter({ hasText: label })).toBeVisible();
-  await page
-    .locator('.history-card')
-    .filter({ hasText: label })
-    .getByRole('button', { name: 'Cancel assignment' })
-    .click();
+  const historyCard = page.locator('.history-card').filter({ hasText: label });
+  await expect(historyCard).toBeVisible();
+  await historyCard.getByRole('button', { name: 'Edit schedule' }).click();
+  const revisedEnd = localDateTime(3, 13);
+  await page.getByLabel('Scheduled end *').fill(revisedEnd);
+  await page.getByRole('button', { name: 'Continue to Step 2' }).click();
+  await page.getByRole('button', { name: 'Continue to Step 3' }).click();
+  await page.getByRole('button', { name: 'Save schedule update' }).click();
+  await expect(page.getByRole('status')).toContainText('Schedule updated.');
+  const revisedHistory = await request.get(`${backendUrl}/employees/history`);
+  expect(revisedHistory.ok()).toBe(true);
+  expect(
+    (await revisedHistory.json()).find((record: { id: string }) => record.id === saved?.id),
+  ).toMatchObject({ scheduledEnd: new Date(revisedEnd).toISOString(), hoursWorked: 3 });
+  await historyCard.getByRole('button', { name: 'Cancel assignment' }).click();
   await expect
     .poll(async () => {
       const response = await request.get(`${backendUrl}/employees/history`);
