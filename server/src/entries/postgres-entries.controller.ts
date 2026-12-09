@@ -18,7 +18,7 @@ import { parsePageQuery } from '../postgres/pagination';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import { SALES_STATUSES } from './dto/create-entry.dto';
 import { parseOpportunityCreation } from './dto/parse-opportunity-creation';
-import { acceptPostgresOpportunity } from './postgres-opportunity-acceptance';
+import { changePostgresOpportunityStatus } from './postgres-opportunity-status';
 import { createPostgresOpportunity } from './postgres-opportunity-creation';
 import { listPostgresEntries, readPostgresEntry } from './postgres-entries';
 
@@ -93,10 +93,11 @@ export class PostgresEntriesController {
     if (!entryId || entryId.includes('\0')) {
       throw new BadRequestException('Invalid entry ID.');
     }
-    return acceptPostgresOpportunity(
+    return changePostgresOpportunityStatus(
       this.pool,
       { ...identity, companyId },
       entryId,
+      'accepted',
     );
   }
 

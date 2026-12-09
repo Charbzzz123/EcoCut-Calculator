@@ -4,32 +4,36 @@ import {
   type CompanyScope,
   withOwnerCompanyTransaction,
 } from '../postgres/company-transaction';
+import type { SalesStatus } from './dto/create-entry.dto';
 import { findPostgresEntry, toEntry } from './postgres-entries';
 
-export function acceptPostgresOpportunity(
+export function changePostgresOpportunityStatus(
   pool: Pool,
   scope: CompanyScope,
   entryId: string,
+  target: SalesStatus,
 ) {
   const { companyId } = scope;
   return withOwnerCompanyTransaction(pool, scope, 'write', async (client) => {
     const entry = await findPostgresEntry(client, companyId, entryId);
-    if (entry.sales_status === 'accepted') return toEntry(entry);
+    if (entry.sales_status === target) return toEntry(entry);
     if (
-      entry.sales_status !== 'open' ||
+      (target === 'accepted' && entry.sales_status !== 'open') ||
       entry.execution?.status === 'running' ||
       entry.execution?.status === 'completed'
     ) {
-      throw new ConflictException('This opportunity cannot be accepted.');
+      throw new ConflictException(
+        'This opportunity cannot change to the requested sales status.',
+      );
     }
 
     const updated = await client.query(
       `UPDATE crm_entries.opportunities
-       SET sales_status = 'accepted',
+       SET sales_status = $3,
            status_changed_at = statement_timestamp(),
-           accepted_at = statement_timestamp()
-       WHERE company_id = $1 AND id = $2 AND sales_status = 'open'`,
-      [companyId, entryId],
+           accepted_at = CASE WHEN $3 = 'accepted' THEN statement_timestamp() END
+       WHERE company_id = $1 AND id = $2 AND sales_status = $4`,
+      [companyId, entryId, target, entry.sales_status],
     );
     if (updated.rowCount !== 1) {
       throw new ConflictException(
@@ -37,11 +41,13 @@ export function acceptPostgresOpportunity(
       );
     }
 
-    await client.query(
-      `INSERT INTO crm_entries.jobs (company_id, opportunity_id)
+    if (target === 'accepted') {
+      await client.query(
+        `INSERT INTO crm_entries.jobs (company_id, opportunity_id)
        VALUES ($1, $2) ON CONFLICT (company_id, opportunity_id) DO NOTHING`,
-      [companyId, entryId],
-    );
+        [companyId, entryId],
+      );
+    }
     return toEntry(await findPostgresEntry(client, companyId, entryId));
   });
 }
