@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { VerifiedEntraIdentity } from '../auth/entra-token-verifier.js';
+import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
 import {
   applyPostgresJobRun,
   listPostgresCrewRecords,
@@ -104,6 +105,20 @@ export class PostgresJobRunsService implements OnModuleDestroy {
       this.pool,
       { ...identity, companyId },
       { type: 'clock-out', historyId, reason },
+    );
+  }
+
+  updateSchedule(
+    identity: VerifiedEntraIdentity,
+    companyId: string,
+    historyId: string,
+    patch: UpdateScheduledHistoryDto,
+  ) {
+    if (!this.pool) throw new ServiceUnavailableException();
+    return applyPostgresJobRun(
+      this.pool,
+      { ...identity, companyId },
+      { type: 'schedule', historyId, patch },
     );
   }
 

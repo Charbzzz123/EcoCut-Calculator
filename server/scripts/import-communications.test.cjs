@@ -556,6 +556,77 @@ test(
             await post('start', ownerToken, otherCompanyId).expect(403);
             assert.deepEqual(await readRun(), scheduled);
 
+            const updateSchedule = (
+              token,
+              companyId = scope.companyId,
+              id = 'history',
+            ) =>
+              crewRequest('patch', `history/${id}/schedule`, token, companyId);
+            const revisedSchedule = {
+              siteLabel: '  Rescheduled site  ',
+              address: '2 Example St',
+              scheduledStart: '2026-01-05T10:00:00.000Z',
+              scheduledEnd: '2026-01-05T12:30:00.000Z',
+            };
+            await updateSchedule().send(revisedSchedule).expect(401);
+            await updateSchedule(wrongAudienceToken)
+              .send(revisedSchedule)
+              .expect(401);
+            await updateSchedule(unknownToken)
+              .send(revisedSchedule)
+              .expect(403);
+            await updateSchedule(ownerToken, otherCompanyId)
+              .send(revisedSchedule)
+              .expect(403);
+            await updateSchedule(ownerToken, scope.companyId, 'missing')
+              .send(revisedSchedule)
+              .expect(404);
+            await updateSchedule(ownerToken).send({}).expect(400);
+            await updateSchedule(ownerToken)
+              .send({ scheduledEnd: 42 })
+              .expect(400);
+            await updateSchedule(ownerToken)
+              .send({ companyId: otherCompanyId })
+              .expect(400);
+            await updateSchedule(ownerToken)
+              .send({ scheduledEnd: scheduled.history.scheduledStart })
+              .expect(400);
+            await admin.query(`
+              CREATE FUNCTION crm_crew.reject_test_hours() RETURNS trigger LANGUAGE plpgsql AS $$
+              BEGIN RAISE EXCEPTION 'test hours failure'; END;
+              $$;
+              CREATE TRIGGER reject_test_hours BEFORE UPDATE ON crm_crew.hours
+              FOR EACH ROW EXECUTE FUNCTION crm_crew.reject_test_hours();
+            `);
+            await updateSchedule(ownerToken).send(revisedSchedule).expect(500);
+            assert.deepEqual(await readRun(), scheduled);
+            await admin.query(
+              'DROP TRIGGER reject_test_hours ON crm_crew.hours',
+            );
+            const updatedSchedule = await updateSchedule(ownerToken)
+              .send(revisedSchedule)
+              .expect(200);
+            const rescheduled = await readRun();
+            assert.deepEqual(updatedSchedule.body, rescheduled.history);
+            assert.equal(rescheduled.history.siteLabel, 'Rescheduled site');
+            assert.equal(rescheduled.history.address, revisedSchedule.address);
+            assert.equal(
+              rescheduled.history.scheduledStart,
+              revisedSchedule.scheduledStart,
+            );
+            assert.equal(
+              rescheduled.history.scheduledEnd,
+              revisedSchedule.scheduledEnd,
+            );
+            assert.equal(rescheduled.history.hoursWorked, 2.5);
+            assert.equal(rescheduled.hours.hours, 2.5);
+            assert.equal(
+              rescheduled.hours.siteLabel,
+              rescheduled.history.siteLabel,
+            );
+            assert.equal(rescheduled.hours.workDate, '2026-01-05');
+            await jobOptions(ownerToken).expect(200, [scheduledOption]);
+
             const earlyEmployee = {
               ...scheduled.employee,
               id: 'worker-early',
@@ -640,6 +711,10 @@ test(
               [201, 409],
             );
             const running = await readRun();
+            await updateSchedule(ownerToken)
+              .send({ siteLabel: 'Active change' })
+              .expect(409);
+            assert.deepEqual(await readRun(), running);
             assert.equal(running.execution.status, 'running');
             assert.equal(running.history.runStartedAt, running.hours.clockInAt);
             assert.equal(running.execution.startedAt, running.hours.clockInAt);
@@ -663,9 +738,6 @@ test(
             );
 
             await admin.query(`
-            CREATE FUNCTION crm_crew.reject_test_hours() RETURNS trigger LANGUAGE plpgsql AS $$
-            BEGIN RAISE EXCEPTION 'test hours failure'; END;
-            $$;
             CREATE TRIGGER reject_test_hours BEFORE UPDATE ON crm_crew.hours
             FOR EACH ROW EXECUTE FUNCTION crm_crew.reject_test_hours();
           `);
@@ -694,6 +766,7 @@ test(
               [scope.companyId, ownerId],
             );
             await finish().expect(403);
+            await updateSchedule(ownerToken).send(revisedSchedule).expect(403);
             await clockOut(ownerToken).expect(403);
             await get(ownerToken).expect(403);
             await list(ownerToken).expect(403);
