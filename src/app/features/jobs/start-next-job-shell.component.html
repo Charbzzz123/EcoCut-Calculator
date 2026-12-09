@@ -1180,23 +1180,36 @@
                       Edit schedule
                     }
                   </button>
-                  @if (facade.resolveReassignTarget(item); as target) {
-                    <button
-                      type="button"
-                      class="history-card__action history-card__action--info"
-                      [disabled]="facade.saveState() === 'saving'"
-                      (click)="facade.reassignHistoryEntry(item)"
-                    >
-                      Reassign to {{ target.fullName }}
-                    </button>
-                  } @else {
-                    <button
-                      type="button"
-                      class="history-card__action history-card__action--info"
-                      [disabled]="true"
-                    >
-                      Reassign (select one other crew member)
-                    </button>
+                  @if (facade.reassignmentCandidates(item); as candidates) {
+                    @if (candidates.length) {
+                      <form
+                        ngNoForm
+                        class="history-card__reassign"
+                        (submit)="
+                          $event.preventDefault();
+                          facade.reassignHistoryEntry(item, replacement.value)
+                        "
+                      >
+                        <select
+                          #replacement
+                          aria-label="Replacement crew member"
+                          required
+                          [disabled]="facade.saveState() === 'saving'"
+                        >
+                          <option value="" disabled selected>Choose replacement</option>
+                          @for (candidate of candidates; track candidate.employeeId) {
+                            <option [value]="candidate.employeeId">{{ candidate.fullName }}</option>
+                          }
+                        </select>
+                        <button
+                          type="submit"
+                          class="history-card__action history-card__action--info"
+                          [disabled]="facade.saveState() === 'saving'"
+                        >
+                          Reassign
+                        </button>
+                      </form>
+                    }
                   }
                   <button
                     type="button"

@@ -245,7 +245,7 @@ const createFacadeStub = () => ({
   cancelScheduledHistoryEntry: vi.fn().mockResolvedValue(true),
   cancelSelectedHistoryEntries: vi.fn().mockResolvedValue(true),
   reassignHistoryEntry: vi.fn().mockResolvedValue(true),
-  resolveReassignTarget: vi.fn().mockReturnValue(null),
+  reassignmentCandidates: vi.fn().mockReturnValue([]),
   canStartHistoryRun: vi.fn().mockReturnValue(true),
   canEndHistoryRun: vi.fn().mockReturnValue(false),
   canSubmitHistoryEdit: vi.fn().mockReturnValue(true),
@@ -497,10 +497,7 @@ describe('StartNextJobShellComponent', () => {
     edit.click();
     expect(facade.beginHistoryEdit).toHaveBeenCalledWith(historyItem);
 
-    const reassignHintButton = fixture.nativeElement.querySelector(
-      '.history-card__action--info',
-    ) as HTMLButtonElement;
-    expect(reassignHintButton.disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('.history-card__reassign')).toBeNull();
 
     const cancelButton = fixture.nativeElement.querySelector(
       '.history-card__actions .history-card__action--danger',
@@ -689,10 +686,12 @@ describe('StartNextJobShellComponent', () => {
     facade.loadState.set('ready');
     facade.selectedCrew.set([employee]);
     facade.selectedCrewHistory.set([historyItem]);
-    facade.resolveReassignTarget.mockReturnValue({
-      employeeId: 'emp-2',
-      fullName: 'Bruno East',
-    });
+    facade.reassignmentCandidates.mockReturnValue([
+      {
+        employeeId: 'emp-2',
+        fullName: 'Bruno East',
+      },
+    ]);
     fixture.detectChanges();
     setStepFocus('history', fixture);
 
@@ -700,8 +699,12 @@ describe('StartNextJobShellComponent', () => {
       '.history-card__action--info',
     ) as HTMLButtonElement;
     expect(reassignButton.disabled).toBe(false);
+    const replacement = fixture.nativeElement.querySelector(
+      'select[aria-label="Replacement crew member"]',
+    ) as HTMLSelectElement;
+    replacement.value = 'emp-2';
     reassignButton.click();
-    expect(facade.reassignHistoryEntry).toHaveBeenCalledWith(historyItem);
+    expect(facade.reassignHistoryEntry).toHaveBeenCalledWith(historyItem, 'emp-2');
   });
 
   it('renders draft-ready branch and clear crew action', () => {

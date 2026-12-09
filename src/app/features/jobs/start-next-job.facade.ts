@@ -1358,38 +1358,26 @@ export class StartNextJobFacade implements OnDestroy {
     }
   }
 
-  resolveReassignTarget(entry: SelectedCrewHistoryItem): {
-    employeeId: string;
-    fullName: string;
-  } | null {
+  reassignmentCandidates(entry: SelectedCrewHistoryItem) {
     if (entry.status !== 'scheduled' || this.isRunActive(entry)) {
-      return null;
+      return [];
     }
-    const selected = this.selectedCrew();
-    if (selected.length !== 1) {
-      return null;
-    }
-    const [target] = selected;
-    if (!target || target.employeeId === entry.employeeId) {
-      return null;
-    }
-    if (target.status !== 'active') {
-      return null;
-    }
-    return {
-      employeeId: target.employeeId,
-      fullName: target.fullName,
-    };
+    return this.readinessSnapshot().filter(
+      (employee) => employee.status === 'active' && employee.employeeId !== entry.employeeId,
+    );
   }
 
   async reassignHistoryEntry(
     entry: SelectedCrewHistoryItem,
+    employeeId: string,
     actorRole: EmployeeOperatorRole = 'owner',
   ): Promise<boolean> {
-    const target = this.resolveReassignTarget(entry);
+    const target = this.reassignmentCandidates(entry).find(
+      (employee) => employee.employeeId === employeeId,
+    );
     if (!target) {
       this.saveState.set('error');
-      this.saveMessage.set('Select exactly one different active crew member before reassigning.');
+      this.saveMessage.set('Choose a different active crew member.');
       return false;
     }
 

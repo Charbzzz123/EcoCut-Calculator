@@ -9,7 +9,7 @@ function localDateTime(daysAhead: number, hour: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(hour)}:00`;
 }
 
-test('manual job assignment can be scheduled, edited, and cancelled from history', async ({
+test('manual job assignment can be scheduled, edited, reassigned, and cancelled from history', async ({
   page,
   request,
 }) => {
@@ -27,6 +27,19 @@ test('manual job assignment can be scheduled, edited, and cancelled from history
     },
   });
   expect(create.ok()).toBe(true);
+  const replacementName = `Playwright Relief${suffix}`;
+  const replacement = await request.post(`${backendUrl}/employees/roster`, {
+    data: {
+      firstName: 'Playwright',
+      lastName: `Relief${suffix}`,
+      phone: `(438) 555-${suffix}`,
+      email: `relief.${suffix}@example.test`,
+      role: 'Crew',
+      hourlyRate: 25,
+    },
+  });
+  expect(replacement.ok()).toBe(true);
+  const { id: replacementId } = await replacement.json();
 
   await page.goto('/jobs/start');
   await expect(page.getByRole('heading', { name: 'Step 1 - Job details' })).toBeVisible();
@@ -102,6 +115,25 @@ test('manual job assignment can be scheduled, edited, and cancelled from history
   expect(
     (await revisedHistory.json()).find((record: { id: string }) => record.id === saved?.id),
   ).toMatchObject({ scheduledEnd: new Date(revisedEnd).toISOString(), hoursWorked: 3 });
+  await historyCard.getByLabel('Replacement crew member').selectOption({ label: replacementName });
+  await historyCard.getByRole('button', { name: 'Reassign', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText(
+    `Scheduled assignment moved to ${replacementName}.`,
+  );
+  const reassignedHours = await request.get(`${backendUrl}/employees/hours`);
+  expect(reassignedHours.ok()).toBe(true);
+  expect(await reassignedHours.json()).toContainEqual(
+    expect.objectContaining({ id: plannedHours.id, employeeId: replacementId }),
+  );
+  await page.getByRole('button', { name: 'Step 2 - Crew' }).click();
+  const crewSearch = page.getByRole('searchbox', { name: 'Search crew' });
+  await crewSearch.fill(replacementName);
+  await page
+    .locator('.crew-card')
+    .filter({ hasText: replacementName })
+    .getByRole('button', { name: 'Select', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Scheduled history' }).click();
   await historyCard.getByRole('button', { name: 'Cancel assignment' }).click();
   await expect
     .poll(async () => {
@@ -192,8 +224,12 @@ test('an active run supports an early crew exit before the remaining crew ends i
     .getByRole('button', { name: 'Select', exact: true })
     .click();
   await page.getByRole('button', { name: 'Scheduled history' }).click();
-  const historyCard = page.locator('.history-card').filter({ hasText: employeeName });
-  const secondHistoryCard = page.locator('.history-card').filter({ hasText: secondEmployeeName });
+  const historyCardFor = (name: string) =>
+    page.locator('.history-card').filter({
+      has: page.locator('.history-card__employee').filter({ hasText: name }),
+    });
+  const historyCard = historyCardFor(employeeName);
+  const secondHistoryCard = historyCardFor(secondEmployeeName);
   await expect(historyCard.getByRole('button', { name: 'Start job' })).toBeVisible();
   await historyCard.getByRole('button', { name: 'Start job' }).click();
   await expect(historyCard).toContainText('Run active since');
