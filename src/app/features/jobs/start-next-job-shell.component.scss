@@ -1052,6 +1052,24 @@ select.field__input {
   margin-top: 0;
 }
 
+.history-card__reassign {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.history-card__reassign select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.4rem;
+  border: 1px solid rgba(116, 162, 236, 0.45);
+  border-radius: 0.45rem;
+  background: #162644;
+  color: #d5e4ff;
+  font: inherit;
+}
+
 .history-card__action--danger {
   border-color: var(--workspace-action-danger-border);
   background: var(--workspace-action-danger-bg);

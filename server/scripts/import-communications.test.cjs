@@ -228,6 +228,7 @@ test(
         '005_communications.sql',
         '007_job_run_transactions.sql',
         '008_cancel_crew_schedule.sql',
+        '009_reassign_crew_schedule.sql',
       ]) {
         await admin.query(
           readFileSync(
@@ -972,9 +973,94 @@ test(
               );
             const cancelPending = () =>
               cancel(ownerToken, scope.companyId, second.id);
+            const reassign = (
+              token,
+              companyId = scope.companyId,
+              id = second.id,
+            ) =>
+              crewRequest(
+                'post',
+                `history/${encodeURIComponent(id)}/reassign`,
+                token,
+                companyId,
+              );
+            const newCrew = { employeeId: earlyEmployee.id };
+            await reassign().send(newCrew).expect(401);
+            await reassign(ownerToken, otherCompanyId)
+              .send(newCrew)
+              .expect(403);
+            await reassign(unknownToken).send(newCrew).expect(403);
+            await reassign(ownerToken).send({ employeeId: 42 }).expect(400);
+            await reassign(ownerToken)
+              .send({ employeeId: 'missing' })
+              .expect(404);
+            await reassign(ownerToken, scope.companyId, 'history')
+              .send(newCrew)
+              .expect(409);
+            await reassign(ownerToken).send(newCrew).expect(409);
+            await admin.query(
+              'UPDATE crm_crew.hours SET history_id = NULL, legacy_record = $3 WHERE company_id = $1 AND id = $2',
+              [
+                scope.companyId,
+                keptHours.id,
+                { ...keptHours, historyEntryId: null },
+              ],
+            );
+            await reassign(ownerToken)
+              .send({ employeeId: second.employeeId })
+              .expect(409);
             await saveHoursRecord({ ...pendingHours, clockInAt: archiveDate });
+            await reassign(ownerToken).send(newCrew).expect(409);
             await cancelPending().expect(409);
             await saveHoursRecord(pendingHours);
+            await admin.query(`
+              CREATE TRIGGER reject_test_hours BEFORE UPDATE ON crm_crew.hours
+              FOR EACH ROW EXECUTE FUNCTION crm_crew.reject_test_hours();
+            `);
+            await reassign(ownerToken).send(newCrew).expect(500);
+            await get(ownerToken, scope.companyId, second.id).expect(
+              200,
+              pending,
+            );
+            await admin.query(
+              'DROP TRIGGER reject_test_hours ON crm_crew.hours',
+            );
+            const moves = await Promise.all([
+              reassign(ownerToken).send(newCrew),
+              reassign(ownerToken).send(newCrew),
+            ]);
+            assert.deepEqual(
+              moves.map(({ status }) => status).sort(),
+              [201, 409],
+            );
+            const moved = moves.find(({ status }) => status === 201).body;
+            assert.equal(moved.employeeId, earlyEmployee.id);
+            await get(ownerToken, scope.companyId, second.id).expect(
+              200,
+              moved,
+            );
+            const crewLinks = await admin.query(
+              `SELECT h.employee_id AS history_employee, w.employee_id AS hours_employee,
+                      w.legacy_record AS hours
+                 FROM crm_crew.history h
+                 JOIN crm_crew.hours w ON (w.company_id, w.id) = (h.company_id, h.linked_hours_id)
+                WHERE h.company_id = $1 AND h.id = $2`,
+              [scope.companyId, second.id],
+            );
+            assert.equal(crewLinks.rows[0].history_employee, earlyEmployee.id);
+            assert.equal(crewLinks.rows[0].hours_employee, earlyEmployee.id);
+            assert.equal(crewLinks.rows[0].hours.employeeId, earlyEmployee.id);
+            assert.equal(crewLinks.rows[0].hours.hours, pendingHours.hours);
+            const movedBack = await reassign(ownerToken)
+              .send({ employeeId: second.employeeId })
+              .expect(201);
+            await admin.query(
+              'UPDATE crm_crew.hours SET history_id = $3, legacy_record = $4 WHERE company_id = $1 AND id = $2',
+              [scope.companyId, keptHours.id, second.id, keptHours],
+            );
+            const hoursAfterMove = (
+              await listCrew('hours', ownerToken).expect(200)
+            ).body.records.find(({ id }) => id === pendingHours.id);
             await admin.query(`
               CREATE TRIGGER reject_test_hours BEFORE DELETE ON crm_crew.hours
               FOR EACH ROW EXECUTE FUNCTION crm_crew.reject_test_hours();
@@ -982,14 +1068,14 @@ test(
             await cancelPending().expect(500);
             await get(ownerToken, scope.companyId, second.id).expect(
               200,
-              pending,
+              movedBack.body,
             );
             await listCrew('hours', ownerToken).expect(200, {
               records: [
                 completed.hours,
                 earlyCompletedHours,
                 keptHours,
-                pendingHours,
+                hoursAfterMove,
               ],
               nextCursor: null,
             });

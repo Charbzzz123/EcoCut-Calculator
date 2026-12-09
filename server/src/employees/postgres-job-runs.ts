@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 import { EntriesService } from '../entries/entries.service';
 import type { StoredEntry } from '../entries/entries.types';
 import { computeReadiness } from './crew-readiness';
+import type { ReassignScheduledHistoryDto } from './dto/reassign-scheduled-history.dto';
 import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
 import { EmployeesService } from './employees.service';
 import { listLoggedJobOptions } from './logged-job-options';
@@ -25,7 +26,12 @@ type JobRunAction =
   | { type: 'finish'; historyId: string; completionNote?: string | null }
   | { type: 'clock-out'; historyId: string; reason?: string }
   | { type: 'schedule'; historyId: string; patch: UpdateScheduledHistoryDto }
-  | { type: 'cancel'; historyId: string };
+  | { type: 'cancel'; historyId: string }
+  | {
+      type: 'reassign';
+      historyId: string;
+      payload: ReassignScheduledHistoryDto;
+    };
 
 function runJobAction(employees: EmployeesService, action: JobRunAction) {
   switch (action.type) {
@@ -51,6 +57,12 @@ function runJobAction(employees: EmployeesService, action: JobRunAction) {
       );
     case 'cancel':
       return employees.cancelScheduledHistoryEntry(action.historyId, 'owner');
+    case 'reassign':
+      return employees.reassignScheduledHistoryEntry(
+        action.historyId,
+        action.payload,
+        'owner',
+      );
   }
 }
 
@@ -196,6 +208,12 @@ export function applyPostgresJobRun(
       history: employees.listJobHistoryEntries(),
     };
     const result = await runJobAction(employees, action);
+    const reassigning = action.type === 'reassign';
+    if (reassigning) {
+      await client.query(
+        'SET CONSTRAINTS crm_crew.hours_company_id_history_id_employee_id_fkey DEFERRED',
+      );
+    }
     await saveChanges(
       client,
       scope.companyId,
@@ -203,6 +221,7 @@ export function applyPostgresJobRun(
       entries,
       originalCrew,
       crew,
+      reassigning,
     );
     if (action.type === 'cancel') {
       const remainingHours = new Set(crew.hours.map(({ id }) => id));
@@ -300,6 +319,7 @@ async function saveChanges(
   entries: StoredEntry[],
   originalCrew: EmployeesSnapshot,
   crew: EmployeesSnapshot,
+  reassigning: boolean,
 ) {
   async function update(sql: string, id: string, values: unknown[]) {
     const { rowCount } = await client.query(sql, [companyId, id, ...values]);
@@ -322,16 +342,22 @@ async function saveChanges(
   }
   for (const row of changed(originalCrew.history, crew.history)) {
     await update(
-      'UPDATE crm_crew.history SET legacy_record = $3, status = $4, hours_worked = $5 WHERE company_id = $1 AND id = $2',
+      `UPDATE crm_crew.history SET legacy_record = $3, status = $4, hours_worked = $5${reassigning ? ', employee_id = $6' : ''}
+       WHERE company_id = $1 AND id = $2`,
       row.id,
-      [row, row.status, row.hoursWorked],
+      reassigning
+        ? [row, row.status, row.hoursWorked, row.employeeId]
+        : [row, row.status, row.hoursWorked],
     );
   }
   for (const row of changed(originalCrew.hours, crew.hours)) {
     await update(
-      'UPDATE crm_crew.hours SET legacy_record = $3, hours = $4, work_date = $5 WHERE company_id = $1 AND id = $2',
+      `UPDATE crm_crew.hours SET legacy_record = $3, hours = $4, work_date = $5${reassigning ? ', employee_id = $6' : ''}
+       WHERE company_id = $1 AND id = $2`,
       row.id,
-      [row, row.hours, row.workDate],
+      reassigning
+        ? [row, row.hours, row.workDate, row.employeeId]
+        : [row, row.hours, row.workDate],
     );
   }
 }

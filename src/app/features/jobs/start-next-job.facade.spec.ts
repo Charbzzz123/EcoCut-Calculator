@@ -1780,23 +1780,19 @@ describe('StartNextJobFacade', () => {
     expect(facade.selectedHistoryEntryIds()).toEqual(['hist-3']);
   });
 
-  it('resolves reassign target only when exactly one different active crew member is selected', async () => {
+  it('offers other active crew members without changing the history filter', async () => {
     await facade.loadBoard();
     const entry = {
       ...mockHistory[1],
       employeeName: 'Bruno East',
     };
 
-    expect(facade.resolveReassignTarget(entry)).toBeNull();
-
-    facade.toggleEmployeeSelection('emp-a');
-    expect(facade.resolveReassignTarget(entry)).toEqual({
-      employeeId: 'emp-a',
-      fullName: 'Alex North',
-    });
-
-    facade.toggleEmployeeSelection('emp-c');
-    expect(facade.resolveReassignTarget(entry)).toBeNull();
+    facade.toggleEmployeeSelection('emp-b');
+    const candidates = facade.reassignmentCandidates(entry);
+    expect(candidates.map(({ employeeId }) => employeeId)).toContain('emp-a');
+    expect(candidates.map(({ employeeId }) => employeeId)).not.toContain('emp-b');
+    expect(candidates.every(({ status }) => status === 'active')).toBe(true);
+    expect(facade.reassignmentCandidates({ ...entry, status: 'completed' })).toEqual([]);
   });
 
   it('reassigns scheduled history entries and refreshes board', async () => {
@@ -1807,7 +1803,7 @@ describe('StartNextJobFacade', () => {
       employeeName: 'Bruno East',
     };
 
-    await expect(facade.reassignHistoryEntry(entry, 'manager')).resolves.toBe(true);
+    await expect(facade.reassignHistoryEntry(entry, 'emp-a', 'manager')).resolves.toBe(true);
     expect(dataService.reassignCalls).toEqual([{ entryId: 'hist-2', employeeId: 'emp-a' }]);
     expect(facade.saveState()).toBe('success');
     expect(facade.saveMessage()).toContain('Alex North');
@@ -1820,13 +1816,13 @@ describe('StartNextJobFacade', () => {
       employeeName: 'Bruno East',
     };
 
-    await expect(facade.reassignHistoryEntry(entry)).resolves.toBe(false);
+    await expect(facade.reassignHistoryEntry(entry, 'emp-b')).resolves.toBe(false);
     expect(facade.saveState()).toBe('error');
-    expect(facade.saveMessage()).toContain('Select exactly one different active crew member');
+    expect(facade.saveMessage()).toContain('Choose a different active crew member');
 
     facade.toggleEmployeeSelection('emp-a');
     dataService.shouldFailReassign = true;
-    const reassignPromise = facade.reassignHistoryEntry(entry);
+    const reassignPromise = facade.reassignHistoryEntry(entry, 'emp-a');
     expect(facade.selectedCrewHistory().find((item) => item.id === 'hist-2')?.employeeId).toBe(
       'emp-a',
     );
