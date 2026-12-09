@@ -406,6 +406,7 @@ test(
           JOIN crm_crew.history h ON (h.company_id, h.job_id) = (j.company_id, j.opportunity_id)
           JOIN crm_crew.hours w ON (w.company_id, w.history_id) = (h.company_id, h.id)
           JOIN crm_crew.roster r ON (r.company_id, r.id) = (h.company_id, h.employee_id)
+          WHERE h.id = 'history'
         `)
             ).rows[0];
           try {
@@ -555,6 +556,81 @@ test(
             await post('start', ownerToken, otherCompanyId).expect(403);
             assert.deepEqual(await readRun(), scheduled);
 
+            const earlyEmployee = {
+              ...scheduled.employee,
+              id: 'worker-early',
+              fullName: 'Worker Leaving Early',
+            };
+            const earlyHistory = {
+              ...scheduled.history,
+              id: 'zz-early-history',
+              employeeId: earlyEmployee.id,
+              linkedHoursEntryId: 'hours-early',
+            };
+            const earlyHours = {
+              ...scheduled.hours,
+              id: earlyHistory.linkedHoursEntryId,
+              employeeId: earlyEmployee.id,
+              historyEntryId: earlyHistory.id,
+            };
+            await admin.query('BEGIN');
+            await admin.query(
+              `INSERT INTO crm_crew.roster (company_id, id, hourly_rate, status, legacy_record)
+               VALUES ($1, $2, $3, $4, $5)`,
+              [
+                scope.companyId,
+                earlyEmployee.id,
+                earlyEmployee.hourlyRate,
+                earlyEmployee.status,
+                earlyEmployee,
+              ],
+            );
+            await admin.query(
+              `INSERT INTO crm_crew.history (company_id, id, employee_id, job_id, assignment_id, linked_hours_id, hours_worked, status, legacy_record)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+              [
+                scope.companyId,
+                earlyHistory.id,
+                earlyHistory.employeeId,
+                earlyHistory.jobEntryId,
+                earlyHistory.assignmentId,
+                earlyHours.id,
+                earlyHistory.hoursWorked,
+                earlyHistory.status,
+                earlyHistory,
+              ],
+            );
+            await admin.query(
+              `INSERT INTO crm_crew.hours (company_id, id, employee_id, job_id, assignment_id, history_id, hours, work_date, source, legacy_record)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+              [
+                scope.companyId,
+                earlyHours.id,
+                earlyHours.employeeId,
+                earlyHours.jobEntryId,
+                earlyHours.assignmentId,
+                earlyHours.historyEntryId,
+                earlyHours.hours,
+                earlyHours.workDate,
+                earlyHours.source,
+                earlyHours,
+              ],
+            );
+            await admin.query('COMMIT');
+            const clockOut = (
+              token,
+              companyId = scope.companyId,
+              id = earlyHistory.id,
+            ) =>
+              crewRequest('post', `history/${id}/clock-out`, token, companyId);
+            await clockOut().expect(401);
+            await clockOut(wrongAudienceToken).expect(401);
+            await clockOut(unknownToken).expect(403);
+            await clockOut(ownerToken, otherCompanyId).expect(403);
+            await clockOut(ownerToken, scope.companyId, 'missing').expect(404);
+            await clockOut(ownerToken).send({ reason: 42 }).expect(400);
+            await clockOut(ownerToken).expect(409);
+
             const starts = await Promise.all([
               post('start', ownerToken),
               post('start', ownerToken),
@@ -595,6 +671,18 @@ test(
           `);
             const finish = () =>
               post('end', ownerToken).send({ completionNote: 'Finished' });
+            const earlyRunning = (
+              await get(ownerToken, scope.companyId, earlyHistory.id).expect(
+                200,
+              )
+            ).body;
+            await clockOut(ownerToken)
+              .send({ reason: 'Leaving early' })
+              .expect(500);
+            await get(ownerToken, scope.companyId, earlyHistory.id).expect(
+              200,
+              earlyRunning,
+            );
             await finish().expect(500);
             assert.deepEqual(await readRun(), running);
             await admin.query(
@@ -606,6 +694,7 @@ test(
               [scope.companyId, ownerId],
             );
             await finish().expect(403);
+            await clockOut(ownerToken).expect(403);
             await get(ownerToken).expect(403);
             await list(ownerToken).expect(403);
             await listCrew('roster', ownerToken).expect(403);
@@ -617,6 +706,42 @@ test(
               'UPDATE crm_access.memberships SET revoked_at = NULL WHERE company_id = $1 AND user_id = $2',
               [scope.companyId, ownerId],
             );
+            const earlyResults = await Promise.all([
+              clockOut(ownerToken).send({ reason: '  Leaving early  ' }),
+              clockOut(ownerToken).send({ reason: '  Leaving early  ' }),
+            ]);
+            assert.deepEqual(
+              earlyResults.map(({ status }) => status).sort(),
+              [201, 409],
+            );
+            const earlyCompleted = earlyResults.find(
+              ({ status }) => status === 201,
+            ).body;
+            const [earlyCompletedHistory] = earlyCompleted.updatedHistory;
+            const [earlyCompletedHours] = earlyCompleted.updatedHours;
+            assert.equal(earlyCompleted.runEndedAt, null);
+            assert.equal(earlyCompletedHistory.status, 'completed');
+            assert.equal(
+              earlyCompletedHistory.runClockOutReason,
+              'Leaving early',
+            );
+            assert.equal(earlyCompletedHours.correctionNote, 'Leaving early');
+            assert.equal(
+              earlyCompletedHours.clockOutAt,
+              earlyCompletedHistory.runEndedAt,
+            );
+            assert.equal(
+              earlyCompletedHours.hours,
+              earlyCompletedHistory.hoursWorked,
+            );
+            await get(ownerToken, scope.companyId, earlyHistory.id).expect(
+              200,
+              earlyCompletedHistory,
+            );
+            const partiallyCompleted = await readRun();
+            assert.equal(partiallyCompleted.execution.status, 'running');
+            assert.deepEqual(partiallyCompleted.history, running.history);
+            assert.deepEqual(partiallyCompleted.hours, running.hours);
             await finish().expect(201);
             const completed = await readRun();
             assert.equal(completed.execution.status, 'completed');
@@ -625,7 +750,10 @@ test(
               completed.hours.clockOutAt,
               completed.execution.endedAt,
             );
-            assert.equal(completed.hours.hours, completed.execution.totalHours);
+            assert.equal(
+              completed.hours.hours + earlyCompletedHours.hours,
+              completed.execution.totalHours,
+            );
             assert.equal(completed.execution.completionNote, 'Finished');
             await get(ownerToken).expect(200, completed.history);
             await jobOptions(ownerToken).expect(200, [
@@ -647,7 +775,7 @@ test(
               completed.hours.hours,
             );
             await listCrew('hours', ownerToken).expect(200, {
-              records: [completed.hours],
+              records: [completed.hours, earlyCompletedHours],
               nextCursor: null,
             });
             await finish().expect(409);
@@ -680,9 +808,15 @@ test(
               });
             await list(ownerToken)
               .query({ limit: 1, after: completed.history.id })
-              .expect(200, { records: [second], nextCursor: null });
+              .expect(200, { records: [second], nextCursor: second.id });
             await list(ownerToken)
               .query({ after: second.id })
+              .expect(200, {
+                records: [earlyCompletedHistory],
+                nextCursor: null,
+              });
+            await list(ownerToken)
+              .query({ after: earlyHistory.id })
               .expect(200, { records: [], nextCursor: null });
             await admin.query(
               "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'owner')",
