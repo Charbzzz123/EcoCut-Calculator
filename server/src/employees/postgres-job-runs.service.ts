@@ -122,6 +122,19 @@ export class PostgresJobRunsService implements OnModuleDestroy {
     );
   }
 
+  cancel(
+    identity: VerifiedEntraIdentity,
+    companyId: string,
+    historyId: string,
+  ) {
+    if (!this.pool) throw new ServiceUnavailableException();
+    return applyPostgresJobRun(
+      this.pool,
+      { ...identity, companyId },
+      { type: 'cancel', historyId },
+    );
+  }
+
   async onModuleDestroy(): Promise<void> {
     await this.pool?.end();
   }

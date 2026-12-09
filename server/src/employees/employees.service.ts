@@ -940,11 +940,27 @@ export class EmployeesService implements OnModuleInit {
       );
     }
 
+    const linkedHoursIds = this.findLinkedAssignmentHoursEntryIds(existing);
+    if (
+      this.snapshot.hours.some(
+        (entry) =>
+          linkedHoursIds.has(entry.id) &&
+          (entry.clockInAt != null || entry.clockOutAt != null),
+      )
+    ) {
+      throw new ConflictException(
+        'An assignment with recorded clock activity cannot be cancelled.',
+      );
+    }
     const cancelled: EmployeeJobHistoryRecord = {
       ...existing,
       status: 'cancelled',
+      linkedHoursEntryId:
+        existing.linkedHoursEntryId &&
+        linkedHoursIds.has(existing.linkedHoursEntryId)
+          ? null
+          : (existing.linkedHoursEntryId ?? null),
     };
-    const linkedHoursIds = this.findLinkedAssignmentHoursEntryIds(existing);
     const now = new Date().toISOString();
 
     this.snapshot = {

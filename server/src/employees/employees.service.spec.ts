@@ -1415,6 +1415,7 @@ describe('EmployeesService', () => {
       'owner',
     );
     expect(cancelled.status).toBe('cancelled');
+    expect(cancelled.linkedHoursEntryId).toBeNull();
 
     expect(
       service.listHoursEntries().some((entry) => entry.id === linkedHoursId),
