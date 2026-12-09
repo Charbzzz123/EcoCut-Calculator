@@ -1,0 +1,63 @@
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Headers,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { Pool } from 'pg';
+import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
+import { parsePageQuery } from '../postgres/pagination';
+import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
+import { listPostgresClients, readPostgresClient } from './postgres-clients';
+
+const clientIdPattern = /^[a-f0-9]{64}$/;
+
+@Controller('clients/postgres/companies/:companyId')
+export class PostgresClientsController {
+  constructor(
+    private readonly verifier: EntraTokenVerifier,
+    @Inject(SYNTHETIC_POSTGRES_POOL) private readonly pool: Pool | null,
+  ) {}
+
+  @Get()
+  async list(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Query('limit') rawLimit: unknown,
+    @Query('after') after: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    const page = parsePageQuery(rawLimit, after);
+    if (page.after !== null && !clientIdPattern.test(page.after)) {
+      throw new BadRequestException('Invalid cursor.');
+    }
+    return listPostgresClients(this.pool, { ...identity, companyId }, page);
+  }
+
+  @Get(':clientId')
+  async detail(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('clientId') clientId: string,
+    @Query('limit') rawLimit: unknown,
+    @Query('after') after: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!clientIdPattern.test(clientId)) {
+      throw new BadRequestException('Invalid client ID.');
+    }
+    return readPostgresClient(
+      this.pool,
+      { ...identity, companyId },
+      clientId,
+      parsePageQuery(rawLimit, after),
+    );
+  }
+}

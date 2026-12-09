@@ -10,14 +10,17 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { CommunicationsChatsService } from '../communications/chats/communications-chats.service';
+import {
+  resolveClientName,
+  resolveJobTimestamp,
+  resolveRelationshipStatus,
+  toClientHistoryEntry,
+} from './client-history';
 import { SALES_STATUSES } from './dto/create-entry.dto';
 import type {
   CreateEntryDto,
   EntryFormDto,
-  HedgeConfigDto,
-  RabattageConfigDto,
   SalesStatus,
-  TrimConfigDto,
 } from './dto/create-entry.dto';
 import type { UpdateClientDto } from './dto/update-client.dto';
 import { EntriesRepository } from './entries.repository';
@@ -33,31 +36,6 @@ import type {
   StoredEntry,
   UpdateSalesStatusDto,
 } from './entries.types';
-
-const HEDGE_IDS = [
-  'hedge-1',
-  'hedge-2',
-  'hedge-3',
-  'hedge-4',
-  'hedge-5',
-  'hedge-6',
-  'hedge-7',
-  'hedge-8',
-] as const;
-
-const HEDGE_LABELS: Record<string, string> = {
-  'hedge-1': 'Front Left',
-  'hedge-2': 'Left',
-  'hedge-3': 'Back',
-  'hedge-4': 'Right',
-  'hedge-5': 'Right House',
-  'hedge-6': 'Left House',
-  'hedge-7': 'Front Right',
-  'hedge-8': 'Parking',
-};
-
-type HedgeId = (typeof HEDGE_IDS)[number];
-type HedgeConfigMap = Record<string, HedgeConfigDto>;
 
 @Injectable()
 export class EntriesService implements OnModuleInit {
@@ -98,7 +76,7 @@ export class EntriesService implements OnModuleInit {
 
   async createEntry(payload: CreateEntryDto): Promise<StoredEntry> {
     const createdAt = new Date().toISOString();
-    const clientNameSnapshot = this.resolveClientName(payload.form);
+    const clientNameSnapshot = resolveClientName(payload.form);
     const salesStatus: SalesStatus =
       payload.variant === 'customer' ? 'accepted' : 'open';
     const created: StoredEntry = {
@@ -234,33 +212,9 @@ export class EntriesService implements OnModuleInit {
 
     const history = this.entries
       .filter((entry) => this.computeClientKey(entry) === clientId)
-      .map((entry) => ({
-        entryId: entry.id,
-        createdAt: this.resolveJobTimestamp(entry),
-        clientNameSnapshot: entry.clientNameSnapshot,
-        displayLabel:
-          entry.displayLabel ??
-          buildJobDisplayLabel(
-            entry.clientNameSnapshot ?? this.resolveClientName(entry.form),
-            entry.form.jobType,
-          ),
-        variant: entry.variant,
-        salesStatus: this.resolveSalesStatus(entry),
-        salesStatusChangedAt: entry.salesStatusChangedAt,
-        followUpNote: entry.followUpNote,
-        jobValue: entry.form.jobValue,
-        jobType: entry.form.jobType,
-        location: entry.form.address,
-        contactPhone: entry.form.phone,
-        contactEmail: entry.form.email,
-        desiredBudget: entry.form.desiredBudget,
-        additionalDetails: entry.form.additionalDetails,
-        calendar: entry.calendar,
-        execution: entry.execution,
-        hedges: entry.hedges,
-        hedgePlan: this.describeHedgePlan(entry.hedges),
-        form: { ...entry.form },
-      }))
+      .map((entry) =>
+        toClientHistoryEntry(entry, this.resolveSalesStatus(entry)),
+      )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
     return { ...summary, history };
@@ -286,9 +240,9 @@ export class EntriesService implements OnModuleInit {
       createdAt: preserved.createdAt,
       execution: payload.execution ?? preserved.execution,
       clientNameSnapshot:
-        preserved.clientNameSnapshot ?? this.resolveClientName(payload.form),
+        preserved.clientNameSnapshot ?? resolveClientName(payload.form),
       displayLabel: buildJobDisplayLabel(
-        preserved.clientNameSnapshot ?? this.resolveClientName(payload.form),
+        preserved.clientNameSnapshot ?? resolveClientName(payload.form),
         payload.form.jobType,
       ),
       salesStatus: this.resolveSalesStatus(preserved),
@@ -558,7 +512,7 @@ export class EntriesService implements OnModuleInit {
     const key = this.computeClientKey(entry);
     const existing = this.clients.get(key);
     const fullName = `${entry.form.firstName} ${entry.form.lastName}`.trim();
-    const jobTimestamp = this.resolveJobTimestamp(entry);
+    const jobTimestamp = resolveJobTimestamp(entry);
     const now = new Date().toISOString();
     const isPast = jobTimestamp <= now;
     const salesStatus = this.resolveSalesStatus(entry);
@@ -598,7 +552,7 @@ export class EntriesService implements OnModuleInit {
           jobTimestamp,
         );
       }
-      updated.relationshipStatus = this.resolveRelationshipStatus(
+      updated.relationshipStatus = resolveRelationshipStatus(
         updated.acceptedOpportunityCount ?? 0,
         updated.openOpportunityCount ?? 0,
       );
@@ -614,7 +568,7 @@ export class EntriesService implements OnModuleInit {
       phone: entry.form.phone,
       email: entry.form.email,
       jobsCount: 1,
-      relationshipStatus: this.resolveRelationshipStatus(
+      relationshipStatus: resolveRelationshipStatus(
         isAccepted ? 1 : 0,
         salesStatus === 'open' ? 1 : 0,
       ),
@@ -629,20 +583,6 @@ export class EntriesService implements OnModuleInit {
       lastCalendarEventId: entry.calendar?.eventId,
     };
     this.clients.set(key, summary);
-  }
-
-  private resolveRelationshipStatus(
-    acceptedOpportunityCount: number,
-    openOpportunityCount: number,
-  ): ClientSummary['relationshipStatus'] {
-    if (acceptedOpportunityCount > 0) {
-      return 'customer';
-    }
-    return openOpportunityCount > 0 ? 'lead' : 'inactive';
-  }
-
-  private resolveJobTimestamp(entry: StoredEntry): string {
-    return entry.calendar?.start ?? entry.createdAt;
   }
 
   private resolveSalesStatus(entry: StoredEntry): SalesStatus {
@@ -660,7 +600,7 @@ export class EntriesService implements OnModuleInit {
     };
     delete currentEntry.everAccepted;
     const clientNameSnapshot =
-      entry.clientNameSnapshot?.trim() || this.resolveClientName(entry.form);
+      entry.clientNameSnapshot?.trim() || resolveClientName(entry.form);
     return {
       ...currentEntry,
       clientNameSnapshot,
@@ -673,10 +613,6 @@ export class EntriesService implements OnModuleInit {
       acceptedAt:
         salesStatus === 'accepted' ? (entry.acceptedAt ?? null) : null,
     };
-  }
-
-  private resolveClientName(form: EntryFormDto): string | null {
-    return `${form.firstName} ${form.lastName}`.trim() || null;
   }
 
   private computeClientKey(entry: StoredEntry): string {
@@ -835,141 +771,5 @@ export class EntriesService implements OnModuleInit {
       return `${client.fullName} @ ${client.address}`;
     }
     return client.fullName || client.address || client.clientId;
-  }
-
-  private describeHedgePlan(hedges: HedgeConfigMap): string[] {
-    const handled = new Set<string>();
-    const lines: string[] = [];
-    const pair = (a: HedgeId, b: HedgeId) => {
-      const first = hedges[a];
-      const second = hedges[b];
-      if (
-        first &&
-        second &&
-        first.state !== 'none' &&
-        first.state === second.state
-      ) {
-        handled.add(a);
-        handled.add(b);
-        if (first.state === 'trim') {
-          lines.push(
-            `Front Trim ${this.describeMergedTrim(first.trim, second.trim)}`,
-          );
-        } else if (first.state === 'rabattage') {
-          lines.push(
-            `Front Rabattage ${this.describeMergedRabattage(first.rabattage, second.rabattage)}`,
-          );
-        }
-      }
-    };
-    pair('hedge-1', 'hedge-7');
-
-    const orderedKeys: string[] = [
-      ...HEDGE_IDS,
-      ...Object.keys(hedges).filter(
-        (key) => !HEDGE_IDS.includes(key as HedgeId),
-      ),
-    ];
-    for (const key of orderedKeys) {
-      if (handled.has(key)) {
-        continue;
-      }
-      const config = hedges[key];
-      if (!config || config.state === 'none') {
-        continue;
-      }
-      const label = HEDGE_LABELS[key] ?? key;
-      if (config.state === 'trim') {
-        lines.push(`${label} Trim ${this.describeTrim(config.trim)}`);
-      } else if (config.state === 'rabattage') {
-        lines.push(
-          `${label} Rabattage ${this.describeRabattage(config.rabattage)}`,
-        );
-      } else {
-        lines.push(`${label} (${config.state as string})`);
-      }
-    }
-    return lines;
-  }
-
-  private describeTrim(config?: TrimConfigDto): string {
-    if (!config) {
-      return '(custom)';
-    }
-    if (config.mode === 'preset') {
-      switch (config.preset) {
-        case 'normal':
-          return 'N';
-        case 'total':
-          return 'T';
-        default:
-          return '(custom)';
-      }
-    }
-    const tags: string[] = [];
-    if (config.inside) {
-      tags.push('i');
-    }
-    if (config.top) {
-      tags.push('t');
-    }
-    if (config.outside) {
-      tags.push('o');
-    }
-    return tags.length ? `(${tags.join(',')})` : '(custom)';
-  }
-
-  private describeMergedTrim(a?: TrimConfigDto, b?: TrimConfigDto): string {
-    const first = this.describeTrim(a);
-    const second = this.describeTrim(b);
-    if (!second || first === second) {
-      return first;
-    }
-    if (first.startsWith('(') && second.startsWith('(')) {
-      const combined = new Set<string>();
-      const allowed = new Set(['i', 't', 'o']);
-      first
-        .slice(1, -1)
-        .split(',')
-        .map((tag) => tag.trim())
-        .filter((tag) => allowed.has(tag))
-        .forEach((tag) => combined.add(tag));
-      second
-        .slice(1, -1)
-        .split(',')
-        .map((tag) => tag.trim())
-        .filter((tag) => allowed.has(tag))
-        .forEach((tag) => combined.add(tag));
-      if (combined.size > 0) {
-        return `(${Array.from(combined).join(',')})`;
-      }
-    }
-    return first;
-  }
-
-  private describeRabattage(config?: RabattageConfigDto): string {
-    if (!config) {
-      return 'T';
-    }
-    if (config.option === 'partial') {
-      const text = config.partialAmountText?.trim();
-      return text ? `P: ${text}` : 'P';
-    }
-    if (config.option === 'total_no_roots') {
-      return 'TnoRoots';
-    }
-    return 'T';
-  }
-
-  private describeMergedRabattage(
-    a?: RabattageConfigDto,
-    b?: RabattageConfigDto,
-  ): string {
-    const first = this.describeRabattage(a);
-    const second = this.describeRabattage(b);
-    if (!second || first === second) {
-      return first;
-    }
-    return first;
   }
 }
