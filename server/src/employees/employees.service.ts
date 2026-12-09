@@ -8,6 +8,7 @@ import {
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import type { CreateEmployeeDto } from './dto/create-employee.dto';
 import type { CreateClockActionDto } from './dto/create-clock-action.dto';
 import type { ClockOutAssignmentMemberDto } from './dto/clock-out-assignment-member.dto';
@@ -369,7 +370,7 @@ export class EmployeesService implements OnModuleInit {
       );
     }
 
-    const assignmentId = `assign-${Date.now()}`;
+    const assignmentId = `assign-${randomUUID()}`;
     const durationHours = Math.max(
       0.25,
       Math.round(((endTimestamp - startTimestamp) / 3_600_000) * 4) / 4,
@@ -396,10 +397,11 @@ export class EmployeesService implements OnModuleInit {
       continuityReason: continuityContext?.reason ?? null,
       jobEntryId: selectedJob?.entryId ?? null,
       assignmentId,
+      linkedHoursEntryId: `${assignmentId}-hours-${index + 1}`,
     }));
 
-    const createdHours = createdHistory.map((entry, index) => ({
-      id: `${assignmentId}-hours-${index + 1}`,
+    const createdHours = createdHistory.map((entry) => ({
+      id: entry.linkedHoursEntryId,
       employeeId: entry.employeeId,
       workDate: assignmentWindow.scheduledStart.slice(0, 10),
       siteLabel: assignmentWindow.jobLabel,
@@ -438,11 +440,7 @@ export class EmployeesService implements OnModuleInit {
         ),
       );
     } else {
-      if (runStartedAt) {
-        await this.persistSnapshotWithRollback(previousSnapshot);
-      } else {
-        await this.persistSnapshot();
-      }
+      await this.persistSnapshotWithRollback(previousSnapshot);
     }
 
     return {

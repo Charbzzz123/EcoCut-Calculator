@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import type { EndAssignmentRunDto } from './dto/end-assignment-run.dto';
+import { parseStartNextJobAssignment } from './dto/parse-start-next-job-assignment';
 import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
 import { PostgresJobRunsService } from './postgres-job-runs.service';
 
@@ -48,6 +49,20 @@ export class PostgresJobRunsController {
     private readonly verifier: EntraTokenVerifier,
     private readonly jobRuns: PostgresJobRunsService,
   ) {}
+
+  @Post('assignments/start-next-job')
+  async createAssignment(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    return this.jobRuns.createAssignment(
+      identity,
+      companyId,
+      parseStartNextJobAssignment(body),
+    );
+  }
 
   @Get('job-options')
   async readJobOptions(
