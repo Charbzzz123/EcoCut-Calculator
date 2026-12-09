@@ -17,13 +17,13 @@ import type { ReassignScheduledHistoryDto } from './dto/reassign-scheduled-histo
 import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
 import type { UpdateEmployeeDto } from './dto/update-employee.dto';
 import type { UpdateHoursEntryDto } from './dto/update-hours-entry.dto';
+import { computeReadiness, isRunActive } from './crew-readiness';
 import { EmployeesRepository } from './employees.repository';
 import { EntriesService } from '../entries/entries.service';
 import { buildJobDisplayLabel } from '../entries/job-display-label';
 import { safeErrorCode } from '../logging/safe-error-code';
 import type { StoredEntry } from '../entries/entries.types';
 import type {
-  EmployeeAvailabilityWindow,
   EmployeeAssignmentRunLifecycleResult,
   EmployeeClockAction,
   EmployeeContinuityCategory,
@@ -60,10 +60,6 @@ const sortByHistoryStartDesc = (
   left: EmployeeJobHistoryRecord,
   right: EmployeeJobHistoryRecord,
 ): number => right.scheduledStart.localeCompare(left.scheduledStart);
-const sortByHistoryStartAsc = (
-  left: EmployeeJobHistoryRecord,
-  right: EmployeeJobHistoryRecord,
-): number => left.scheduledStart.localeCompare(right.scheduledStart);
 const overlapsRange = (
   startA: number,
   endA: number,
@@ -251,7 +247,7 @@ export class EmployeesService implements OnModuleInit {
   }
 
   listStartNextJobReadiness(): EmployeeStartNextJobReadiness[] {
-    return this.computeReadiness(this.snapshot.roster, this.snapshot.history);
+    return computeReadiness(this.snapshot.roster, this.snapshot.history);
   }
 
   listLoggedJobOptions(): EmployeeLoggedJobOption[] {
@@ -349,7 +345,7 @@ export class EmployeesService implements OnModuleInit {
       selectedJob &&
       this.snapshot.history.some(
         (entry) =>
-          entry.jobEntryId === selectedJob.entryId && this.isRunActive(entry),
+          entry.jobEntryId === selectedJob.entryId && isRunActive(entry),
       )
     ) {
       throw new ConflictException(
@@ -503,7 +499,7 @@ export class EmployeesService implements OnModuleInit {
         entry.assignmentId === assignmentId && entry.status === 'scheduled',
     );
     const activeEntries = assignmentEntries.filter((entry) =>
-      this.isRunActive(entry),
+      isRunActive(entry),
     );
     if (activeEntries.length) {
       throw new ConflictException(
@@ -516,7 +512,7 @@ export class EmployeesService implements OnModuleInit {
     );
     const blockingActiveEntry = this.snapshot.history.find(
       (entry) =>
-        this.isRunActive(entry) &&
+        isRunActive(entry) &&
         entry.assignmentId !== assignmentId &&
         assignmentEmployeeIds.has(entry.employeeId),
     );
@@ -607,7 +603,7 @@ export class EmployeesService implements OnModuleInit {
       (entry) =>
         entry.assignmentId === assignmentId &&
         entry.status === 'scheduled' &&
-        this.isRunActive(entry),
+        isRunActive(entry),
     );
     if (!activeRunEntries.length) {
       throw new ConflictException(
@@ -713,7 +709,7 @@ export class EmployeesService implements OnModuleInit {
       );
     }
     const assignmentId = existing.assignmentId;
-    if (!this.isRunActive(existing)) {
+    if (!isRunActive(existing)) {
       throw new ConflictException(`Entry "${entryId}" is not active in a run.`);
     }
 
@@ -786,7 +782,7 @@ export class EmployeesService implements OnModuleInit {
       (entry) =>
         entry.assignmentId === assignmentId &&
         entry.status === 'scheduled' &&
-        this.isRunActive(entry),
+        isRunActive(entry),
     );
     return {
       assignmentId,
@@ -813,7 +809,7 @@ export class EmployeesService implements OnModuleInit {
         `Job history entry "${entryId}" is already completed.`,
       );
     }
-    if (this.isRunActive(existing)) {
+    if (isRunActive(existing)) {
       throw new ConflictException(
         `Entry "${entryId}" is active. Use end-run action instead.`,
       );
@@ -858,7 +854,7 @@ export class EmployeesService implements OnModuleInit {
         `Cancelled entries cannot be edited (entry "${entryId}").`,
       );
     }
-    if (this.isRunActive(existing)) {
+    if (isRunActive(existing)) {
       throw new ConflictException(
         `Active runs cannot be edited (entry "${entryId}"). End the run first.`,
       );
@@ -956,7 +952,7 @@ export class EmployeesService implements OnModuleInit {
         `Only scheduled entries can be cancelled (entry "${entryId}").`,
       );
     }
-    if (this.isRunActive(existing)) {
+    if (isRunActive(existing)) {
       throw new ConflictException(
         `Active runs cannot be cancelled (entry "${entryId}"). End the run first.`,
       );
@@ -1004,7 +1000,7 @@ export class EmployeesService implements OnModuleInit {
         `Only scheduled entries can be reassigned (entry "${entryId}").`,
       );
     }
-    if (this.isRunActive(existing)) {
+    if (isRunActive(existing)) {
       throw new ConflictException(
         `Active runs cannot be reassigned (entry "${entryId}"). End the run first.`,
       );
@@ -1700,7 +1696,7 @@ export class EmployeesService implements OnModuleInit {
         (entry) =>
           entry.employeeId === employeeId &&
           entry.assignmentId &&
-          this.isRunActive(entry),
+          isRunActive(entry),
       );
       if (activeRun) {
         conflicts.push(
@@ -1728,16 +1724,6 @@ export class EmployeesService implements OnModuleInit {
       }
     }
     return conflicts;
-  }
-
-  private isRunActive(entry: EmployeeJobHistoryRecord): boolean {
-    if (entry.status !== 'scheduled') {
-      return false;
-    }
-    if (!entry.runStartedAt || entry.runEndedAt) {
-      return false;
-    }
-    return toTimestamp(entry.runStartedAt) > 0;
   }
 
   private toIsoDateTime(value: string): string {
@@ -2047,7 +2033,7 @@ export class EmployeesService implements OnModuleInit {
   }): EmployeeLoggedJobStatus {
     const nowTimestamp = Date.now();
     const hasActiveRun = input.linkedHistory.some((entry) =>
-      this.isRunActive(entry),
+      isRunActive(entry),
     );
     if (hasActiveRun) {
       return 'scheduled';
@@ -2170,143 +2156,6 @@ export class EmployeesService implements OnModuleInit {
     ).toISOString();
   }
 
-  private computeReadiness(
-    roster: EmployeeProfileRecord[],
-    history: EmployeeJobHistoryRecord[],
-  ): EmployeeStartNextJobReadiness[] {
-    const now = new Date();
-    const nowIso = now.toISOString();
-    const nowTimestamp = now.getTime();
-    return roster
-      .map((employee) => {
-        const employeeHistory = history.filter(
-          (entry) => entry.employeeId === employee.id,
-        );
-        const completedEntries = employeeHistory
-          .filter((entry) => entry.status === 'completed')
-          .sort(sortByHistoryStartDesc);
-        const scheduledEntries = employeeHistory
-          .filter((entry) => entry.status === 'scheduled')
-          .sort(sortByHistoryStartAsc);
-        const activeRunEntries = scheduledEntries.filter((entry) =>
-          this.isRunActive(entry),
-        );
-        const upcomingEntries = scheduledEntries.filter(
-          (entry) =>
-            this.isRunActive(entry) ||
-            toTimestamp(entry.scheduledEnd) > nowTimestamp,
-        );
-        const activeEntries = activeRunEntries.length
-          ? activeRunEntries
-          : upcomingEntries.filter(
-              (entry) => toTimestamp(entry.scheduledStart) <= nowTimestamp,
-            );
-        const nextScheduledEntry = upcomingEntries[0];
-
-        const readinessState =
-          employee.status === 'inactive'
-            ? 'inactive'
-            : activeEntries.length
-              ? 'scheduled'
-              : 'available';
-        const nextAvailableAt =
-          employee.status === 'inactive'
-            ? null
-            : this.computeNextAvailableAt(
-                upcomingEntries,
-                activeEntries,
-                nowIso,
-              );
-
-        return {
-          employeeId: employee.id,
-          fullName: employee.fullName,
-          status: employee.status,
-          readinessState,
-          scheduledJobsCount: upcomingEntries.length,
-          completedJobsCount: completedEntries.length,
-          scheduledHours: upcomingEntries.reduce(
-            (sum, entry) => sum + entry.hoursWorked,
-            0,
-          ),
-          completedHours: completedEntries.reduce(
-            (sum, entry) => sum + entry.hoursWorked,
-            0,
-          ),
-          nextScheduledStart: nextScheduledEntry?.scheduledStart ?? null,
-          nextScheduledEnd: nextScheduledEntry?.scheduledEnd ?? null,
-          nextAvailableAt,
-          lastCompletedAt: completedEntries[0]?.scheduledEnd ?? null,
-          lastCompletedSite: completedEntries[0]?.siteLabel ?? null,
-          hasScheduleConflict: this.detectScheduleConflict(upcomingEntries),
-          upcomingWindows: upcomingEntries.map((entry) =>
-            this.toAvailabilityWindow(entry),
-          ),
-        } satisfies EmployeeStartNextJobReadiness;
-      })
-      .sort((left, right) => left.fullName.localeCompare(right.fullName));
-  }
-
-  private computeNextAvailableAt(
-    upcomingEntries: EmployeeJobHistoryRecord[],
-    activeEntries: EmployeeJobHistoryRecord[],
-    nowIso: string,
-  ): string {
-    if (!upcomingEntries.length) {
-      return nowIso;
-    }
-    if (!activeEntries.length) {
-      return nowIso;
-    }
-    let availabilityTimestamp = Math.max(
-      ...activeEntries.map((entry) => toTimestamp(entry.scheduledEnd)),
-    );
-    for (const entry of upcomingEntries) {
-      const start = toTimestamp(entry.scheduledStart);
-      if (start > availabilityTimestamp) {
-        break;
-      }
-      availabilityTimestamp = Math.max(
-        availabilityTimestamp,
-        toTimestamp(entry.scheduledEnd),
-      );
-    }
-    return new Date(availabilityTimestamp).toISOString();
-  }
-
-  private detectScheduleConflict(
-    upcomingEntries: EmployeeJobHistoryRecord[],
-  ): boolean {
-    if (upcomingEntries.length <= 1) {
-      return false;
-    }
-    for (let index = 1; index < upcomingEntries.length; index += 1) {
-      const previous = upcomingEntries[index - 1];
-      const current = upcomingEntries[index];
-      if (!previous || !current) {
-        continue;
-      }
-      if (
-        toTimestamp(current.scheduledStart) < toTimestamp(previous.scheduledEnd)
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private toAvailabilityWindow(
-    entry: EmployeeJobHistoryRecord,
-  ): EmployeeAvailabilityWindow {
-    return {
-      jobId: entry.id,
-      siteLabel: entry.siteLabel,
-      address: entry.address,
-      startAt: entry.scheduledStart,
-      endAt: entry.scheduledEnd,
-    };
-  }
-
   private async syncLinkedEntryExecution(
     assignmentId: string,
     endedAt: string,
@@ -2329,7 +2178,7 @@ export class EmployeesService implements OnModuleInit {
     }
 
     const activeEntries = assignmentEntries.filter((entry) =>
-      this.isRunActive(entry),
+      isRunActive(entry),
     );
     const completedEntries = assignmentEntries.filter(
       (entry) =>

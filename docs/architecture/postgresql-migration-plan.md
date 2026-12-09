@@ -78,6 +78,8 @@ For a single job history record, use `GET /employees/postgres/companies/:company
 
 Use `GET /employees/postgres/companies/:companyId/history`, `/roster`, or `/hours` under the same company prefix to list imported records. Each returns `{ records, nextCursor }` in ascending record ID order. The default page size is 50 and `limit` accepts 1 to 100. Pass the returned cursor as the URL-encoded `after` parameter for the next page in the same collection. A null cursor marks the end, and a page past the last result returns an empty array. The same synthetic configuration and company owner checks apply. Hours reads reflect committed job finishes.
 
+Use `GET /employees/postgres/companies/:companyId/readiness` for the Start Next Job crew summary. It uses the existing readiness rules and reads the roster and history from one PostgreSQL snapshot. A running job keeps a crew member scheduled even past the original end time. After completion, the next read reflects the updated availability and completed totals. The same synthetic configuration and company owner checks apply.
+
 ### Communications and held broadcasts
 
 Apply [005_communications.sql](../../server/postgres/migrations/005_communications.sql) in staging. Run preflight against the same coordinated backup used for Entries:

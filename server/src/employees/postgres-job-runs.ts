@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Pool, PoolClient } from 'pg';
 import { EntriesService } from '../entries/entries.service';
 import type { StoredEntry } from '../entries/entries.types';
+import { computeReadiness } from './crew-readiness';
 import { EmployeesService } from './employees.service';
 import type {
   EmployeeHoursRecord,
@@ -30,7 +31,11 @@ async function withJobRunScope<T>(
   const client = await pool.connect();
   let discard = false;
   try {
-    await client.query(mode === 'read' ? 'BEGIN READ ONLY' : 'BEGIN');
+    await client.query(
+      mode === 'read'
+        ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'
+        : 'BEGIN',
+    );
     await client.query('SET LOCAL ROLE ecogrand_runtime');
     await client.query(
       `SELECT set_config('crm.company_id', $1, true),
@@ -185,27 +190,40 @@ export function applyPostgresJobRun(
   });
 }
 
+export function readPostgresCrewReadiness(pool: Pool, scope: JobRunScope) {
+  return withJobRunScope(pool, scope, 'read', async (client) => {
+    const roster = await loadCrewCollection(client, scope.companyId, 'roster');
+    const history = await loadCrewCollection(
+      client,
+      scope.companyId,
+      'history',
+    );
+    return computeReadiness(roster, history);
+  });
+}
+
+async function loadCrewCollection<Collection extends CrewCollection>(
+  client: PoolClient,
+  companyId: string,
+  collection: Collection,
+): Promise<CrewRecords[Collection][]> {
+  const { rows } = await client.query<{
+    legacy_record: CrewRecords[Collection];
+  }>(
+    `SELECT legacy_record FROM ${crewTables[collection]} WHERE company_id = $1 ORDER BY id`,
+    [companyId],
+  );
+  return rows.map(({ legacy_record }) => legacy_record);
+}
+
 async function loadCrew(
   client: PoolClient,
   companyId: string,
 ): Promise<EmployeesSnapshot> {
-  async function read<K extends keyof EmployeesSnapshot>(
-    table: K,
-  ): Promise<EmployeesSnapshot[K]> {
-    const { rows } = await client.query<{
-      legacy_record: EmployeesSnapshot[K][number];
-    }>(
-      `SELECT legacy_record FROM crm_crew.${table} WHERE company_id = $1 ORDER BY id`,
-      [companyId],
-    );
-    return rows.map(
-      ({ legacy_record }) => legacy_record,
-    ) as EmployeesSnapshot[K];
-  }
   return {
-    roster: await read('roster'),
-    hours: await read('hours'),
-    history: await read('history'),
+    roster: await loadCrewCollection(client, companyId, 'roster'),
+    hours: await loadCrewCollection(client, companyId, 'hours'),
+    history: await loadCrewCollection(client, companyId, 'history'),
   };
 }
 

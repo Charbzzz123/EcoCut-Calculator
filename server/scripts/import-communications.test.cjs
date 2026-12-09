@@ -477,6 +477,20 @@ test(
               'other-api',
             );
             const scheduled = await readRun();
+            await listCrew('readiness').expect(401);
+            await listCrew('readiness', wrongAudienceToken).expect(401);
+            await listCrew('readiness', unknownToken).expect(403);
+            await listCrew('readiness', ownerToken, otherCompanyId).expect(403);
+            const initialReadiness = await listCrew(
+              'readiness',
+              ownerToken,
+            ).expect(200);
+            assert.equal(initialReadiness.body.length, 1);
+            assert.equal(
+              initialReadiness.body[0].employeeId,
+              scheduled.employee.id,
+            );
+            assert.equal(initialReadiness.body[0].completedJobsCount, 0);
             await listCrew('assignments', ownerToken).expect(404);
             for (const [collection, record] of [
               ['roster', scheduled.employee],
@@ -530,6 +544,16 @@ test(
             assert.equal(running.history.runStartedAt, running.hours.clockInAt);
             assert.equal(running.execution.startedAt, running.hours.clockInAt);
             await get(ownerToken).expect(200, running.history);
+            const runningReadiness = await listCrew(
+              'readiness',
+              ownerToken,
+            ).expect(200);
+            assert.equal(runningReadiness.body[0].readinessState, 'scheduled');
+            assert.equal(runningReadiness.body[0].scheduledJobsCount, 1);
+            assert.equal(
+              runningReadiness.body[0].upcomingWindows[0].jobId,
+              running.history.id,
+            );
 
             await admin.query(`
             CREATE FUNCTION crm_crew.reject_test_hours() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -555,6 +579,7 @@ test(
             await list(ownerToken).expect(403);
             await listCrew('roster', ownerToken).expect(403);
             await listCrew('hours', ownerToken).expect(403);
+            await listCrew('readiness', ownerToken).expect(403);
             assert.deepEqual(await readRun(), running);
             await admin.query(
               'UPDATE crm_access.memberships SET revoked_at = NULL WHERE company_id = $1 AND user_id = $2',
@@ -571,6 +596,17 @@ test(
             assert.equal(completed.hours.hours, completed.execution.totalHours);
             assert.equal(completed.execution.completionNote, 'Finished');
             await get(ownerToken).expect(200, completed.history);
+            const finishedReadiness = await listCrew(
+              'readiness',
+              ownerToken,
+            ).expect(200);
+            assert.equal(finishedReadiness.body[0].readinessState, 'available');
+            assert.equal(finishedReadiness.body[0].scheduledJobsCount, 0);
+            assert.equal(finishedReadiness.body[0].completedJobsCount, 1);
+            assert.equal(
+              finishedReadiness.body[0].completedHours,
+              completed.hours.hours,
+            );
             await listCrew('hours', ownerToken).expect(200, {
               records: [completed.hours],
               nextCursor: null,
@@ -617,6 +653,10 @@ test(
               records: [],
               nextCursor: null,
             });
+            await listCrew('readiness', ownerToken, otherCompanyId).expect(
+              200,
+              [],
+            );
             for (const collection of ['roster', 'hours']) {
               await listCrew(collection, ownerToken, otherCompanyId).expect(
                 200,
