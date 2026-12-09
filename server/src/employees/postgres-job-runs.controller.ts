@@ -13,6 +13,10 @@ import {
 } from '@nestjs/common';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import type { EndAssignmentRunDto } from './dto/end-assignment-run.dto';
+import {
+  parseEmployeeProfilePatch,
+  parseNewEmployeeProfile,
+} from './dto/parse-employee-profile';
 import { parseStartNextJobAssignment } from './dto/parse-start-next-job-assignment';
 import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
 import { PostgresJobRunsService } from './postgres-job-runs.service';
@@ -49,6 +53,51 @@ export class PostgresJobRunsController {
     private readonly verifier: EntraTokenVerifier,
     private readonly jobRuns: PostgresJobRunsService,
   ) {}
+
+  @Post('roster')
+  async createProfile(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    return this.jobRuns.changeRoster(identity, companyId, {
+      type: 'create',
+      profile: parseNewEmployeeProfile(body),
+    });
+  }
+
+  @Patch('roster/:employeeId')
+  async editProfile(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('employeeId') employeeId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    return this.jobRuns.changeRoster(identity, companyId, {
+      type: 'edit',
+      employeeId,
+      profile: parseEmployeeProfilePatch(body),
+    });
+  }
+
+  @Post('roster/:employeeId/:action')
+  async changeProfileStatus(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('employeeId') employeeId: string,
+    @Param('action') action: string,
+  ) {
+    if (action !== 'archive' && action !== 'restore')
+      throw new NotFoundException();
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    return this.jobRuns.changeRoster(identity, companyId, {
+      type: 'status',
+      employeeId,
+      status: action === 'archive' ? 'inactive' : 'active',
+    });
+  }
 
   @Post('assignments/start-next-job')
   async createAssignment(

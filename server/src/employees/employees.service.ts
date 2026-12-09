@@ -19,6 +19,11 @@ import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.d
 import type { UpdateEmployeeDto } from './dto/update-employee.dto';
 import type { UpdateHoursEntryDto } from './dto/update-hours-entry.dto';
 import { computeReadiness, isRunActive } from './crew-readiness';
+import {
+  createRosterProfile,
+  requireRosterEmployee,
+  updateRosterProfile,
+} from './employee-profile';
 import { EmployeesRepository } from './employees.repository';
 import { EntriesService } from '../entries/entries.service';
 import { buildJobDisplayLabel } from '../entries/job-display-label';
@@ -43,12 +48,6 @@ import {
   type EmployeeLifecycleReportFilters,
 } from './crew-lifecycle-report';
 
-const digitsOnly = (value: string): string => value.replace(/\D/g, '');
-const normalizeText = (value: string): string => value.trim().toLowerCase();
-const normalizeName = (firstName: string, lastName: string): string =>
-  `${normalizeText(firstName)}|${normalizeText(lastName)}`;
-const formatFullName = (firstName: string, lastName: string): string =>
-  `${firstName.trim()} ${lastName.trim()}`.trim();
 const toTimestamp = (value: string): number => {
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? 0 : parsed;
@@ -64,8 +63,6 @@ const overlapsRange = (
   endB: number,
 ): boolean => startA < endB && endA > startB;
 
-const phonePattern = /^\(\d{3}\)\s\d{3}-\d{4}$/;
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MANUAL_CORRECTION_SITE_LABEL = 'Manual correction';
 const continuityCategoryLabels: Record<EmployeeContinuityCategory, string> = {
   issue_return: 'Issue return',
@@ -1030,23 +1027,7 @@ export class EmployeesService implements OnModuleInit {
     actorRole: EmployeeOperatorRole,
   ): Promise<EmployeeProfileRecord> {
     this.assertOwnerOrManager(actorRole);
-    const draft = this.normalizeProfileDraft(payload);
-    this.validateProfileDraft(draft);
-    this.assertNoDuplicateProfile(draft);
-
-    const created: EmployeeProfileRecord = {
-      id: this.createEmployeeId(draft.firstName, draft.lastName),
-      firstName: draft.firstName,
-      lastName: draft.lastName,
-      fullName: formatFullName(draft.firstName, draft.lastName),
-      phone: draft.phone,
-      email: draft.email ?? null,
-      role: draft.role,
-      hourlyRate: draft.hourlyRate,
-      notes: draft.notes ?? '',
-      status: 'active',
-      lastActivityAt: null,
-    };
+    const created = createRosterProfile(this.snapshot.roster, payload);
 
     this.snapshot = {
       ...this.snapshot,
@@ -1062,31 +1043,11 @@ export class EmployeesService implements OnModuleInit {
     actorRole: EmployeeOperatorRole,
   ): Promise<EmployeeProfileRecord> {
     this.assertOwner(actorRole);
-    const existing = this.requireEmployee(employeeId);
-    const draft = this.normalizeProfileDraft({
-      firstName: payload.firstName ?? existing.firstName,
-      lastName: payload.lastName ?? existing.lastName,
-      phone: payload.phone ?? existing.phone,
-      email: payload.email ?? existing.email ?? undefined,
-      role: payload.role ?? existing.role,
-      hourlyRate: payload.hourlyRate ?? existing.hourlyRate,
-      notes: payload.notes ?? existing.notes,
-    });
-
-    this.validateProfileDraft(draft);
-    this.assertNoDuplicateProfile(draft, employeeId);
-
-    const updated: EmployeeProfileRecord = {
-      ...existing,
-      firstName: draft.firstName,
-      lastName: draft.lastName,
-      fullName: formatFullName(draft.firstName, draft.lastName),
-      phone: draft.phone,
-      email: draft.email ?? null,
-      role: draft.role,
-      hourlyRate: draft.hourlyRate,
-      notes: draft.notes ?? '',
-    };
+    const updated = updateRosterProfile(
+      this.snapshot.roster,
+      employeeId,
+      payload,
+    );
 
     this.snapshot = {
       ...this.snapshot,
@@ -1324,86 +1285,7 @@ export class EmployeesService implements OnModuleInit {
   }
 
   private requireEmployee(employeeId: string): EmployeeProfileRecord {
-    const existing = this.snapshot.roster.find(
-      (employee) => employee.id === employeeId,
-    );
-    if (!existing) {
-      throw new NotFoundException(`Employee "${employeeId}" not found.`);
-    }
-    return existing;
-  }
-
-  private normalizeProfileDraft(payload: CreateEmployeeDto): CreateEmployeeDto {
-    return {
-      firstName: payload.firstName.trim(),
-      lastName: payload.lastName.trim(),
-      phone: payload.phone.trim(),
-      email: payload.email?.trim() ?? undefined,
-      role: payload.role.trim(),
-      hourlyRate: Number(payload.hourlyRate),
-      notes: payload.notes?.trim() ?? '',
-    };
-  }
-
-  private validateProfileDraft(payload: CreateEmployeeDto): void {
-    const missingFields: string[] = [];
-    if (!payload.firstName) {
-      missingFields.push('firstName');
-    }
-    if (!payload.lastName) {
-      missingFields.push('lastName');
-    }
-    if (!payload.phone) {
-      missingFields.push('phone');
-    }
-    if (!payload.role) {
-      missingFields.push('role');
-    }
-    if (!Number.isFinite(payload.hourlyRate)) {
-      missingFields.push('hourlyRate');
-    }
-    if (missingFields.length) {
-      throw new BadRequestException(
-        `Missing required employee fields: ${missingFields.join(', ')}`,
-      );
-    }
-    if (!phonePattern.test(payload.phone)) {
-      throw new BadRequestException('Phone must use format "(###) ###-####".');
-    }
-    if (payload.email && !emailPattern.test(payload.email)) {
-      throw new BadRequestException('Email must be a valid address.');
-    }
-    if (payload.hourlyRate <= 0) {
-      throw new BadRequestException('Hourly rate must be greater than 0.');
-    }
-  }
-
-  private assertNoDuplicateProfile(
-    payload: CreateEmployeeDto,
-    ignoreEmployeeId?: string,
-  ): void {
-    const targetEmail = normalizeText(payload.email ?? '');
-    const targetName = normalizeName(payload.firstName, payload.lastName);
-    const targetPhoneDigits = digitsOnly(payload.phone);
-
-    const duplicate = this.snapshot.roster.find((employee) => {
-      if (ignoreEmployeeId && employee.id === ignoreEmployeeId) {
-        return false;
-      }
-      const emailMatch =
-        Boolean(targetEmail) &&
-        normalizeText(employee.email ?? '') === targetEmail;
-      const namePhoneMatch =
-        Boolean(targetPhoneDigits) &&
-        digitsOnly(employee.phone) === targetPhoneDigits &&
-        normalizeName(employee.firstName, employee.lastName) === targetName;
-      return emailMatch || namePhoneMatch;
-    });
-    if (duplicate) {
-      throw new ConflictException(
-        `Duplicate employee detected: ${duplicate.fullName}.`,
-      );
-    }
+    return requireRosterEmployee(this.snapshot.roster, employeeId);
   }
 
   private normalizeHoursDraft(payload: {
@@ -1452,11 +1334,6 @@ export class EmployeesService implements OnModuleInit {
         'Hours must be greater than 0 and less than or equal to 24.',
       );
     }
-  }
-
-  private createEmployeeId(firstName: string, lastName: string): string {
-    const slug = `${firstName}-${lastName}`.toLowerCase().replace(/\s+/g, '-');
-    return `emp-${slug}-${Date.now()}`;
   }
 
   private createHoursEntryId(employeeId: string): string {

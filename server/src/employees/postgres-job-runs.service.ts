@@ -12,12 +12,14 @@ import type { ReassignScheduledHistoryDto } from './dto/reassign-scheduled-histo
 import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
 import {
   applyPostgresJobRun,
+  applyPostgresRosterChange,
   listPostgresCrewRecords,
   readPostgresCrewReadiness,
   readPostgresJobHistory,
   readPostgresJobOptions,
   readPostgresLifecycleReport,
   type CrewCollection,
+  type RosterChange,
 } from './postgres-job-runs.js';
 
 export const POSTGRES_JOB_RUN_POOL = Symbol('POSTGRES_JOB_RUN_POOL');
@@ -189,6 +191,19 @@ export class PostgresJobRunsService implements OnModuleDestroy {
       this.pool,
       { ...identity, companyId },
       { type: 'complete', historyId },
+    );
+  }
+
+  changeRoster(
+    identity: VerifiedEntraIdentity,
+    companyId: string,
+    change: RosterChange,
+  ) {
+    if (!this.pool) throw new ServiceUnavailableException();
+    return applyPostgresRosterChange(
+      this.pool,
+      { ...identity, companyId },
+      change,
     );
   }
 

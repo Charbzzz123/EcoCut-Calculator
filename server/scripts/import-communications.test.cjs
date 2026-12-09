@@ -230,6 +230,7 @@ test(
         '008_cancel_crew_schedule.sql',
         '009_reassign_crew_schedule.sql',
         '010_create_crew_assignment.sql',
+        '011_manage_crew_roster.sql',
       ]) {
         await admin.query(
           readFileSync(
@@ -1448,6 +1449,133 @@ test(
               ).executionStatus,
               'completed',
             );
+
+            const profileDraft = {
+              firstName: '  Crew  ',
+              lastName: 'Profile',
+              phone: '(514) 555-0199',
+              email: 'profile@example.test',
+              role: 'Crew',
+              hourlyRate: 24.75,
+            };
+            const addProfile = (token, companyId = scope.companyId) =>
+              crewRequest('post', 'roster', token, companyId);
+            const editProfile = (id, companyId = scope.companyId) =>
+              crewRequest(
+                'patch',
+                `roster/${encodeURIComponent(id)}`,
+                ownerToken,
+                companyId,
+              );
+            const profileStatus = (id, action) =>
+              crewRequest(
+                'post',
+                `roster/${encodeURIComponent(id)}/${action}`,
+                ownerToken,
+                scope.companyId,
+              );
+            await addProfile().send(profileDraft).expect(401);
+            await addProfile(unknownToken).send(profileDraft).expect(403);
+            await addProfile(ownerToken)
+              .send({ ...profileDraft, hourlyRate: '24.75' })
+              .expect(400);
+            await addProfile(ownerToken)
+              .send({ ...profileDraft, phone: 'invalid' })
+              .expect(400);
+            await admin.query(
+              "UPDATE crm_access.memberships SET role = 'employee' WHERE company_id = $1 AND user_id = $2",
+              [scope.companyId, ownerId],
+            );
+            await addProfile(ownerToken).send(profileDraft).expect(403);
+            await admin.query(
+              "UPDATE crm_access.memberships SET role = 'owner' WHERE company_id = $1 AND user_id = $2",
+              [scope.companyId, ownerId],
+            );
+            const newProfiles = await Promise.all([
+              addProfile(ownerToken).send(profileDraft),
+              addProfile(ownerToken).send(profileDraft),
+            ]);
+            assert.deepEqual(
+              newProfiles.map(({ status }) => status).sort(),
+              [201, 409],
+            );
+            const profile = newProfiles.find(
+              ({ status }) => status === 201,
+            ).body;
+            assert.equal(profile.fullName, 'Crew Profile');
+            assert.equal(profile.hourlyRate, 24.75);
+            await editProfile(profile.id)
+              .send({ status: 'inactive' })
+              .expect(400);
+            await editProfile(profile.id, otherCompanyId)
+              .send({ hourlyRate: 27.5 })
+              .expect(404);
+            const updatedProfile = (
+              await editProfile(profile.id)
+                .send({ hourlyRate: 27.5, notes: 'Training complete' })
+                .expect(200)
+            ).body;
+            assert.deepEqual(updatedProfile, {
+              ...profile,
+              hourlyRate: 27.5,
+              notes: 'Training complete',
+            });
+            const archivedProfile = { ...updatedProfile, status: 'inactive' };
+            await profileStatus(profile.id, 'archive').expect(
+              201,
+              archivedProfile,
+            );
+            await profileStatus(profile.id, 'archive').expect(
+              201,
+              archivedProfile,
+            );
+            await createAssignment(ownerToken)
+              .send({ ...draft, employeeIds: [profile.id] })
+              .expect(409);
+            const rosterRow = await admin.query(
+              'SELECT hourly_rate, status, legacy_record FROM crm_crew.roster WHERE company_id = $1 AND id = $2',
+              [scope.companyId, profile.id],
+            );
+            assert.deepEqual(rosterRow.rows, [
+              {
+                hourly_rate: '27.5',
+                status: 'inactive',
+                legacy_record: archivedProfile,
+              },
+            ]);
+            await profileStatus(profile.id, 'restore').expect(
+              201,
+              updatedProfile,
+            );
+            await profileStatus(profile.id, 'restore').expect(
+              201,
+              updatedProfile,
+            );
+            const profileOptions = await listCrew(
+              'readiness',
+              ownerToken,
+            ).expect(200);
+            assert.equal(
+              profileOptions.body.find(
+                ({ employeeId }) => employeeId === profile.id,
+              ).readinessState,
+              'available',
+            );
+
+            await admin.query(
+              'INSERT INTO crm_entries.sources (company_id, source_id, snapshot_sha256) VALUES ($1, $2, $3)',
+              [otherCompanyId, 'test-air', 'a'.repeat(64)],
+            );
+            const otherProfile = (
+              await addProfile(ownerToken, otherCompanyId)
+                .send(profileDraft)
+                .expect(201)
+            ).body;
+            assert.notEqual(otherProfile.id, profile.id);
+            await listCrew('roster', ownerToken, otherCompanyId).expect(200, {
+              records: [otherProfile],
+              nextCursor: null,
+            });
           } finally {
             if (app) await app.close();
             else await pool.end();

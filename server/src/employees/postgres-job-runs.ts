@@ -9,14 +9,22 @@ import {
   type EmployeeLifecycleReportFilters,
 } from './crew-lifecycle-report';
 import type { CreateStartNextJobAssignmentDto } from './dto/create-start-next-job-assignment.dto';
+import type { CreateEmployeeDto } from './dto/create-employee.dto';
 import type { ReassignScheduledHistoryDto } from './dto/reassign-scheduled-history.dto';
 import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
+import type { UpdateEmployeeDto } from './dto/update-employee.dto';
+import {
+  createRosterProfile,
+  requireRosterEmployee,
+  updateRosterProfile,
+} from './employee-profile';
 import { EmployeesService } from './employees.service';
 import { listLoggedJobOptions } from './logged-job-options';
 import type {
   EmployeeHoursRecord,
   EmployeeJobHistoryRecord,
   EmployeeProfileRecord,
+  EmployeeRosterStatus,
   EmployeeStartNextJobAssignmentResult,
   EmployeesSnapshot,
 } from './employees.types';
@@ -25,6 +33,58 @@ interface JobRunScope {
   companyId: string;
   issuer: string;
   subject: string;
+}
+
+export type RosterChange =
+  | { type: 'create'; profile: CreateEmployeeDto }
+  | { type: 'edit'; employeeId: string; profile: UpdateEmployeeDto }
+  | { type: 'status'; employeeId: string; status: EmployeeRosterStatus };
+
+export function applyPostgresRosterChange(
+  pool: Pool,
+  scope: JobRunScope,
+  change: RosterChange,
+) {
+  return withJobRunScope(pool, scope, 'write', async (client) => {
+    const roster = await loadCrewCollection(client, scope.companyId, 'roster');
+    if (change.type === 'create') {
+      const profile = createRosterProfile(roster, change.profile);
+      await client.query(
+        `INSERT INTO crm_crew.roster (company_id, id, hourly_rate, status, legacy_record)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          scope.companyId,
+          profile.id,
+          profile.hourlyRate,
+          profile.status,
+          profile,
+        ],
+      );
+      return profile;
+    }
+
+    const existing = requireRosterEmployee(roster, change.employeeId);
+    const profile =
+      change.type === 'edit'
+        ? updateRosterProfile(roster, change.employeeId, change.profile)
+        : { ...existing, status: change.status };
+    if (!isDeepStrictEqual(existing, profile)) {
+      const { rowCount } = await client.query(
+        `UPDATE crm_crew.roster SET hourly_rate = $3, status = $4, legacy_record = $5
+         WHERE company_id = $1 AND id = $2`,
+        [
+          scope.companyId,
+          profile.id,
+          profile.hourlyRate,
+          profile.status,
+          profile,
+        ],
+      );
+      if (rowCount !== 1)
+        throw new NotFoundException('Employee profile is unavailable.');
+    }
+    return profile;
+  });
 }
 
 type JobRunAction =
