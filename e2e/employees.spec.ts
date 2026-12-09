@@ -123,6 +123,17 @@ test('manual hours can be created, edited, and removed for an employee', async (
   await editor.getByLabel('Hours *').fill('3');
   await editor.getByRole('button', { name: 'Update hours' }).click();
   await expect(row).toContainText('3h');
+  const readEditedHours = async () => {
+    const response = await request.get(`${backendUrl}/employees/hours`);
+    expect(response.ok()).toBe(true);
+    return (await response.json()).find(
+      (entry: { correctionNote?: string }) => entry.correctionNote === 'Training shift',
+    );
+  };
+  await expect
+    .poll(readEditedHours)
+    .toMatchObject({ source: 'manual', hours: 3, historyEntryId: null });
   await row.getByRole('button', { name: 'Remove' }).click();
   await expect(row).toBeHidden();
+  await expect.poll(readEditedHours).toBeUndefined();
 });

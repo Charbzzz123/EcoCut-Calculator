@@ -2,8 +2,10 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
+  HttpCode,
   NotFoundException,
   Param,
   ParseUUIDPipe,
@@ -14,6 +16,7 @@ import {
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import type { EndAssignmentRunDto } from './dto/end-assignment-run.dto';
 import { parseCreateHoursEntry } from './dto/parse-create-hours-entry';
+import { parseUpdateHoursEntry } from './dto/parse-update-hours-entry';
 import {
   parseEmployeeProfilePatch,
   parseNewEmployeeProfile,
@@ -112,6 +115,33 @@ export class PostgresJobRunsController {
       companyId,
       parseCreateHoursEntry(body),
     );
+  }
+
+  @Patch('hours/:entryId')
+  async editManualHours(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    return this.jobRuns.editManualHours(
+      identity,
+      companyId,
+      entryId,
+      parseUpdateHoursEntry(body),
+    );
+  }
+
+  @Delete('hours/:entryId')
+  @HttpCode(204)
+  async removeManualHours(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    await this.jobRuns.removeManualHours(identity, companyId, entryId);
   }
 
   @Post('assignments/start-next-job')

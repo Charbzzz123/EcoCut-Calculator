@@ -231,6 +231,7 @@ test(
         '009_reassign_crew_schedule.sql',
         '010_create_crew_assignment.sql',
         '011_manage_crew_roster.sql',
+        '012_maintain_manual_hours.sql',
       ]) {
         await admin.query(
           readFileSync(
@@ -1667,6 +1668,154 @@ test(
             assert.deepEqual(
               hoursPage.find(({ id }) => id === manual.id),
               manual,
+            );
+            const hoursRequest = (
+              method,
+              token,
+              id,
+              companyId = scope.companyId,
+            ) =>
+              crewRequest(
+                method,
+                `hours/${encodeURIComponent(id)}`,
+                token,
+                companyId,
+              );
+            const editHours = (id) => hoursRequest('patch', ownerToken, id);
+            const removeHours = (id) => hoursRequest('delete', ownerToken, id);
+            await hoursRequest('patch', undefined, manual.id)
+              .send({ hours: 3 })
+              .expect(401);
+            await hoursRequest('delete', unknownToken, manual.id).expect(403);
+            await hoursRequest('patch', ownerToken, manual.id, otherCompanyId)
+              .send({ hours: 3 })
+              .expect(404);
+            await hoursRequest(
+              'delete',
+              ownerToken,
+              manual.id,
+              otherCompanyId,
+            ).expect(404);
+            await editHours(manual.id).send({ hours: '3' }).expect(400);
+            await editHours(manual.id)
+              .send({ employeeId: earlyEmployee.id })
+              .expect(400);
+            await editHours(completed.hours.id).send({ hours: 3 }).expect(409);
+            await removeHours(completed.hours.id).expect(409);
+            const editedManual = (
+              await editHours(manual.id)
+                .send({ hours: 3, correctionNote: 'Adjusted training' })
+                .expect(200)
+            ).body;
+            assert.equal(editedManual.hours, 3);
+            assert.equal(editedManual.correctionNote, 'Adjusted training');
+            assert.equal(editedManual.historyEntryId, null);
+            const updatedLinked = (
+              await editHours(linked.id)
+                .send({ hours: 4, workDate: '2028-03-01' })
+                .expect(200)
+            ).body;
+            assert.equal(updatedLinked.historyEntryId, linked.historyEntryId);
+            assert.equal(updatedLinked.jobEntryId, manualJobId);
+            const updatedHistory = (
+              await get(
+                ownerToken,
+                scope.companyId,
+                linked.historyEntryId,
+              ).expect(200)
+            ).body;
+            assert.equal(updatedHistory.hoursWorked, 4);
+            assert.equal(
+              updatedHistory.scheduledStart.slice(0, 10),
+              '2028-03-01',
+            );
+            const historyReference = {
+              ...updatedHistory,
+              id: 'manual-hours-follow-up',
+              linkedHoursEntryId: null,
+              continuitySourceHistoryEntryId: updatedHistory.id,
+            };
+            await admin.query(
+              `INSERT INTO crm_crew.history (company_id, id, employee_id, continuity_id, hours_worked, status, legacy_record)
+               VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+              [
+                scope.companyId,
+                historyReference.id,
+                historyReference.employeeId,
+                updatedHistory.id,
+                historyReference.hoursWorked,
+                historyReference.status,
+                historyReference,
+              ],
+            );
+            await removeHours(linked.id).expect(409);
+            await get(
+              ownerToken,
+              scope.companyId,
+              linked.historyEntryId,
+            ).expect(200, updatedHistory);
+            const afterRejectedDelete = (
+              await listCrew('hours', ownerToken).expect(200)
+            ).body.records;
+            assert.deepEqual(
+              afterRejectedDelete.find(({ id }) => id === linked.id),
+              updatedLinked,
+            );
+            await admin.query(
+              'DELETE FROM crm_crew.history WHERE company_id = $1 AND id = $2',
+              [scope.companyId, historyReference.id],
+            );
+            const unlinked = (
+              await editHours(linked.id)
+                .send({
+                  jobEntryId: null,
+                  correctionNote: 'Standalone correction',
+                })
+                .expect(200)
+            ).body;
+            assert.equal(unlinked.historyEntryId, null);
+            assert.equal(unlinked.jobEntryId, null);
+            await get(
+              ownerToken,
+              scope.companyId,
+              linked.historyEntryId,
+            ).expect(404);
+            const relinked = (
+              await editHours(linked.id)
+                .send({ jobEntryId: manualJobId })
+                .expect(200)
+            ).body;
+            assert.ok(relinked.historyEntryId);
+            const relinkedRows = await admin.query(
+              `SELECT w.job_id, w.history_id, h.linked_hours_id
+               FROM crm_crew.hours w
+               JOIN crm_crew.history h ON (w.company_id, w.history_id) = (h.company_id, h.id)
+               WHERE w.company_id = $1 AND w.id = $2`,
+              [scope.companyId, linked.id],
+            );
+            assert.deepEqual(relinkedRows.rows, [
+              {
+                job_id: manualJobId,
+                history_id: relinked.historyEntryId,
+                linked_hours_id: linked.id,
+              },
+            ]);
+            await removeHours(linked.id).expect(204);
+            await removeHours(linked.id).expect(404);
+            await get(
+              ownerToken,
+              scope.companyId,
+              relinked.historyEntryId,
+            ).expect(404);
+            await removeHours(manual.id).expect(204);
+            const afterRemoval = (
+              await listCrew('hours', ownerToken).expect(200)
+            ).body.records;
+            assert.ok(afterRemoval.some(({ id }) => id === completed.hours.id));
+            assert.ok(
+              afterRemoval.every(
+                ({ id }) => id !== linked.id && id !== manual.id,
+              ),
             );
           } finally {
             if (app) await app.close();

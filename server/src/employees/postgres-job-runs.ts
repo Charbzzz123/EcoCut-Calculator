@@ -1,4 +1,8 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
 import type { Pool, PoolClient } from 'pg';
 import { EntriesService } from '../entries/entries.service';
@@ -14,6 +18,7 @@ import type { CreateHoursEntryDto } from './dto/create-hours-entry.dto';
 import type { ReassignScheduledHistoryDto } from './dto/reassign-scheduled-history.dto';
 import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
 import type { UpdateEmployeeDto } from './dto/update-employee.dto';
+import type { UpdateHoursEntryDto } from './dto/update-hours-entry.dto';
 import {
   createRosterProfile,
   requireRosterEmployee,
@@ -90,6 +95,8 @@ export function applyPostgresRosterChange(
 
 type JobRunAction =
   | { type: 'log-hours'; payload: CreateHoursEntryDto }
+  | { type: 'edit-hours'; hoursId: string; payload: UpdateHoursEntryDto }
+  | { type: 'remove-hours'; hoursId: string }
   | { type: 'create'; payload: CreateStartNextJobAssignmentDto }
   | { type: 'start'; historyId: string }
   | { type: 'finish'; historyId: string; completionNote?: string | null }
@@ -107,6 +114,14 @@ function runJobAction(employees: EmployeesService, action: JobRunAction) {
   switch (action.type) {
     case 'log-hours':
       return employees.createHoursEntry(action.payload, 'owner');
+    case 'edit-hours':
+      return employees.updateHoursEntry(
+        action.hoursId,
+        action.payload,
+        'owner',
+      );
+    case 'remove-hours':
+      return employees.removeHoursEntry(action.hoursId, 'owner');
     case 'create':
       return employees.createStartNextJobAssignment(action.payload, 'owner');
     case 'start':
@@ -253,6 +268,8 @@ export function applyPostgresJobRun(
   scope: JobRunScope,
   action: JobRunAction,
 ) {
+  const maintainingManualHours =
+    action.type === 'edit-hours' || action.type === 'remove-hours';
   return withJobRunScope(pool, scope, 'write', async (client) => {
     const loadedEntries = await loadEntries(client, scope.companyId);
     const loadedCrew = await loadCrew(client, scope.companyId);
@@ -283,8 +300,11 @@ export function applyPostgresJobRun(
       hours: employees.listHoursEntries(),
       history: employees.listJobHistoryEntries(),
     };
+    if (maintainingManualHours) {
+      assertEditableManualHours(originalCrew, action.hoursId);
+    }
     const result = await runJobAction(employees, action);
-    if ('createdHistory' in result) {
+    if (result && 'createdHistory' in result) {
       await insertAssignment(client, scope.companyId, result);
     }
     const reassigning = action.type === 'reassign';
@@ -300,7 +320,7 @@ export function applyPostgresJobRun(
       entries,
       originalCrew,
       crew,
-      reassigning,
+      action,
     );
     if (action.type === 'cancel') {
       const remainingHours = new Set(crew.hours.map(({ id }) => id));
@@ -310,7 +330,7 @@ export function applyPostgresJobRun(
       if (removedHours.length > 0) {
         await client.query(
           `UPDATE crm_crew.history SET linked_hours_id = NULL
-           WHERE company_id = $1 AND id = $2 AND linked_hours_id = ANY($3::text[])`,
+         WHERE company_id = $1 AND id = $2 AND linked_hours_id = ANY($3::text[])`,
           [scope.companyId, action.historyId, removedHours],
         );
         const { rowCount } = await client.query(
@@ -322,8 +342,79 @@ export function applyPostgresJobRun(
         }
       }
     }
+    if (maintainingManualHours) {
+      if (action.type === 'remove-hours') {
+        const { rowCount } = await client.query(
+          'DELETE FROM crm_crew.hours WHERE company_id = $1 AND id = $2',
+          [scope.companyId, action.hoursId],
+        );
+        if (rowCount !== 1)
+          throw new ConflictException('Manual hours could not be removed.');
+      }
+      const remainingHistory = new Set(crew.history.map(({ id }) => id));
+      const removedHistory = originalCrew.history.filter(
+        ({ id }) => !remainingHistory.has(id),
+      );
+      for (const row of removedHistory) {
+        const { rowCount } = await client.query(
+          'DELETE FROM crm_crew.history WHERE company_id = $1 AND id = $2 AND linked_hours_id = $3',
+          [scope.companyId, row.id, action.hoursId],
+        );
+        if (rowCount !== 1)
+          throw new ConflictException(
+            'Linked hours history could not be removed.',
+          );
+      }
+    }
     return result;
+  }).catch((error: unknown) => {
+    if (
+      maintainingManualHours &&
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === '23503'
+    ) {
+      throw new ConflictException(
+        'These hours are referenced by other job records.',
+      );
+    }
+    throw error;
   });
+}
+
+function assertEditableManualHours(crew: EmployeesSnapshot, hoursId: string) {
+  const hours = crew.hours.find(({ id }) => id === hoursId);
+  if (!hours) throw new NotFoundException('Hours entry not found.');
+  if (
+    hours.source !== 'manual' ||
+    hours.assignmentId ||
+    hours.clockInAt != null ||
+    hours.clockOutAt != null
+  ) {
+    throw new ConflictException(
+      'Only manual hours without clock activity can be edited or removed here.',
+    );
+  }
+  const linked = crew.history.filter(
+    (row) =>
+      row.id === hours.historyEntryId || row.linkedHoursEntryId === hoursId,
+  );
+  if (
+    linked.length > 1 ||
+    linked.some(
+      (row) =>
+        row.id !== hours.historyEntryId ||
+        row.linkedHoursEntryId !== hoursId ||
+        row.status !== 'completed' ||
+        row.assignmentId ||
+        row.runStartedAt != null,
+    )
+  ) {
+    throw new ConflictException(
+      'These hours are linked to other crew history.',
+    );
+  }
 }
 
 async function insertAssignment(
@@ -484,8 +575,20 @@ async function saveChanges(
   entries: StoredEntry[],
   originalCrew: EmployeesSnapshot,
   crew: EmployeesSnapshot,
-  reassigning: boolean,
+  action: JobRunAction,
 ) {
+  const reassigning = action.type === 'reassign';
+  const editingHours = action.type === 'edit-hours';
+  const historyFields = reassigning
+    ? ', employee_id = $6'
+    : editingHours
+      ? ', job_id = $6'
+      : '';
+  const hoursFields = reassigning
+    ? ', employee_id = $6'
+    : editingHours
+      ? ', job_id = $6, history_id = $7'
+      : '';
   async function update(sql: string, id: string, values: unknown[]) {
     const { rowCount } = await client.query(sql, [companyId, id, ...values]);
     if (rowCount !== 1) throw new Error('Job run record is unavailable.');
@@ -512,12 +615,14 @@ async function saveChanges(
       continue;
     }
     await update(
-      `UPDATE crm_crew.history SET legacy_record = $3, status = $4, hours_worked = $5${reassigning ? ', employee_id = $6' : ''}
+      `UPDATE crm_crew.history SET legacy_record = $3, status = $4, hours_worked = $5${historyFields}
        WHERE company_id = $1 AND id = $2`,
       row.id,
       reassigning
         ? [row, row.status, row.hoursWorked, row.employeeId]
-        : [row, row.status, row.hoursWorked],
+        : editingHours
+          ? [row, row.status, row.hoursWorked, row.jobEntryId]
+          : [row, row.status, row.hoursWorked],
     );
   }
   const existingHours = new Set(originalCrew.hours.map(({ id }) => id));
@@ -527,12 +632,14 @@ async function saveChanges(
       continue;
     }
     await update(
-      `UPDATE crm_crew.hours SET legacy_record = $3, hours = $4, work_date = $5${reassigning ? ', employee_id = $6' : ''}
+      `UPDATE crm_crew.hours SET legacy_record = $3, hours = $4, work_date = $5${hoursFields}
        WHERE company_id = $1 AND id = $2`,
       row.id,
       reassigning
         ? [row, row.hours, row.workDate, row.employeeId]
-        : [row, row.hours, row.workDate],
+        : editingHours
+          ? [row, row.hours, row.workDate, row.jobEntryId, row.historyEntryId]
+          : [row, row.hours, row.workDate],
     );
   }
 }
