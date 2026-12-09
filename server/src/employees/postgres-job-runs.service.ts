@@ -93,6 +93,20 @@ export class PostgresJobRunsService implements OnModuleDestroy {
     );
   }
 
+  clockOut(
+    identity: VerifiedEntraIdentity,
+    companyId: string,
+    historyId: string,
+    reason?: string,
+  ) {
+    if (!this.pool) throw new ServiceUnavailableException();
+    return applyPostgresJobRun(
+      this.pool,
+      { ...identity, companyId },
+      { type: 'clock-out', historyId, reason },
+    );
+  }
+
   async onModuleDestroy(): Promise<void> {
     await this.pool?.end();
   }

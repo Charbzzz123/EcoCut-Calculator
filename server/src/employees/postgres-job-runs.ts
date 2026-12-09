@@ -21,7 +21,27 @@ interface JobRunScope {
 
 type JobRunAction =
   | { type: 'start'; historyId: string }
-  | { type: 'finish'; historyId: string; completionNote?: string | null };
+  | { type: 'finish'; historyId: string; completionNote?: string | null }
+  | { type: 'clock-out'; historyId: string; reason?: string };
+
+function runJobAction(employees: EmployeesService, action: JobRunAction) {
+  switch (action.type) {
+    case 'start':
+      return employees.startAssignmentRun(action.historyId, 'owner');
+    case 'finish':
+      return employees.endAssignmentRun(
+        action.historyId,
+        'owner',
+        action.completionNote,
+      );
+    case 'clock-out':
+      return employees.clockOutAssignmentMember(
+        action.historyId,
+        { reason: action.reason },
+        'owner',
+      );
+  }
+}
 
 async function withJobRunScope<T>(
   pool: Pool,
@@ -164,14 +184,7 @@ export function applyPostgresJobRun(
       hours: employees.listHoursEntries(),
       history: employees.listJobHistoryEntries(),
     };
-    const result =
-      action.type === 'start'
-        ? await employees.startAssignmentRun(action.historyId, 'owner')
-        : await employees.endAssignmentRun(
-            action.historyId,
-            'owner',
-            action.completionNote,
-          );
+    const result = await runJobAction(employees, action);
     await saveChanges(
       client,
       scope.companyId,
