@@ -10,6 +10,7 @@ import {
 } from './crew-lifecycle-report';
 import type { CreateStartNextJobAssignmentDto } from './dto/create-start-next-job-assignment.dto';
 import type { CreateEmployeeDto } from './dto/create-employee.dto';
+import type { CreateHoursEntryDto } from './dto/create-hours-entry.dto';
 import type { ReassignScheduledHistoryDto } from './dto/reassign-scheduled-history.dto';
 import type { UpdateScheduledHistoryDto } from './dto/update-scheduled-history.dto';
 import type { UpdateEmployeeDto } from './dto/update-employee.dto';
@@ -88,6 +89,7 @@ export function applyPostgresRosterChange(
 }
 
 type JobRunAction =
+  | { type: 'log-hours'; payload: CreateHoursEntryDto }
   | { type: 'create'; payload: CreateStartNextJobAssignmentDto }
   | { type: 'start'; historyId: string }
   | { type: 'finish'; historyId: string; completionNote?: string | null }
@@ -103,6 +105,8 @@ type JobRunAction =
 
 function runJobAction(employees: EmployeesService, action: JobRunAction) {
   switch (action.type) {
+    case 'log-hours':
+      return employees.createHoursEntry(action.payload, 'owner');
     case 'create':
       return employees.createStartNextJobAssignment(action.payload, 'owner');
     case 'start':

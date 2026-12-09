@@ -1399,19 +1399,22 @@ test(
             );
 
             // Reuse the imported client's opportunity data for a separate accepted job.
-            const immediateJobId = 'new-linked-job';
-            await admin.query(
-              `INSERT INTO crm_entries.opportunities
+            const seedAcceptedJob = async (id) => {
+              await admin.query(
+                `INSERT INTO crm_entries.opportunities
                 (company_id, id, client_id, sales_status, created_at, status_changed_at, accepted_at, legacy_entry)
                SELECT company_id, $2, client_id, sales_status, created_at, status_changed_at, accepted_at,
                       legacy_entry || jsonb_build_object('id', $2::text)
                  FROM crm_entries.opportunities WHERE company_id = $1 AND id = 'job'`,
-              [scope.companyId, immediateJobId],
-            );
-            await admin.query(
-              'INSERT INTO crm_entries.jobs (company_id, opportunity_id, calendar) VALUES ($1, $2, $3)',
-              [scope.companyId, immediateJobId, calendar],
-            );
+                [scope.companyId, id],
+              );
+              await admin.query(
+                'INSERT INTO crm_entries.jobs (company_id, opportunity_id, calendar) VALUES ($1, $2, $3)',
+                [scope.companyId, id, calendar],
+              );
+            };
+            const immediateJobId = 'new-linked-job';
+            await seedAcceptedJob(immediateJobId);
             const immediateDraft = {
               ...draft,
               jobEntryId: immediateJobId,
@@ -1576,6 +1579,95 @@ test(
               records: [otherProfile],
               nextCursor: null,
             });
+
+            const logHours = (token, companyId = scope.companyId) =>
+              crewRequest('post', 'hours', token, companyId);
+            const manualDraft = {
+              employeeId: profile.id,
+              workDate: '2028-02-29',
+              hours: 2.5,
+              correctionNote: '  Training shift  ',
+            };
+            await logHours().send(manualDraft).expect(401);
+            await logHours(wrongAudienceToken).send(manualDraft).expect(401);
+            await logHours(unknownToken).send(manualDraft).expect(403);
+            await logHours(ownerToken, otherCompanyId)
+              .send(manualDraft)
+              .expect(404);
+            await logHours(ownerToken)
+              .send({ ...manualDraft, workDate: '2026-02-29' })
+              .expect(400);
+            await logHours(ownerToken)
+              .send({ ...manualDraft, hours: '2.5' })
+              .expect(400);
+            await logHours(ownerToken)
+              .send({ ...manualDraft, hours: 25 })
+              .expect(400);
+            const beforeManual = await readCrewCounts();
+            const manual = (
+              await logHours(ownerToken).send(manualDraft).expect(201)
+            ).body;
+            assert.equal(manual.source, 'manual');
+            assert.equal(manual.correctionNote, 'Training shift');
+            assert.equal(manual.workDate, manualDraft.workDate);
+            assert.equal(manual.hours, manualDraft.hours);
+            assert.equal(manual.historyEntryId, null);
+            assert.equal(manual.clockInAt, null);
+            assert.equal(manual.clockOutAt, null);
+            const afterManual = await readCrewCounts();
+            assert.equal(afterManual.history, beforeManual.history);
+            assert.equal(
+              Number(afterManual.hours),
+              Number(beforeManual.hours) + 1,
+            );
+
+            const manualJobId = 'job-for-manual-hours';
+            await seedAcceptedJob(manualJobId);
+            const linkedDraft = { ...manualDraft, jobEntryId: manualJobId };
+            await logHours(ownerToken)
+              .send({ ...linkedDraft, jobEntryId: 'missing-job' })
+              .expect(404);
+            const beforeLinkedRoster = (
+              await listCrew('roster', ownerToken).expect(200)
+            ).body;
+            await admin.query(`
+              CREATE TRIGGER reject_test_hours BEFORE INSERT ON crm_crew.hours
+              FOR EACH ROW EXECUTE FUNCTION crm_crew.reject_test_hours();
+            `);
+            await logHours(ownerToken).send(linkedDraft).expect(500);
+            assert.deepEqual(await readCrewCounts(), afterManual);
+            await listCrew('roster', ownerToken).expect(
+              200,
+              beforeLinkedRoster,
+            );
+            await admin.query(
+              'DROP TRIGGER reject_test_hours ON crm_crew.hours',
+            );
+            const linked = (
+              await logHours(ownerToken).send(linkedDraft).expect(201)
+            ).body;
+            assert.equal(linked.jobEntryId, manualJobId);
+            assert.equal(linked.correctionNote, null);
+            const linkedHistory = (
+              await get(
+                ownerToken,
+                scope.companyId,
+                linked.historyEntryId,
+              ).expect(200)
+            ).body;
+            assert.equal(linkedHistory.status, 'completed');
+            assert.equal(linkedHistory.linkedHoursEntryId, linked.id);
+            assert.equal(linkedHistory.hoursWorked, linked.hours);
+            const hoursPage = (await listCrew('hours', ownerToken).expect(200))
+              .body.records;
+            assert.deepEqual(
+              hoursPage.find(({ id }) => id === linked.id),
+              linked,
+            );
+            assert.deepEqual(
+              hoursPage.find(({ id }) => id === manual.id),
+              manual,
+            );
           } finally {
             if (app) await app.close();
             else await pool.end();

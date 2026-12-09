@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import type { EndAssignmentRunDto } from './dto/end-assignment-run.dto';
+import { parseCreateHoursEntry } from './dto/parse-create-hours-entry';
 import {
   parseEmployeeProfilePatch,
   parseNewEmployeeProfile,
@@ -97,6 +98,20 @@ export class PostgresJobRunsController {
       employeeId,
       status: action === 'archive' ? 'inactive' : 'active',
     });
+  }
+
+  @Post('hours')
+  async logHours(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    return this.jobRuns.logHours(
+      identity,
+      companyId,
+      parseCreateHoursEntry(body),
+    );
   }
 
   @Post('assignments/start-next-job')
