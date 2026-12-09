@@ -959,7 +959,7 @@ export class EmployeesService implements OnModuleInit {
         existing.linkedHoursEntryId &&
         linkedHoursIds.has(existing.linkedHoursEntryId)
           ? null
-          : existing.linkedHoursEntryId,
+          : (existing.linkedHoursEntryId ?? null),
     };
     const now = new Date().toISOString();
 

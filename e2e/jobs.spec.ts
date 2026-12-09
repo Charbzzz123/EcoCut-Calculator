@@ -61,9 +61,20 @@ test('manual job assignment can be scheduled, edited, and cancelled from history
 
   const history = await request.get(`${backendUrl}/employees/history`);
   expect(history.ok()).toBe(true);
-  const records = (await history.json()) as { id: string; siteLabel: string; status: string }[];
+  const records = (await history.json()) as {
+    id: string;
+    siteLabel: string;
+    status: string;
+    linkedHoursEntryId?: string | null;
+  }[];
   const saved = records.find((record) => record.siteLabel === label);
   expect(saved?.status).toBe('scheduled');
+  const initialHours = await request.get(`${backendUrl}/employees/hours`);
+  expect(initialHours.ok()).toBe(true);
+  const plannedHours = (await initialHours.json()).find(
+    (row: { historyEntryId: string }) => row.historyEntryId === saved?.id,
+  );
+  expect(plannedHours?.id).toBeTruthy();
 
   await page.getByRole('button', { name: 'Step 1 - Job' }).click();
   await page
@@ -95,10 +106,15 @@ test('manual job assignment can be scheduled, edited, and cancelled from history
   await expect
     .poll(async () => {
       const response = await request.get(`${backendUrl}/employees/history`);
-      const items = (await response.json()) as { id: string; status: string }[];
-      return items.find((item) => item.id === saved?.id)?.status;
+      const items = (await response.json()) as typeof records;
+      return items.find((item) => item.id === saved?.id);
     })
-    .toBe('cancelled');
+    .toMatchObject({ status: 'cancelled', linkedHoursEntryId: null });
+  const remainingHours = await request.get(`${backendUrl}/employees/hours`);
+  expect(remainingHours.ok()).toBe(true);
+  expect(await remainingHours.json()).not.toContainEqual(
+    expect.objectContaining({ id: plannedHours.id }),
+  );
 });
 
 test('an active run supports an early crew exit before the remaining crew ends it', async ({

@@ -227,6 +227,7 @@ test(
         '004_crew.sql',
         '005_communications.sql',
         '007_job_run_transactions.sql',
+        '008_cancel_crew_schedule.sql',
       ]) {
         await admin.query(
           readFileSync(
@@ -466,7 +467,12 @@ test(
                 companyId,
               );
             const get = (token, companyId = scope.companyId, id = 'history') =>
-              crewRequest('get', `history/${id}`, token, companyId);
+              crewRequest(
+                'get',
+                `history/${encodeURIComponent(id)}`,
+                token,
+                companyId,
+              );
             const listCrew = (collection, token, companyId = scope.companyId) =>
               crewRequest('get', collection, token, companyId);
             const list = (token, companyId = scope.companyId) =>
@@ -711,6 +717,23 @@ test(
               [201, 409],
             );
             const running = await readRun();
+            const cancel = (
+              token,
+              companyId = scope.companyId,
+              id = 'history',
+            ) =>
+              crewRequest(
+                'post',
+                `history/${encodeURIComponent(id)}/cancel`,
+                token,
+                companyId,
+              );
+            await cancel().expect(401);
+            await cancel(wrongAudienceToken).expect(401);
+            await cancel(unknownToken).expect(403);
+            await cancel(ownerToken, otherCompanyId).expect(403);
+            await cancel(ownerToken, scope.companyId, 'missing').expect(404);
+            await cancel(ownerToken).expect(409);
             await updateSchedule(ownerToken)
               .send({ siteLabel: 'Active change' })
               .expect(409);
@@ -766,6 +789,7 @@ test(
               [scope.companyId, ownerId],
             );
             await finish().expect(403);
+            await cancel(ownerToken).expect(403);
             await updateSchedule(ownerToken).send(revisedSchedule).expect(403);
             await clockOut(ownerToken).expect(403);
             await get(ownerToken).expect(403);
@@ -852,6 +876,7 @@ test(
               nextCursor: null,
             });
             await finish().expect(409);
+            await cancel(ownerToken).expect(409);
             assert.deepEqual(await readRun(), completed);
             const second = {
               ...scheduled.history,
@@ -859,6 +884,8 @@ test(
               jobEntryId: null,
               assignmentId: null,
               linkedHoursEntryId: null,
+              scheduledStart: '2099-01-05T10:00:00.000Z',
+              scheduledEnd: '2099-01-05T11:00:00.000Z',
             };
             await admin.query(
               `INSERT INTO crm_crew.history
@@ -891,6 +918,131 @@ test(
             await list(ownerToken)
               .query({ after: earlyHistory.id })
               .expect(200, { records: [], nextCursor: null });
+            const pendingHours = {
+              ...scheduled.hours,
+              id: 'pending-cancel-hours',
+              jobEntryId: null,
+              assignmentId: null,
+              historyEntryId: second.id,
+              workDate: '2099-01-05',
+              clockInAt: null,
+              clockOutAt: null,
+            };
+            const keptHours = {
+              ...pendingHours,
+              id: 'manual-kept',
+              source: 'manual',
+            };
+            for (const row of [pendingHours, keptHours]) {
+              await admin.query(
+                `INSERT INTO crm_crew.hours
+                   (company_id, id, employee_id, history_id, hours, work_date, source, legacy_record)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+                [
+                  scope.companyId,
+                  row.id,
+                  row.employeeId,
+                  row.historyEntryId,
+                  row.hours,
+                  row.workDate,
+                  row.source,
+                  row,
+                ],
+              );
+            }
+            const pending = { ...second, linkedHoursEntryId: pendingHours.id };
+            await admin.query(
+              'UPDATE crm_crew.history SET linked_hours_id = $3, legacy_record = $4 WHERE company_id = $1 AND id = $2',
+              [scope.companyId, second.id, pendingHours.id, pending],
+            );
+            const scheduledCrew = await listCrew(
+              'readiness',
+              ownerToken,
+            ).expect(200);
+            assert.equal(
+              scheduledCrew.body.find(
+                ({ employeeId }) => employeeId === second.employeeId,
+              ).scheduledJobsCount,
+              1,
+            );
+            const saveHoursRecord = (record) =>
+              admin.query(
+                'UPDATE crm_crew.hours SET legacy_record = $3 WHERE company_id = $1 AND id = $2',
+                [scope.companyId, record.id, record],
+              );
+            const cancelPending = () =>
+              cancel(ownerToken, scope.companyId, second.id);
+            await saveHoursRecord({ ...pendingHours, clockInAt: archiveDate });
+            await cancelPending().expect(409);
+            await saveHoursRecord(pendingHours);
+            await admin.query(`
+              CREATE TRIGGER reject_test_hours BEFORE DELETE ON crm_crew.hours
+              FOR EACH ROW EXECUTE FUNCTION crm_crew.reject_test_hours();
+            `);
+            await cancelPending().expect(500);
+            await get(ownerToken, scope.companyId, second.id).expect(
+              200,
+              pending,
+            );
+            await listCrew('hours', ownerToken).expect(200, {
+              records: [
+                completed.hours,
+                earlyCompletedHours,
+                keptHours,
+                pendingHours,
+              ],
+              nextCursor: null,
+            });
+            await admin.query(
+              'DROP TRIGGER reject_test_hours ON crm_crew.hours',
+            );
+            const cancellations = await Promise.all([
+              cancelPending(),
+              cancelPending(),
+            ]);
+            assert.deepEqual(
+              cancellations.map(({ status }) => status).sort(),
+              [201, 409],
+            );
+            const cancelled = cancellations.find(
+              ({ status }) => status === 201,
+            ).body;
+            assert.equal(cancelled.id, pending.id);
+            assert.equal(cancelled.status, 'cancelled');
+            assert.equal(cancelled.linkedHoursEntryId, null);
+            assert.equal(cancelled.scheduledStart, pending.scheduledStart);
+            await get(ownerToken, scope.companyId, second.id).expect(
+              200,
+              cancelled,
+            );
+            const cancelledRow = await admin.query(
+              'SELECT status, linked_hours_id FROM crm_crew.history WHERE company_id = $1 AND id = $2',
+              [scope.companyId, second.id],
+            );
+            assert.deepEqual(cancelledRow.rows, [
+              { status: 'cancelled', linked_hours_id: null },
+            ]);
+            await listCrew('hours', ownerToken).expect(200, {
+              records: [completed.hours, earlyCompletedHours, keptHours],
+              nextCursor: null,
+            });
+            const afterCancellation = await listCrew(
+              'readiness',
+              ownerToken,
+            ).expect(200);
+            assert.equal(
+              afterCancellation.body.find(
+                ({ employeeId }) => employeeId === second.employeeId,
+              ).scheduledJobsCount,
+              0,
+            );
+            const jobAfterCancellation = await readRun();
+            assert.deepEqual(
+              jobAfterCancellation.execution,
+              completed.execution,
+            );
+            assert.deepEqual(jobAfterCancellation.history, completed.history);
+            assert.deepEqual(jobAfterCancellation.hours, completed.hours);
             await admin.query(
               "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'owner')",
               [otherCompanyId, ownerId],
