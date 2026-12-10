@@ -239,6 +239,7 @@ test(
         '014_create_opportunities.sql',
         '015_accept_opportunities.sql',
         '016_opportunity_sales_outcomes.sql',
+        '017_cancel_local_job_bookings.sql',
       ]) {
         await admin.query(
           readFileSync(
@@ -2293,7 +2294,7 @@ test(
               },
             );
             await workflow.test(
-              'opportunity creation and sales changes are scoped, atomic and retryable',
+              'opportunity creation, sales changes and booking cancellation are scoped and retryable',
               () =>
                 verifyOpportunityCreation({
                   app,
