@@ -342,6 +342,37 @@ test(
       assert.deepEqual(linked.rows, [
         { hours: 1.25, requests: 7, legacy_key: clientEmail },
       ]);
+      // Rehearse the upgrade with a request recorded before work edits existed.
+      const {
+        rows: [beforeUpgrade],
+      } = await admin.query(
+        `UPDATE crm_entries.opportunities
+         SET creation_request_id = gen_random_uuid(), creation_request_sha256 = repeat('a', 64)
+         WHERE company_id = $1 AND id = 'job' RETURNING legacy_entry`,
+        [company.companyId],
+      );
+      await admin.query(
+        readFileSync(
+          join(
+            __dirname,
+            '..',
+            'postgres',
+            'migrations',
+            '020_edit_opportunity_work_details.sql',
+          ),
+          'utf8',
+        ),
+      );
+      const {
+        rows: [afterUpgrade],
+      } = await admin.query(
+        "SELECT creation_response FROM crm_entries.opportunities WHERE company_id = $1 AND id = 'job'",
+        [company.companyId],
+      );
+      assert.deepEqual(
+        afterUpgrade.creation_response,
+        beforeUpgrade.legacy_entry,
+      );
       await t.test(
         'entry reads and crew changes enforce company access on PostgreSQL',
         async (workflow) => {

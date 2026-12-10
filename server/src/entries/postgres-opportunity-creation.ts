@@ -89,10 +89,10 @@ export function createPostgresOpportunity(
   return withOwnerCompanyTransaction(pool, scope, 'write', async (db) => {
     const existing = await db.query<{
       client_id: string;
-      legacy_entry: StoredEntry;
+      creation_response: StoredEntry;
       creation_request_sha256: string;
     }>(
-      `SELECT client_id, legacy_entry, creation_request_sha256
+      `SELECT client_id, creation_response, creation_request_sha256
        FROM crm_entries.opportunities WHERE company_id = $1 AND creation_request_id = $2`,
       [companyId, requestId],
     );
@@ -103,7 +103,7 @@ export function createPostgresOpportunity(
           'This idempotency key was used for a different request.',
         );
       }
-      return { ...replay.legacy_entry, clientId: replay.client_id };
+      return { ...replay.creation_response, clientId: replay.client_id };
     }
 
     const entry = buildNewEntry(input.entry);
@@ -116,8 +116,8 @@ export function createPostgresOpportunity(
     await db.query(
       `INSERT INTO crm_entries.opportunities (
          company_id, id, client_id, sales_status, created_at, status_changed_at, accepted_at,
-         legacy_entry, creation_request_id, creation_request_sha256
-       ) VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9)`,
+         legacy_entry, creation_response, creation_request_id, creation_request_sha256
+       ) VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $7, $8, $9)`,
       [
         companyId,
         entry.id,

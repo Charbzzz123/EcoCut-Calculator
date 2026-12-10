@@ -216,10 +216,16 @@ async function verifyOpportunityCreation({
 
   const runtime = await pool.connect();
   try {
-    for (const [sql, values] of [
+    for (const [sql, values, code = '42501'] of [
       [
         "UPDATE crm_entries.opportunities SET sales_status = 'accepted' WHERE company_id = $1 AND id = $2",
         [companyId, lead.id],
+        '23514',
+      ],
+      [
+        "UPDATE crm_entries.opportunities SET legacy_entry = jsonb_set(legacy_entry, '{form,email}', to_jsonb('overwrite@example.test'::text)) WHERE company_id = $1 AND id = $2",
+        [companyId, lead.id],
+        '23514',
       ],
       [
         'INSERT INTO crm_entries.jobs (company_id, opportunity_id) VALUES ($1, $2)',
@@ -239,7 +245,7 @@ async function verifyOpportunityCreation({
                   set_config('crm.identity_subject', $3, true)`,
           [companyId, scope.issuer, scope.subject],
         );
-        await assert.rejects(runtime.query(sql, values), { code: '42501' });
+        await assert.rejects(runtime.query(sql, values), { code });
       } finally {
         await runtime.query('ROLLBACK');
       }
@@ -617,6 +623,89 @@ async function verifyOpportunityCreation({
     ]),
   );
   for (const { id, booking } of plans) assert.deepEqual(saved.get(id), booking);
+  const quote = {
+    form: {
+      jobType: 'Pruning',
+      jobValue: '150.00',
+      desiredBudget: '175.00',
+      additionalDetails: 'Updated scope',
+    },
+    hedges: {
+      'hedge-2': { state: 'trim', trim: { mode: 'preset', preset: 'normal' } },
+    },
+    followUpNote: 'Call before arrival',
+  };
+  const edit = (id, token = ownerToken, company = companyId) => {
+    const call = request(app.getHttpServer()).put(
+      `/entries/postgres/companies/${company}/${id}/details`,
+    );
+    return token ? call.auth(token, { type: 'bearer' }) : call;
+  };
+  await edit(target.id, null).send(quote).expect(401);
+  await edit(target.id, unknownToken).send(quote).expect(403);
+  await edit(other.id).send(quote).expect(404);
+  await edit(target.id, ownerToken, otherCompanyId).send(quote).expect(403);
+  await edit(target.id)
+    .send({ ...quote, salesStatus: 'open' })
+    .expect(400);
+  await edit(target.id)
+    .send({ ...quote, form: { ...quote.form, email: 'other@example.test' } })
+    .expect(400);
+  const targetBefore = (
+    await read(`/entries/postgres/companies/${companyId}/${target.id}`).expect(
+      200,
+    )
+  ).body;
+  const edited = (await edit(target.id).send(quote).expect(200)).body;
+  assert.equal(edited.form.jobType, 'Pruning');
+  assert.equal(edited.form.jobValue, '150.00');
+  assert.equal(edited.displayLabel, 'New Client - Pruning');
+  assert.equal(edited.form.email, targetBefore.form.email);
+  assert.equal(edited.clientNameSnapshot, targetBefore.clientNameSnapshot);
+  assert.equal(edited.createdAt, targetBefore.createdAt);
+  assert.equal(edited.acceptedAt, targetBefore.acceptedAt);
+  assert.equal(edited.salesStatusChangedAt, targetBefore.salesStatusChangedAt);
+  assert.equal(edited.salesStatus, targetBefore.salesStatus);
+  assert.deepEqual(edited.calendar, targetBefore.calendar);
+  assert.deepEqual(edited.hedges, quote.hedges);
+  await read(`/entries/postgres/companies/${companyId}/${target.id}`).expect(
+    200,
+    edited,
+  );
+  await edit(target.id)
+    .send({ form: quote.form, hedges: quote.hedges })
+    .expect(200, edited);
+  const clearedNote = (
+    await edit(target.id)
+      .send({ ...quote, followUpNote: '' })
+      .expect(200)
+  ).body;
+  assert.equal(clearedNote.followUpNote, undefined);
+
+  const editedLead = (await edit(lead.id).send(quote).expect(200)).body;
+  assert.equal(editedLead.salesStatus, 'not-proceeding');
+  await submit(body, key).expect(201, lead);
+  await read(`/entries/postgres/companies/${companyId}/${lead.id}`).expect(
+    200,
+    editedLead,
+  );
+  const clientAfterEdit = (
+    await read(
+      `/clients/postgres/companies/${companyId}/${lead.clientId}`,
+    ).expect(200)
+  ).body;
+  assert.equal(clientAfterEdit.email, lead.form.email);
+  assert.ok(
+    clientAfterEdit.history.some(
+      ({ entryId, jobValue }) => entryId === lead.id && jobValue === '150.00',
+    ),
+  );
+
+  await admin.query(
+    'UPDATE crm_entries.jobs SET execution = \'{"status":"running"}\'::jsonb WHERE company_id = $1 AND opportunity_id = $2',
+    [companyId, target.id],
+  );
+  await edit(target.id).send(quote).expect(409);
 }
 
 module.exports = { verifyOpportunityCreation };
