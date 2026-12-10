@@ -13,7 +13,9 @@ import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { parseCalendarRange } from '../calendar/calendar-range';
 import { CompanyCalendarService } from '../calendar/company-calendar.service';
 import { withOwnerCompanyTransaction } from '../postgres/company-transaction';
+import { parsePageQuery } from '../postgres/pagination';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
+import { listPostgresLocalBookings } from './postgres-local-calendar';
 
 @Controller('calendar/postgres/companies/:companyId')
 export class PostgresCompanyCalendarController {
@@ -40,5 +42,24 @@ export class PostgresCompanyCalendarController {
       () => Promise.resolve(),
     );
     return this.calendars.listEvents(companyId, range);
+  }
+
+  @Get('local-bookings')
+  async listLocalBookings(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Query('timeMin') rawMin: unknown,
+    @Query('timeMax') rawMax: unknown,
+    @Query('limit') rawLimit: unknown,
+    @Query('after') after: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    return listPostgresLocalBookings(
+      this.pool,
+      { ...identity, companyId },
+      parseCalendarRange(rawMin, rawMax),
+      parsePageQuery(rawLimit, after),
+    );
   }
 }

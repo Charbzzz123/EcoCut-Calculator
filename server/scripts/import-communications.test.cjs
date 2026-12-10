@@ -2586,6 +2586,7 @@ test(
                   otherCompanyId,
                   importedClient: entries.clients[0],
                   calendarVerifications,
+                  calendarRequests,
                   calendarFixture,
                   issueToken,
                   pool,
