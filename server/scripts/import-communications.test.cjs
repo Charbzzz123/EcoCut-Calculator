@@ -2314,6 +2314,80 @@ test(
                   records: [lastMatch],
                   nextCursor: null,
                 });
+                const matchContact = (
+                  body,
+                  token = ownerToken,
+                  company = scope.companyId,
+                ) => {
+                  const call = request(app.getHttpServer())
+                    .post(`/clients/postgres/companies/${company}/match`)
+                    .set('x-operator-role', 'owner')
+                    .send(body);
+                  return token ? call.auth(token, { type: 'bearer' }) : call;
+                };
+                await matchContact({ email }, null).expect(401);
+                await matchContact({ email }, unknownToken).expect(403);
+                await matchContact({ email: 'invalid' }).expect(400);
+                await matchContact({ clientId: leadId }).expect(400);
+                await matchContact({}).expect(200, { match: null });
+                await matchContact({ phone: contact.phone }).expect(200, {
+                  match: null,
+                });
+                const matchCases = [
+                  [{ email: ` ${email.toUpperCase()} ` }, 'email'],
+                  [
+                    { phone: '438.555.0173', address: contact.address },
+                    'phone-address',
+                  ],
+                  [
+                    {
+                      phone: contact.phone,
+                      firstName: 'other',
+                      lastName: 'CLIENT',
+                    },
+                    'phone-name',
+                  ],
+                  [
+                    {
+                      firstName: 'other',
+                      lastName: 'client',
+                      address: contact.address,
+                    },
+                    'name-address',
+                  ],
+                  [contact, 'email'],
+                ];
+                for (const [input, reason] of matchCases) {
+                  const {
+                    body: { match },
+                  } = await matchContact(input).expect(200);
+                  assert.equal(match.client.clientId, leadId);
+                  assert.equal(match.client.jobsCount, 1);
+                  assert.equal(match.matchedBy, reason);
+                  assert.ok(match.descriptor);
+                }
+                await matchContact({
+                  firstName: 'Someone',
+                  lastName: contact.lastName,
+                  phone: contact.phone,
+                  address: contact.address,
+                }).expect(200, { match: null });
+                await matchContact({ ...contact, email: clientEmail }).expect(
+                  409,
+                );
+                await matchContact(
+                  { email: clientEmail },
+                  ownerToken,
+                  otherCompanyId,
+                ).expect(200, { match: null });
+                const otherMatch = (
+                  await matchContact(
+                    { email },
+                    ownerToken,
+                    otherCompanyId,
+                  ).expect(200)
+                ).body.match;
+                assert.equal(otherMatch.client.clientId, sharedId);
                 const lead = [...firstPage.records, ...nextPage.records].find(
                   ({ clientId }) => clientId === leadId,
                 );
@@ -2460,11 +2534,17 @@ test(
                   [otherCompanyId, ownerId],
                 );
                 await read(ownerToken, otherCompanyId, sharedId).expect(403);
+                await matchContact(
+                  { email },
+                  ownerToken,
+                  otherCompanyId,
+                ).expect(403);
                 await admin.query(
                   'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
                   [scope.companyId, ownerId],
                 );
                 await read(ownerToken).expect(403);
+                await matchContact({ email }).expect(403);
                 await read(ownerToken, scope.companyId, sharedId).expect(403);
               },
             );

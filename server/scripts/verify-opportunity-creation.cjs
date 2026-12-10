@@ -766,6 +766,15 @@ async function verifyOpportunityCreation({
     await read(contactPath(companyId, lead.clientId)).expect(200)
   ).body;
   assert.equal(editedContact.email, updatedEmail);
+  const matchEmail = (email) =>
+    request(app.getHttpServer())
+      .post(`/clients/postgres/companies/${companyId}/match`)
+      .auth(ownerToken, { type: 'bearer' })
+      .send({ email });
+  await matchEmail(original.email).expect(200, { match: null });
+  const editedMatch = (await matchEmail(updatedEmail).expect(200)).body.match;
+  assert.equal(editedMatch.client.clientId, lead.clientId);
+  assert.equal(editedMatch.matchedBy, 'email');
   const searchCurrent = (q) =>
     read(`/clients/postgres/companies/${companyId}`).query({ q });
   assert.deepEqual(

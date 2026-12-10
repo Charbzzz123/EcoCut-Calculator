@@ -4,10 +4,12 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
   Inject,
   Param,
   Patch,
   ParseUUIDPipe,
+  Post,
   Query,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -16,11 +18,16 @@ import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { parsePageQuery } from '../postgres/pagination';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import {
+  parseClientContactMatch,
   parseClientContactPatch,
-  updatePostgresClientContact,
-} from './postgres-client-contact';
+} from './dto/parse-client-contact';
+import { updatePostgresClientContact } from './postgres-client-contact';
 import { parseClientSearch } from './dto/parse-client-search';
-import { listPostgresClients, readPostgresClient } from './postgres-clients';
+import {
+  findPostgresClientMatch,
+  listPostgresClients,
+  readPostgresClient,
+} from './postgres-clients';
 
 const clientIdPattern = /^[a-f0-9]{64}$/;
 
@@ -53,6 +60,23 @@ export class PostgresClientsController {
         ...parseClientSearch(rawSearch),
       },
     );
+  }
+
+  @Post('match')
+  @HttpCode(200)
+  async match(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    const match = await findPostgresClientMatch(
+      this.pool,
+      { ...identity, companyId },
+      parseClientContactMatch(body),
+    );
+    return { match };
   }
 
   @Patch(':clientId/contact')
