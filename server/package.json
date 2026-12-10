@@ -24,8 +24,9 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
+    "prepare:calendar-rehearsal": "node scripts/prepare-google-cancellation-fixtures.cjs",
     "rehearse:calendar": "node scripts/rehearse-google-cancellation.cjs",
-    "test:storage-scripts": "node --test --test-concurrency=1 scripts/rehearse-google-cancellation.test.cjs scripts/sqlite-archive.test.cjs scripts/import-address-usage.test.cjs scripts/import-entries.test.cjs scripts/import-communications.test.cjs",
+    "test:storage-scripts": "node --test --test-concurrency=1 scripts/prepare-google-cancellation-fixtures.test.cjs scripts/rehearse-google-cancellation.test.cjs scripts/sqlite-archive.test.cjs scripts/import-address-usage.test.cjs scripts/import-entries.test.cjs scripts/import-communications.test.cjs",
     "check": "npm run lint && npm run test:cov"
   },
   "dependencies": {
