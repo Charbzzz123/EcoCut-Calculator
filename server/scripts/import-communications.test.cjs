@@ -241,6 +241,7 @@ test(
         '016_opportunity_sales_outcomes.sql',
         '017_cancel_local_job_bookings.sql',
         '018_confirm_google_booking_cancellation.sql',
+        '019_execute_google_booking_cancellation.sql',
       ]) {
         await admin.query(
           readFileSync(
@@ -350,7 +351,10 @@ test(
             transpileOnly: true,
             experimentalResolver: true,
           });
-          const { Module } = require('@nestjs/common');
+          const {
+            Module,
+            ServiceUnavailableException,
+          } = require('@nestjs/common');
           const { Test } = require('@nestjs/testing');
           const {
             CompanyCalendarService,
@@ -361,6 +365,9 @@ test(
             revision: { calendarId: 'fixture-calendar', etag: 'v1' },
             error: null,
             beforeReply: null,
+            deleteEnabled: false,
+            deleteError: null,
+            deletions: [],
           };
           const request = require('supertest');
           const { generateKeyPair, SignJWT } = await import('jose');
@@ -477,6 +484,17 @@ test(
                   if (calendarFixture.error) throw calendarFixture.error;
                   await calendarFixture.beforeReply?.();
                   return calendarFixture.revision;
+                },
+                assertCancellationEnabled: () => {
+                  if (!calendarFixture.deleteEnabled)
+                    throw new ServiceUnavailableException(
+                      'Fixture deletion disabled',
+                    );
+                },
+                deleteVerifiedSyntheticBooking: async (...args) => {
+                  calendarFixture.deletions.push(args);
+                  if (calendarFixture.deleteError)
+                    throw calendarFixture.deleteError;
                 },
               })
               .overrideProvider(EntraTokenVerifier)

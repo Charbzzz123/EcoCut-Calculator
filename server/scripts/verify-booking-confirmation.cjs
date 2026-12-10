@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { BadGatewayException } = require('@nestjs/common');
+const { BadGatewayException, ConflictException } = require('@nestjs/common');
 const http = require('supertest');
 
 async function verifyBookingConfirmation({
@@ -175,6 +175,83 @@ async function verifyBookingConfirmation({
     [companyId, entryId],
   );
   assert.deepEqual(current.rows, [{ calendar: booking }]);
+
+  const execute = (id, token, path = requests()) =>
+    post(`${path}/${id}/execute`, token);
+  const execution = async () =>
+    (
+      await admin.query(
+        'SELECT started_at, completed_at FROM crm_entries.booking_cancellation_executions WHERE company_id = $1 AND job_id = $2 AND request_id = $3',
+        [companyId, entryId, first.requestId],
+      )
+    ).rows[0];
+  await execute(first.requestId).expect(503);
+  assert.equal(calendarFixture.deletions.length, 0);
+  assert.equal(await execution(), undefined);
+  calendarFixture.deleteEnabled = true;
+  await execute(second.requestId).expect(409);
+  await execute(first.requestId, null).expect(401);
+  await execute(first.requestId, ownerToken, requests(unrelatedEntryId)).expect(
+    404,
+  );
+
+  calendarFixture.revision = { ...revision, etag: 'replaced' };
+  await execute(first.requestId).expect(409);
+  assert.equal(await execution(), undefined);
+  assert.equal(calendarFixture.deletions.length, 0);
+  calendarFixture.revision = revision;
+
+  calendarFixture.deleteError = new BadGatewayException('Mock delete outage');
+  await execute(first.requestId).expect(502);
+  assert.ok((await execution()).started_at);
+  assert.equal((await execution()).completed_at, null);
+  calendarFixture.deleteError = new ConflictException('Mock stale event');
+  await execute(first.requestId).expect(409);
+  assert.equal((await execution()).completed_at, null);
+  calendarFixture.deleteError = null;
+
+  await admin.query(
+    'CREATE TRIGGER reject_fixture_local_clear BEFORE UPDATE OF calendar ON crm_entries.jobs FOR EACH ROW EXECUTE FUNCTION crm_entries.reject_fixture_job()',
+  );
+  try {
+    await execute(first.requestId).expect(500);
+    assert.equal((await execution()).completed_at, null);
+    const retained = await admin.query(
+      'SELECT calendar FROM crm_entries.jobs WHERE company_id = $1 AND opportunity_id = $2',
+      [companyId, entryId],
+    );
+    assert.deepEqual(retained.rows, [{ calendar: booking }]);
+  } finally {
+    await admin.query(
+      'DROP TRIGGER reject_fixture_local_clear ON crm_entries.jobs',
+    );
+  }
+
+  const retried = await Promise.all([
+    execute(first.requestId),
+    execute(first.requestId),
+  ]);
+  assert.deepEqual(
+    retried.map(({ status }) => status),
+    [200, 200],
+  );
+  assert.deepEqual(retried[0].body, retried[1].body);
+  assert.equal(retried[0].body.status, 'cancelled');
+  assert.equal(calendarFixture.deletions.length, 4);
+  assert.ok(
+    calendarFixture.deletions.every(
+      ([company, target]) =>
+        company === companyId &&
+        target.eventId === booking.eventId &&
+        target.calendarId === revision.calendarId &&
+        target.etag === revision.etag,
+    ),
+  );
+  const cleared = await admin.query(
+    'SELECT calendar FROM crm_entries.jobs WHERE company_id = $1 AND opportunity_id = $2',
+    [companyId, entryId],
+  );
+  assert.deepEqual(cleared.rows, [{ calendar: null }]);
 }
 
 module.exports = { verifyBookingConfirmation };

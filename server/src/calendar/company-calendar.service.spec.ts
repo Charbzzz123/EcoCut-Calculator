@@ -111,6 +111,7 @@ describe('CompanyCalendarService', () => {
         calendarId: 'cut-id',
         eventId: booking.eventId,
       }),
+      expect.objectContaining({ timeout: 5000 }),
     );
     expect(remove).not.toHaveBeenCalled();
   });
@@ -149,6 +150,95 @@ describe('CompanyCalendarService', () => {
     await expect(
       new CompanyCalendarService().verifyBooking(cut, 'job-1', booking),
     ).rejects.toThrow(BadGatewayException);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('requires an explicit test calendar and sends a conditional delete', async () => {
+    process.env[variable] = JSON.stringify({ [cut]: config('cut-id') });
+    const target = {
+      calendarId: 'cut-id',
+      eventId: booking.eventId,
+      etag: event.etag,
+    };
+    const companySetting = 'ECOGRAND_SYNTHETIC_CALENDAR_DELETE_COMPANY_ID';
+    const calendarSetting = 'ECOGRAND_SYNTHETIC_CALENDAR_DELETE_ID';
+    const originals = [
+      process.env[companySetting],
+      process.env[calendarSetting],
+    ];
+    delete process.env[companySetting];
+    delete process.env[calendarSetting];
+    try {
+      await expect(
+        new CompanyCalendarService().deleteVerifiedSyntheticBooking(
+          cut,
+          target,
+        ),
+      ).rejects.toThrow(ServiceUnavailableException);
+      expect(remove).not.toHaveBeenCalled();
+      process.env[companySetting] = cut;
+      process.env[calendarSetting] = 'cut-id';
+      const service = new CompanyCalendarService();
+      await expect(
+        service.deleteVerifiedSyntheticBooking(cut, { ...target, etag: '*' }),
+      ).rejects.toThrow(ConflictException);
+      expect(remove).not.toHaveBeenCalled();
+      await service.deleteVerifiedSyntheticBooking(cut, target);
+      expect(remove).toHaveBeenCalledWith(
+        { calendarId: 'cut-id', eventId: booking.eventId, sendUpdates: 'none' },
+        { headers: { 'If-Match': event.etag }, retry: false, timeout: 5000 },
+      );
+      remove.mockRejectedValueOnce({ response: { status: 412 } });
+      await expect(
+        service.deleteVerifiedSyntheticBooking(cut, target),
+      ).rejects.toThrow(ConflictException);
+      remove.mockRejectedValueOnce({ response: { status: 404 } });
+      await expect(
+        service.deleteVerifiedSyntheticBooking(cut, target),
+      ).rejects.toThrow(BadGatewayException);
+      remove.mockRejectedValueOnce({
+        response: {
+          status: 410,
+          data: { error: { errors: [{ reason: 'deleted' }] } },
+        },
+      });
+      await expect(
+        service.deleteVerifiedSyntheticBooking(cut, target),
+      ).resolves.toBeUndefined();
+    } finally {
+      [companySetting, calendarSetting].forEach((name, index) => {
+        if (originals[index] === undefined) delete process.env[name];
+        else process.env[name] = originals[index];
+      });
+    }
+  });
+
+  it('requires an explicit fixture marker and no guests during deletion verification', async () => {
+    process.env[variable] = JSON.stringify({ [cut]: config('cut-id') });
+    const service = new CompanyCalendarService();
+    get.mockResolvedValueOnce({ data: event });
+    await expect(
+      service.verifyBooking(cut, 'job-1', booking, true),
+    ).rejects.toThrow(ConflictException);
+    const marked = {
+      ...event,
+      extendedProperties: {
+        private: {
+          ...event.extendedProperties.private,
+          ecograndSyntheticCancellation: 'true',
+        },
+      },
+    };
+    get.mockResolvedValueOnce({
+      data: { ...marked, attendees: [{ email: 'fixture@example.test' }] },
+    });
+    await expect(
+      service.verifyBooking(cut, 'job-1', booking, true),
+    ).rejects.toThrow(ConflictException);
+    get.mockResolvedValueOnce({ data: marked });
+    await expect(
+      service.verifyBooking(cut, 'job-1', booking, true),
+    ).resolves.toEqual({ calendarId: 'cut-id', etag: event.etag });
     expect(remove).not.toHaveBeenCalled();
   });
 
