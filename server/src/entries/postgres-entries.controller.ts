@@ -12,6 +12,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -21,7 +22,11 @@ import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { parsePageQuery } from '../postgres/pagination';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import { SALES_STATUSES } from './dto/create-entry.dto';
-import { parseOpportunityCreation } from './dto/parse-opportunity-creation';
+import {
+  parseOpportunityCreation,
+  parseOpportunityDetails,
+} from './dto/parse-opportunity-creation';
+import { updatePostgresOpportunityDetails } from './postgres-opportunity-details';
 import { changePostgresOpportunityStatus } from './postgres-opportunity-status';
 import { createPostgresOpportunity } from './postgres-opportunity-creation';
 import {
@@ -249,6 +254,26 @@ export class PostgresEntriesController {
       this.pool,
       { ...identity, companyId },
       entryId,
+    );
+  }
+
+  @Put(':entryId/details')
+  async updateDetails(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!entryId || entryId.includes('\0')) {
+      throw new BadRequestException('Invalid entry ID.');
+    }
+    return updatePostgresOpportunityDetails(
+      this.pool,
+      { ...identity, companyId },
+      entryId,
+      parseOpportunityDetails(body),
     );
   }
 
