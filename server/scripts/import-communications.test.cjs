@@ -2398,7 +2398,7 @@ test(
                   ]);
                   await assert.rejects(
                     runtime.query(
-                      "UPDATE crm_entries.clients SET contact = '{}'::jsonb",
+                      "UPDATE crm_entries.clients SET legacy_key = 'rewritten'",
                     ),
                     { code: '42501' },
                   );

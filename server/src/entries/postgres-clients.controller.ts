@@ -1,10 +1,12 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
   Headers,
   Inject,
   Param,
+  Patch,
   ParseUUIDPipe,
   Query,
   ServiceUnavailableException,
@@ -13,6 +15,10 @@ import type { Pool } from 'pg';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { parsePageQuery } from '../postgres/pagination';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
+import {
+  parseClientContactPatch,
+  updatePostgresClientContact,
+} from './postgres-client-contact';
 import { listPostgresClients, readPostgresClient } from './postgres-clients';
 
 const clientIdPattern = /^[a-f0-9]{64}$/;
@@ -38,6 +44,26 @@ export class PostgresClientsController {
       throw new BadRequestException('Invalid cursor.');
     }
     return listPostgresClients(this.pool, { ...identity, companyId }, page);
+  }
+
+  @Patch(':clientId/contact')
+  async updateContact(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('clientId') clientId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!clientIdPattern.test(clientId)) {
+      throw new BadRequestException('Invalid client ID.');
+    }
+    return updatePostgresClientContact(
+      this.pool,
+      { ...identity, companyId },
+      clientId,
+      parseClientContactPatch(body),
+    );
   }
 
   @Get(':clientId')

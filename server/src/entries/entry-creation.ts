@@ -37,7 +37,12 @@ export function buildNewEntry(
   };
 }
 
-export function legacyClientKey(form: EntryFormDto): string {
+export function legacyClientKey(
+  form: Pick<
+    EntryFormDto,
+    'firstName' | 'lastName' | 'address' | 'phone' | 'email'
+  >,
+): string {
   const { email, phone, firstName, lastName, address } = form;
   if (email?.trim()) {
     return email.trim().toLowerCase();
