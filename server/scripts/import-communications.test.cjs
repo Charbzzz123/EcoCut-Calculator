@@ -373,6 +373,18 @@ test(
         afterUpgrade.creation_response,
         beforeUpgrade.legacy_entry,
       );
+      await admin.query(
+        readFileSync(
+          join(
+            __dirname,
+            '..',
+            'postgres',
+            'migrations',
+            '021_edit_client_contact.sql',
+          ),
+          'utf8',
+        ),
+      );
       await t.test(
         'entry reads and crew changes enforce company access on PostgreSQL',
         async (workflow) => {
@@ -2386,7 +2398,7 @@ test(
                   ]);
                   await assert.rejects(
                     runtime.query(
-                      "UPDATE crm_entries.clients SET contact = '{}'::jsonb",
+                      "UPDATE crm_entries.clients SET legacy_key = 'rewritten'",
                     ),
                     { code: '42501' },
                   );

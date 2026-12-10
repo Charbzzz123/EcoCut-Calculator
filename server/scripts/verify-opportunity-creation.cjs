@@ -706,6 +706,93 @@ async function verifyOpportunityCreation({
     [companyId, target.id],
   );
   await edit(target.id).send(quote).expect(409);
+
+  const contactPath = (company, client) =>
+    `/clients/postgres/companies/${company}/${client}`;
+  const patchContact = (client, token = ownerToken, company = companyId) => {
+    const call = request(app.getHttpServer()).patch(
+      `${contactPath(company, client)}/contact`,
+    );
+    return token ? call.auth(token, { type: 'bearer' }) : call;
+  };
+  const updatedEmail = 'updated-contact@example.test';
+  const contactPatch = {
+    email: ` ${updatedEmail} `,
+    firstName: 'Renamed',
+    address: '42 Contact Street',
+  };
+  await patchContact(lead.clientId, null).send(contactPatch).expect(401);
+  await patchContact(lead.clientId, unknownToken)
+    .send(contactPatch)
+    .expect(403);
+  await patchContact('f'.repeat(64)).send(contactPatch).expect(404);
+  await patchContact('bad-client-id').send(contactPatch).expect(400);
+  await patchContact(lead.clientId).send({}).expect(400);
+  await patchContact(lead.clientId)
+    .send({ clientId: other.clientId })
+    .expect(400);
+  await patchContact(lead.clientId).send({ email: 'bad email' }).expect(400);
+  await patchContact(lead.clientId)
+    .send({ phone: '', address: '', email: '' })
+    .expect(400);
+  await patchContact(lead.clientId)
+    .send({ email: importedClient.contact.email.toUpperCase() })
+    .expect(409);
+  await admin.query(
+    "UPDATE crm_access.memberships SET role = 'employee' WHERE company_id = $1 AND user_id = $2",
+    [otherCompanyId, ownerId],
+  );
+  await patchContact(other.clientId, ownerToken, otherCompanyId)
+    .send(contactPatch)
+    .expect(403);
+  await restoreOwner(otherCompanyId);
+
+  const original = (
+    await read(contactPath(companyId, lead.clientId)).expect(200)
+  ).body;
+  const updated = (
+    await patchContact(lead.clientId).send(contactPatch).expect(200)
+  ).body;
+  assert.deepEqual(updated, {
+    clientId: lead.clientId,
+    firstName: 'Renamed',
+    lastName: original.lastName,
+    address: '42 Contact Street',
+    phone: original.phone,
+    email: updatedEmail,
+  });
+  await patchContact(lead.clientId).send(contactPatch).expect(200, updated);
+  const editedContact = (
+    await read(contactPath(companyId, lead.clientId)).expect(200)
+  ).body;
+  assert.equal(editedContact.email, updatedEmail);
+  assert.deepEqual(editedContact.history, original.history);
+  assert.equal(editedContact.jobsCount, original.jobsCount);
+  const otherContact = (
+    await read(contactPath(otherCompanyId, other.clientId)).expect(200)
+  ).body;
+  assert.equal(otherContact.email, original.email);
+  await submit(body, key).expect(201, lead);
+  const matched = (
+    await submit({ ...body, form: { ...body.form, ...contactPatch } }).expect(
+      201,
+    )
+  ).body;
+  assert.equal(matched.clientId, lead.clientId);
+  const reassignedAddress = (await submit(body).expect(201)).body;
+  assert.notEqual(reassignedAddress.clientId, lead.clientId);
+  const reused = (await submit(body).expect(201)).body;
+  assert.equal(reused.clientId, reassignedAddress.clientId);
+  const legacy = await admin.query(
+    'SELECT legacy_key FROM crm_entries.clients WHERE company_id = $1 AND id = $2',
+    [companyId, lead.clientId],
+  );
+  assert.equal(legacy.rows[0].legacy_key, original.email);
+  await patchContact(lead.clientId).send({ email: '' }).expect(200);
+  const cleared = (
+    await read(contactPath(companyId, lead.clientId)).expect(200)
+  ).body;
+  assert.equal(cleared.email, undefined);
 }
 
 module.exports = { verifyOpportunityCreation };
