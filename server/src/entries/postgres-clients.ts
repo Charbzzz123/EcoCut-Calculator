@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import {
   type CompanyScope,
@@ -9,7 +13,12 @@ import {
   toClientHistoryEntry,
 } from './client-history';
 import type { EntryFormDto } from './dto/create-entry.dto';
-import type { ClientSummary } from './entries.types';
+import type { parseClientContactMatch } from './dto/parse-client-contact';
+import type {
+  ClientMatchReason,
+  ClientMatchResult,
+  ClientSummary,
+} from './entries.types';
 import { entryProjection, toEntry, type EntryRow } from './postgres-entries';
 
 interface ClientRow {
@@ -111,6 +120,74 @@ export function listPostgresClients(
     return {
       records,
       nextCursor: rows.length > page.limit ? rows[page.limit - 1].id : null,
+    };
+  });
+}
+
+export function findPostgresClientMatch(
+  pool: Pool,
+  scope: CompanyScope,
+  input: ReturnType<typeof parseClientContactMatch>,
+): Promise<ClientMatchResult | null> {
+  return withOwnerCompanyTransaction(pool, scope, 'read', async (db) => {
+    const { email, phone, address, name, hasName } = input;
+    if (
+      !email &&
+      !(phone && (name || (!hasName && address))) &&
+      !(name && address)
+    ) {
+      return null;
+    }
+
+    const { rows } = await db.query<
+      ClientRow & { matched_by: ClientMatchReason }
+    >(
+      `WITH contact_fields AS (
+         SELECT company_id, id, contact,
+           lower(btrim(contact->>'email')) = lower($2::text) AS same_email,
+           regexp_replace(contact->>'phone', '[^0-9]', '', 'g') = $3::text AS same_phone,
+           lower(btrim(contact->>'address')) = lower($4::text) AS same_address,
+           lower(btrim(concat_ws(' ', btrim(contact->>'firstName'), btrim(contact->>'lastName'))))
+             = lower($5::text) AS same_name
+         FROM crm_entries.clients
+         WHERE company_id = $1
+       ), matches AS (
+         SELECT company_id, id, contact,
+           CASE
+             WHEN same_email THEN 'email'
+             WHEN same_phone AND same_address AND (NOT $6::boolean OR same_name) THEN 'phone-address'
+             WHEN same_phone AND same_name THEN 'phone-name'
+             WHEN same_name AND same_address THEN 'name-address'
+           END AS matched_by
+         FROM contact_fields
+       )
+       SELECT client.id, client.contact, client.matched_by, totals.*
+       FROM (
+         SELECT * FROM matches WHERE matched_by IS NOT NULL ORDER BY id LIMIT 2
+       ) AS client
+       ${clientRollup}
+       ORDER BY client.id`,
+      [scope.companyId, email, phone, address, name, hasName],
+    );
+    if (rows.length > 1) {
+      throw new ConflictException(
+        'Multiple clients match. Select the correct client from the directory.',
+      );
+    }
+    const row = rows[0];
+    if (!row) return null;
+
+    const client = toClientSummary(row);
+    const descriptors: Record<ClientMatchReason, string> = {
+      email: client.email ?? '',
+      'phone-address': `${client.phone} • ${client.address}`,
+      'phone-name': `${client.phone} • ${client.fullName}`,
+      'name-address': `${client.fullName} @ ${client.address}`,
+    };
+    return {
+      client,
+      matchedBy: row.matched_by,
+      descriptor: descriptors[row.matched_by],
     };
   });
 }
