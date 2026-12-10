@@ -2194,8 +2194,8 @@ test(
                 const contact = {
                   firstName: 'Other',
                   lastName: 'Client',
-                  address: '2 Example St',
-                  phone: '',
+                  address: '2 Example St %_',
+                  phone: '(438) 555-0173',
                   email,
                 };
                 await admin.query(
@@ -2266,6 +2266,54 @@ test(
                   [sharedId, leadId].sort(),
                 );
                 assert.equal(nextPage.nextCursor, null);
+                const search = (q) => read(ownerToken).query({ q });
+                const searchIds = async (q) =>
+                  (await search(q).expect(200)).body.records.map(
+                    ({ clientId }) => clientId,
+                  );
+                const textFields = [
+                  ['SYNTHETIC client', sharedId],
+                  ['eXample sT %_', leadId],
+                  ['%_', leadId],
+                  ['438.555.0173', leadId],
+                  [' OTHER-CLIENT@EXAMPLE.TEST ', leadId],
+                ];
+                for (const [term, id] of textFields) {
+                  assert.deepEqual(await searchIds(term), [id]);
+                }
+                assert.deepEqual(await searchIds('missing-contact'), []);
+                assert.deepEqual(
+                  await searchIds('   '),
+                  [sharedId, leadId].sort(),
+                );
+                await read().query({ q: 'Other' }).expect(401);
+                await read(unknownToken).query({ q: 'Other' }).expect(403);
+                await read(ownerToken).query('q=one&q=two').expect(400);
+                await search('a'.repeat(257)).expect(400);
+                await read(ownerToken, otherCompanyId)
+                  .query({ q: 'Synthetic' })
+                  .expect(200, { records: [], nextCursor: null });
+                const filteredFirst = (
+                  await search('client').query({ limit: 1 }).expect(200)
+                ).body;
+                const filteredSecond = (
+                  await search('client')
+                    .query({ limit: 1, after: filteredFirst.nextCursor })
+                    .expect(200)
+                ).body;
+                assert.deepEqual(filteredFirst.records, firstPage.records);
+                assert.deepEqual(filteredSecond.records, nextPage.records);
+                assert.equal(filteredSecond.nextCursor, null);
+                const lastMatch = nextPage.records[0];
+                const afterNonmatch = (
+                  await search(lastMatch.fullName)
+                    .query({ limit: 1 })
+                    .expect(200)
+                ).body;
+                assert.deepEqual(afterNonmatch, {
+                  records: [lastMatch],
+                  nextCursor: null,
+                });
                 const lead = [...firstPage.records, ...nextPage.records].find(
                   ({ clientId }) => clientId === leadId,
                 );

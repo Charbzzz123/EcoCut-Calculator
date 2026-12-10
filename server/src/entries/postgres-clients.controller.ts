@@ -19,6 +19,7 @@ import {
   parseClientContactPatch,
   updatePostgresClientContact,
 } from './postgres-client-contact';
+import { parseClientSearch } from './dto/parse-client-search';
 import { listPostgresClients, readPostgresClient } from './postgres-clients';
 
 const clientIdPattern = /^[a-f0-9]{64}$/;
@@ -36,6 +37,7 @@ export class PostgresClientsController {
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
     @Query('limit') rawLimit: unknown,
     @Query('after') after: unknown,
+    @Query('q') rawSearch: unknown,
   ) {
     const identity = await this.verifier.verifyAuthorization(authorization);
     if (!this.pool) throw new ServiceUnavailableException();
@@ -43,7 +45,14 @@ export class PostgresClientsController {
     if (page.after !== null && !clientIdPattern.test(page.after)) {
       throw new BadRequestException('Invalid cursor.');
     }
-    return listPostgresClients(this.pool, { ...identity, companyId }, page);
+    return listPostgresClients(
+      this.pool,
+      { ...identity, companyId },
+      {
+        ...page,
+        ...parseClientSearch(rawSearch),
+      },
+    );
   }
 
   @Patch(':clientId/contact')
