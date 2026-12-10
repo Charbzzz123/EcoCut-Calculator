@@ -1,4 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import type { calendar_v3 } from 'googleapis';
 import { loadCalendarConfig } from './calendar.config';
 import type { CreateCalendarEventDto } from './dto/create-calendar-event.dto';
@@ -31,6 +37,7 @@ export class CalendarService {
 
   async createEvent(
     payload: CreateCalendarEventDto,
+    requestId?: string,
   ): Promise<calendar_v3.Schema$Event> {
     const { calendar, calendarId } = this.requireCalendar();
     const requestBody: calendar_v3.Schema$Event = {
@@ -50,12 +57,52 @@ export class CalendarService {
 
     this.logger.log('Creating calendar event.');
 
-    const { data } = await calendar.events.insert({
-      calendarId,
-      requestBody,
-    });
+    if (
+      requestId !== undefined &&
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+        requestId,
+      )
+    ) {
+      throw new BadRequestException('Invalid idempotency key.');
+    }
+    const eventId = requestId && `ecogrand${requestId.replaceAll('-', '')}`;
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify(requestBody))
+      .digest('hex');
+    if (eventId) {
+      requestBody.id = eventId;
+      requestBody.extendedProperties = {
+        private: { ecograndBookingRequest: fingerprint },
+      };
+    }
 
-    return data;
+    try {
+      const { data } = await calendar.events.insert({
+        calendarId,
+        requestBody,
+      });
+      return data;
+    } catch (error) {
+      if (
+        !eventId ||
+        (error as { response?: { status?: number } }).response?.status !== 409
+      ) {
+        throw error;
+      }
+      const { data } = await calendar.events.get({ calendarId, eventId });
+      if (
+        data.status === 'cancelled' ||
+        Date.parse(data.start?.dateTime ?? '') !== Date.parse(payload.start) ||
+        Date.parse(data.end?.dateTime ?? '') !== Date.parse(payload.end) ||
+        data.summary !== payload.summary ||
+        data.extendedProperties?.private?.ecograndBookingRequest !== fingerprint
+      ) {
+        throw new ConflictException(
+          'The existing calendar booking needs review.',
+        );
+      }
+      return data;
+    }
   }
 
   async deleteEvent(

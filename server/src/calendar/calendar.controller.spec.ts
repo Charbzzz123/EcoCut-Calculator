@@ -25,8 +25,9 @@ describe('CalendarController', () => {
     serviceMock.updateEvent.mockResolvedValue({});
 
     const body = { summary: 'Job' } as never;
-    await controller.createEvent(body);
-    expect(serviceMock.createEvent).toHaveBeenCalledWith(body);
+    const requestId = '2ce847d1-8f7b-41f8-84b9-dffea68ea9a8';
+    await controller.createEvent(body, requestId);
+    expect(serviceMock.createEvent).toHaveBeenCalledWith(body, requestId);
 
     await controller.deleteEvent('evt-1');
     expect(serviceMock.deleteEvent).toHaveBeenCalledWith('evt-1');

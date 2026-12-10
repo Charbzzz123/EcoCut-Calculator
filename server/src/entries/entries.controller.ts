@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   Param,
   Patch,
   Post,
@@ -19,8 +20,11 @@ export class EntriesController {
   constructor(private readonly entries: EntriesService) {}
 
   @Post()
-  create(@Body() body: CreateEntryDto) {
-    return this.entries.createEntry(body);
+  create(
+    @Body() body: CreateEntryDto,
+    @Headers('idempotency-key') requestId?: string,
+  ) {
+    return this.entries.createEntry(body, requestId);
   }
 
   @Get()
