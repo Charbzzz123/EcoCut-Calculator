@@ -66,7 +66,7 @@ export class CompanyCalendarService {
     companyId: string,
     entryId: string,
     booking: { eventId: string; start: string; end: string },
-  ): Promise<void> {
+  ): Promise<{ calendarId: string; etag: string }> {
     const { calendar, calendarId } = this.requireRoute(companyId);
     let event: calendar_v3.Schema$Event;
     try {
@@ -102,6 +102,7 @@ export class CompanyCalendarService {
         'The Google event does not match this job booking.',
       );
     }
+    return { calendarId, etag: event.etag };
   }
 
   private requireRoute(companyId: string) {
