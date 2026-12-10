@@ -1,12 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { calendar_v3, google } from 'googleapis';
+import type { calendar_v3 } from 'googleapis';
 import { loadCalendarConfig } from './calendar.config';
 import type { CreateCalendarEventDto } from './dto/create-calendar-event.dto';
 import type { CalendarEventDto } from './dto/calendar-event.dto';
 import type { UpdateCalendarEventDto } from './dto/update-calendar-event.dto';
 import { safeErrorCode } from '../logging/safe-error-code';
 
-const CALENDAR_SCOPES = ['https://www.googleapis.com/auth/calendar'];
+import {
+  createGoogleCalendar,
+  listGoogleCalendarEvents,
+} from './google-calendar-client';
 
 @Injectable()
 export class CalendarService {
@@ -19,14 +22,7 @@ export class CalendarService {
       const config = loadCalendarConfig();
       this.calendarId = config.calendarId;
 
-      const privateKey = config.credentials.private_key.replace(/\\n/g, '\n');
-      const auth = new google.auth.JWT({
-        email: config.credentials.client_email,
-        key: privateKey,
-        scopes: CALENDAR_SCOPES,
-      });
-
-      this.calendar = google.calendar({ version: 'v3', auth });
+      this.calendar = createGoogleCalendar(config);
       this.logger.log('Google Calendar ready.');
     } catch (error) {
       this.logger.warn(`Google Calendar disabled (${safeErrorCode(error)}).`);
@@ -116,26 +112,7 @@ export class CalendarService {
     timeMax: string;
   }): Promise<CalendarEventDto[]> {
     const { calendar, calendarId } = this.requireCalendar();
-    const { data } = await calendar.events.list({
-      calendarId,
-      timeMin: params.timeMin,
-      timeMax: params.timeMax,
-      singleEvents: true,
-      orderBy: 'startTime',
-    });
-
-    return (data.items ?? [])
-      .filter((event) => !!event.start?.dateTime || !!event.start?.date)
-      .map((event) => ({
-        id:
-          event.id ??
-          `${event.start?.dateTime ?? event.start?.date ?? Date.now()}`,
-        summary: event.summary ?? 'Scheduled job',
-        start: event.start?.dateTime ?? event.start?.date ?? '',
-        end: event.end?.dateTime ?? event.end?.date ?? '',
-        location: event.location ?? undefined,
-        description: event.description ?? undefined,
-      }));
+    return listGoogleCalendarEvents(calendar, calendarId, params);
   }
 
   private requireCalendar(): {

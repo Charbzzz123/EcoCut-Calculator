@@ -351,6 +351,10 @@ test(
           });
           const { Module } = require('@nestjs/common');
           const { Test } = require('@nestjs/testing');
+          const {
+            CompanyCalendarService,
+          } = require('../src/calendar/company-calendar.service');
+          const calendarRequests = [];
           const request = require('supertest');
           const { generateKeyPair, SignJWT } = await import('jose');
           const { publicKey, privateKey } = await generateKeyPair('RS256');
@@ -455,6 +459,13 @@ test(
               })
               .overrideProvider(SYNTHETIC_POSTGRES_POOL)
               .useValue(pool)
+              .overrideProvider(CompanyCalendarService)
+              .useValue({
+                listEvents: async (...args) => {
+                  calendarRequests.push(args);
+                  return [];
+                },
+              })
               .overrideProvider(EntraTokenVerifier)
               .useValue({
                 verifyAuthorization: (header) =>
@@ -549,6 +560,44 @@ test(
                 records: [entry],
                 nextCursor: null,
               });
+            const calendarRange = {
+              timeMin: '2026-12-01T00:00:00Z',
+              timeMax: '2026-12-30T00:00:00Z',
+            };
+            const calendarList = (companyId, token) => {
+              const call = request(app.getHttpServer()).get(
+                `/calendar/postgres/companies/${companyId}/events`,
+              );
+              return token ? call.auth(token, { type: 'bearer' }) : call;
+            };
+            await calendarList(scope.companyId)
+              .query(calendarRange)
+              .expect(401);
+            await calendarList(scope.companyId, unknownToken)
+              .query(calendarRange)
+              .expect(403);
+            await calendarList(otherCompanyId, ownerToken)
+              .query(calendarRange)
+              .expect(403);
+            await calendarList(scope.companyId, ownerToken)
+              .query({ ...calendarRange, timeMax: '2027-12-01T00:00:00Z' })
+              .expect(400);
+            await calendarList(scope.companyId, ownerToken)
+              .query({ ...calendarRange, timeMin: '2026-11-31T00:00:00Z' })
+              .expect(400);
+            assert.deepEqual(calendarRequests, []);
+            await calendarList(scope.companyId, ownerToken)
+              .query(calendarRange)
+              .expect(200, []);
+            assert.deepEqual(calendarRequests, [
+              [
+                scope.companyId,
+                {
+                  timeMin: '2026-12-01T00:00:00.000Z',
+                  timeMax: '2026-12-30T00:00:00.000Z',
+                },
+              ],
+            ]);
             const scheduled = await readRun();
             const lifecycleReport = (token, companyId = scope.companyId) =>
               crewRequest('get', 'reporting/lifecycle', token, companyId);
@@ -1253,6 +1302,10 @@ test(
               "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'owner')",
               [otherCompanyId, ownerId],
             );
+            await calendarList(otherCompanyId, ownerToken)
+              .query(calendarRange)
+              .expect(200, []);
+            assert.equal(calendarRequests.at(-1)[0], otherCompanyId);
             await entryRequest(ownerToken, otherCompanyId).expect(200, {
               records: [],
               nextCursor: null,
