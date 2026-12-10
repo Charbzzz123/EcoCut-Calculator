@@ -12,20 +12,15 @@ import {
 import type { Pool } from 'pg';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { CompanyCalendarService } from '../calendar/company-calendar.service';
+import { parseUtcTimestamp } from '../calendar/utc-timestamp';
 import { withOwnerCompanyTransaction } from '../postgres/company-transaction';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 
-const utcTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 const maxRangeMs = 62 * 24 * 60 * 60 * 1000;
 
 function parseCalendarTimestamp(value: unknown): string {
-  if (typeof value === 'string' && utcTimestamp.test(value)) {
-    const date = new Date(value);
-    if (Number.isFinite(date.getTime())) {
-      const iso = date.toISOString();
-      if (value === iso || value === iso.replace('.000Z', 'Z')) return iso;
-    }
-  }
+  const timestamp = parseUtcTimestamp(value);
+  if (timestamp) return timestamp;
   throw new BadRequestException(
     'Provide valid UTC timeMin and timeMax timestamps.',
   );
