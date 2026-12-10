@@ -26,6 +26,7 @@ import { changePostgresOpportunityStatus } from './postgres-opportunity-status';
 import { createPostgresOpportunity } from './postgres-opportunity-creation';
 import {
   confirmGoogleBookingCancellation,
+  executeGoogleBookingCancellation,
   previewGoogleBookingCancellation,
 } from './postgres-google-booking-cancellation';
 import { cancelPostgresJobBooking } from './postgres-job-booking';
@@ -203,6 +204,28 @@ export class PostgresEntriesController {
       throw new BadRequestException('Invalid entry ID.');
     }
     return confirmGoogleBookingCancellation(
+      this.pool,
+      { ...identity, companyId },
+      entryId,
+      requestId,
+      this.calendars,
+    );
+  }
+
+  @Post(':entryId/calendar/cancellation-requests/:requestId/execute')
+  @HttpCode(200)
+  async executeBookingCancellation(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+    @Param('requestId', new ParseUUIDPipe({ version: '4' })) requestId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!entryId || entryId.includes('\0')) {
+      throw new BadRequestException('Invalid entry ID.');
+    }
+    return executeGoogleBookingCancellation(
       this.pool,
       { ...identity, companyId },
       entryId,
