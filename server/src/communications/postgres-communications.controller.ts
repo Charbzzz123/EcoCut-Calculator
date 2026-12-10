@@ -1,0 +1,61 @@
+import {
+  Controller,
+  Get,
+  Headers,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { Pool } from 'pg';
+import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
+import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
+import {
+  listPostgresChatConversations,
+  listPostgresChatMessages,
+  parseChatPage,
+} from './postgres-chat-reads';
+
+@Controller('communications/postgres/companies/:companyId/chats')
+export class PostgresCommunicationsController {
+  constructor(
+    private readonly verifier: EntraTokenVerifier,
+    @Inject(SYNTHETIC_POSTGRES_POOL) private readonly pool: Pool | null,
+  ) {}
+
+  @Get('conversations')
+  async listConversations(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Query('limit') limit: unknown,
+    @Query('offset') offset: unknown,
+    @Query('query') query: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    return listPostgresChatConversations(
+      this.pool,
+      { ...identity, companyId },
+      parseChatPage(limit, offset, query),
+    );
+  }
+
+  @Get('conversations/:conversationId/messages')
+  async listMessages(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('conversationId') conversationId: string,
+    @Query('limit') limit: unknown,
+    @Query('offset') offset: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    return listPostgresChatMessages(
+      this.pool,
+      { ...identity, companyId },
+      conversationId,
+      parseChatPage(limit, offset),
+    );
+  }
+}

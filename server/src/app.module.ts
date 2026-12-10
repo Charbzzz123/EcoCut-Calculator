@@ -5,6 +5,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { CalendarModule } from './calendar/calendar.module';
 import { CommunicationsModule } from './communications/communications.module';
+import { PostgresCommunicationsModule } from './communications/postgres-communications.module';
 import { EmployeesModule } from './employees/employees.module';
 import { EntriesModule } from './entries/entries.module';
 
@@ -15,6 +16,7 @@ import { EntriesModule } from './entries/entries.module';
     CalendarModule,
     EntriesModule,
     CommunicationsModule,
+    PostgresCommunicationsModule,
     EmployeesModule,
   ],
   controllers: [AppController],
