@@ -42,7 +42,7 @@ import {
 } from './postgres-job-booking';
 import { parseBookingRevision } from './dto/parse-booking-revision';
 import { parseLocalBooking } from './dto/parse-local-booking';
-import { parseLocalReschedule } from './dto/parse-local-reschedule';
+import { parseLocalBookingChange } from './dto/parse-local-booking-change';
 import { listPostgresEntries, readPostgresEntry } from './postgres-entries';
 
 @Controller('entries/postgres/companies/:companyId')
@@ -277,7 +277,7 @@ export class PostgresEntriesController {
     if (!entryId || entryId.includes('\0')) {
       throw new BadRequestException('Invalid entry ID.');
     }
-    const { expectedRevision, booking } = parseLocalReschedule(body);
+    const { expectedRevision, booking } = parseLocalBookingChange(body);
     return reschedulePostgresJobBooking(
       this.pool,
       { ...identity, companyId },
