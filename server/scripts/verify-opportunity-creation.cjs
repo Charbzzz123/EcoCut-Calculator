@@ -862,7 +862,63 @@ async function verifyOpportunityCreation({
     .expect(409);
   await read(localPath).expect(200, booked[0].body);
 
+  const readBooking = () => read(`${localPath}/calendar`);
+  const move = (
+    expectedRevision,
+    window,
+    token = ownerToken,
+    company = companyId,
+  ) => {
+    const call = request(app.getHttpServer())
+      .patch(`/entries/postgres/companies/${company}/${localJob.id}/calendar`)
+      .send({ ...window, expectedRevision });
+    return token ? call.auth(token, { type: 'bearer' }) : call;
+  };
+  const currentBooking = (await readBooking().expect(200)).body;
+  assert.deepEqual(currentBooking.calendar, localWindow);
+  const movedWindow = { ...localWindow, end: '2099-09-01T15:00:00.000Z' };
+  await move(currentBooking.revision, movedWindow, null).expect(401);
+  await move(currentBooking.revision, movedWindow, unknownToken).expect(403);
+  await move(
+    currentBooking.revision,
+    movedWindow,
+    ownerToken,
+    otherCompanyId,
+  ).expect(404);
+  await move(currentBooking.revision, localWindow).expect(200, currentBooking);
+  const [firstMove, retriedMove] = await Promise.all([
+    move(currentBooking.revision, movedWindow).expect(200),
+    move(currentBooking.revision, movedWindow).expect(200),
+  ]);
+  const moved = firstMove.body;
+  assert.deepEqual(retriedMove.body, moved);
+  assert.deepEqual(moved.calendar, movedWindow);
+  assert.equal(BigInt(moved.revision), BigInt(currentBooking.revision) + 1n);
+  await move(currentBooking.revision, movedWindow).expect(200, moved);
+  await move(currentBooking.revision, localWindow).expect(409);
+  await read(localPath).expect(200, { ...initial, calendar: movedWindow });
+
+  await admin.query(
+    'UPDATE crm_entries.jobs SET calendar = $3 WHERE company_id = $1 AND opportunity_id = $2',
+    [companyId, localJob.id, { ...movedWindow, timeZone: 'America/Toronto' }],
+  );
+  const importedStyle = (await readBooking().expect(200)).body;
+  await move(moved.revision, localWindow).expect(409);
+  const returned = (await move(importedStyle.revision, localWindow).expect(200))
+    .body;
+  assert.deepEqual(returned.calendar, {
+    ...localWindow,
+    timeZone: 'America/Toronto',
+  });
+  await move(currentBooking.revision, localWindow).expect(409);
   await cancel(localJob.id).expect(200, initial);
+  const removed = (await readBooking().expect(200)).body;
+  assert.equal(removed.calendar, null);
+  await move(returned.revision, movedWindow).expect(409);
+  await book().send(localWindow).expect(200);
+  await move(returned.revision, movedWindow).expect(409);
+  await cancel(localJob.id).expect(200, initial);
+
   const runtimeBooking = await pool.connect();
   try {
     await runtimeBooking.query('BEGIN');
@@ -891,6 +947,8 @@ async function verifyOpportunityCreation({
       [companyId, localJob.id, calendar, execution],
     );
   await setLocalState({ ...localWindow, eventId: 'provider-fixture' });
+  const providerRevision = (await readBooking().expect(200)).body.revision;
+  await move(providerRevision, movedWindow).expect(409);
   await book().send(localWindow).expect(409);
   await read(localPath).expect(200, {
     ...initial,
@@ -909,6 +967,10 @@ async function verifyOpportunityCreation({
   );
   await book().send(localWindow).expect(409);
   await read(localPath).expect(200, initial);
+  await setLocalState(localWindow);
+  const crewBooking = (await readBooking().expect(200)).body;
+  await move(crewBooking.revision, movedWindow).expect(409);
+  await readBooking().expect(200, crewBooking);
 }
 
 module.exports = { verifyOpportunityCreation };

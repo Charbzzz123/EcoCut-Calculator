@@ -36,9 +36,12 @@ import {
 } from './postgres-google-booking-cancellation';
 import {
   cancelPostgresJobBooking,
+  readPostgresJobBooking,
   recordPostgresJobBooking,
+  reschedulePostgresJobBooking,
 } from './postgres-job-booking';
 import { parseLocalBooking } from './dto/parse-local-booking';
+import { parseLocalReschedule } from './dto/parse-local-reschedule';
 import { listPostgresEntries, readPostgresEntry } from './postgres-entries';
 
 @Controller('entries/postgres/companies/:companyId')
@@ -240,6 +243,46 @@ export class PostgresEntriesController {
       entryId,
       requestId,
       this.calendars,
+    );
+  }
+
+  @Get(':entryId/calendar')
+  async booking(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!entryId || entryId.includes('\0')) {
+      throw new BadRequestException('Invalid entry ID.');
+    }
+    return readPostgresJobBooking(
+      this.pool,
+      { ...identity, companyId },
+      entryId,
+    );
+  }
+
+  @Patch(':entryId/calendar')
+  async rescheduleLocally(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!entryId || entryId.includes('\0')) {
+      throw new BadRequestException('Invalid entry ID.');
+    }
+    const { expectedRevision, booking } = parseLocalReschedule(body);
+    return reschedulePostgresJobBooking(
+      this.pool,
+      { ...identity, companyId },
+      entryId,
+      expectedRevision,
+      booking,
     );
   }
 
