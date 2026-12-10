@@ -1,4 +1,4 @@
-<section class="clients-shell" aria-labelledby="{{ headingId }}">
+<main class="clients-shell" aria-labelledby="{{ headingId }}">
   <article class="clients-hero">
     <app-brand-banner></app-brand-banner>
 
@@ -10,9 +10,28 @@
           Review historical customers, jobs logged, and the last time they were serviced.
         </p>
       </div>
-      <app-back-chip routerLink="/home" label="Back to dashboard"></app-back-chip>
+      <div class="clients-navigation">
+        <a class="clients-add-entry" routerLink="/home" [queryParams]="{ addEntry: 1 }"
+          >Add entry</a
+        >
+        <app-back-chip routerLink="/home" label="Back to dashboard"></app-back-chip>
+      </div>
     </header>
   </article>
+
+  <app-clients-toolbar
+    [queryControl]="queryControl"
+    (refresh)="loadClients()"
+  ></app-clients-toolbar>
+
+  <app-clients-roster
+    [loadState]="loadState()"
+    [clients]="filteredClientsSnapshot()"
+    [searchActive]="!!queryControl.value.trim()"
+    [trackByClient]="trackByClientId"
+    (selectClient)="facade.openClientDrawer($event)"
+    (reload)="loadClients()"
+  ></app-clients-roster>
 
   <section class="clients-summary" aria-label="Client metrics">
     <article class="summary-card">
@@ -53,19 +72,6 @@
     </article>
   </section>
 
-  <app-clients-toolbar
-    [queryControl]="queryControl"
-    (refresh)="loadClients()"
-  ></app-clients-toolbar>
-
-  <app-clients-roster
-    [loadState]="loadState()"
-    [clients]="filteredClientsSnapshot()"
-    [trackByClient]="trackByClientId"
-    (selectClient)="facade.openClientDrawer($event)"
-    (reload)="loadClients()"
-  ></app-clients-roster>
-
   @if (drawerVisible()) {
     <app-client-detail-overlay
       [client]="activeClient()!"
@@ -97,4 +103,4 @@
       (saved)="facade.handleEntryEditorSaved($event)"
     ></app-entry-editor-overlay>
   }
-</section>
+</main>

@@ -80,6 +80,62 @@ export abstract class EntryModalFacade implements OnDestroy {
   @Input() subcopy?: string;
   @Input() primaryActionLabel?: string;
   @Input() scheduleOnly = false;
+  @Input() preserveDraft = false;
+  @Input() savePending = false;
+  @Input() saving = false;
+  @Input() saveError: string | null = null;
+  @Output() retrySave = new EventEmitter<void>();
+
+  @ViewChild('dialogShell') private set dialogShell(value: ElementRef<HTMLElement> | undefined) {
+    if (value) queueMicrotask(() => value.nativeElement.focus());
+  }
+
+  @ViewChild('retryButton') private set retryButton(
+    value: ElementRef<HTMLButtonElement> | undefined,
+  ) {
+    if (value) queueMicrotask(() => value.nativeElement.focus());
+  }
+
+  protected handleDialogKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.saving) return;
+      const hedgesChanged =
+        this.preserveDraft &&
+        Object.values(this.panelStore.buildHedgePayload()).some((hedge) => hedge.state !== 'none');
+      if (
+        !this.savePending &&
+        (this.form.dirty || hedgesChanged) &&
+        !window.confirm('Discard the changes to this entry?')
+      )
+        return;
+      this.closeModal();
+    }
+    if (event.key !== 'Tab') return;
+    const shell = event.currentTarget as HTMLElement;
+    const candidates = Array.from(
+      shell.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
+      ),
+    ).filter(
+      (element) =>
+        element.tabIndex >= 0 &&
+        !element.closest('[inert]') &&
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible',
+    );
+    const active = candidates.indexOf(shell.ownerDocument.activeElement as HTMLElement);
+    if (
+      !candidates.length ||
+      active === -1 ||
+      (event.shiftKey ? active === 0 : active === candidates.length - 1)
+    ) {
+      event.preventDefault();
+      (event.shiftKey ? candidates.at(-1) : candidates[0])?.focus();
+    }
+  }
   @Input()
   set initialEntry(value: EntryModalPayload | null) {
     /* c8 ignore next */
@@ -564,9 +620,14 @@ export abstract class EntryModalFacade implements OnDestroy {
   }
 
   protected closeModal(): void {
-    if (this.modalClosing()) {
+    if (this.modalClosing() || this.saving) return;
+    if (
+      this.savePending &&
+      !window.confirm(
+        'Leave this unfinished save? Check the CRM and calendar before creating the entry again.',
+      )
+    )
       return;
-    }
     this.modalClosing.set(true);
     this.clearModalCloseTimer();
     this.modalCloseTimer = setTimeout(() => {
@@ -583,6 +644,7 @@ export abstract class EntryModalFacade implements OnDestroy {
   }
 
   protected async submitEntry(): Promise<void> {
+    if (this.saving || this.savePending || this.modalClosing()) return;
     if (this.scheduleOnly) {
       this.submitAcceptance();
       return;
@@ -742,6 +804,7 @@ export abstract class EntryModalFacade implements OnDestroy {
 
   private finalizeSubmission(payload: EntryModalPayload): void {
     this.saved.emit(payload);
+    if (this.preserveDraft) return;
     this.resetModalState();
     this.resetDuplicateGuards();
   }

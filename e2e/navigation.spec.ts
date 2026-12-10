@@ -39,3 +39,50 @@ test('add entry menu opens both entry variants and closes without saving', async
   await page.getByRole('button', { name: 'Close dialog' }).last().click();
   await expect(page.getByRole('dialog')).toBeHidden();
 });
+
+test('planned shortcuts stay visible, and keyboard focus stays in the entry dialog', async ({
+  page,
+}) => {
+  await page.goto('/home');
+  for (const name of [
+    'Schedule Planned',
+    'Performance Stats Planned',
+    'Advanced Options Planned',
+  ]) {
+    await expect(page.getByRole('button', { name: new RegExp('^' + name) })).toBeDisabled();
+  }
+  await expect(page.getByText('$5,240')).toBeHidden();
+  const add = page.getByRole('button', { name: 'Add Entry' });
+  await add.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Warm Lead' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'Save Warm Lead' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Close dialog' })).toBeFocused();
+
+  await dialog.getByLabel('First name').fill('Draft');
+  page.once('dialog', (confirmation) => confirmation.dismiss());
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByLabel('First name')).toHaveValue('Draft');
+  page.once('dialog', (confirmation) => confirmation.accept());
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(add).toBeFocused();
+});
+
+test('the empty client book and an unsuccessful search give different next steps', async ({
+  page,
+}) => {
+  await page.route('**/api/entries/clients', (route) => route.fulfill({ json: [] }));
+  await page.goto('/clients');
+  await expect(page.getByText('Your client book is empty.')).toBeVisible();
+  await page.getByRole('searchbox').fill('No such client');
+  await expect(page.getByText('No clients match that search yet.')).toBeVisible();
+  await page.getByRole('link', { name: 'Add entry' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});

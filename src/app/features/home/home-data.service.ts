@@ -38,7 +38,7 @@ export class HomeDataService {
   }
 
   getQuickActions(): QuickAction[] {
-    return [
+    const actions: QuickAction[] = [
       {
         id: 'start-next-job',
         label: 'Start Next Job',
@@ -66,11 +66,12 @@ export class HomeDataService {
         description: 'See upcoming work',
         icon: '\u{1F5D3}\uFE0F',
         command: 'view-schedule',
+        planned: true,
       },
       {
         id: 'finances',
         label: 'Finances',
-        description: 'Check cashflow & funds',
+        description: 'Open finance tools and monitor usage',
         icon: '\u{1F4B2}',
         command: 'view-finances',
       },
@@ -80,6 +81,7 @@ export class HomeDataService {
         description: 'Trend dashboards & KPIs',
         icon: '\u{1F4AA}',
         command: 'view-performance',
+        planned: true,
       },
       {
         id: 'broadcast',
@@ -91,7 +93,7 @@ export class HomeDataService {
       {
         id: 'chats',
         label: 'Chats',
-        description: 'Reply to client texts',
+        description: 'View client conversations',
         icon: '\u{1F4F1}',
         command: 'open-chats',
       },
@@ -101,7 +103,12 @@ export class HomeDataService {
         description: 'Adjust calculation rules',
         icon: '\u2699\uFE0F',
         command: 'advanced-options',
+        planned: true,
       },
+    ];
+    return [
+      ...actions.filter((action) => !action.planned),
+      ...actions.filter((action) => action.planned),
     ];
   }
 
@@ -115,13 +122,25 @@ export class HomeDataService {
   }
 
   async saveEntry(payload: EntryModalPayload): Promise<void> {
+    await this.persistEntry(await this.prepareEntryForSave(payload));
+  }
+
+  async prepareEntryForSave(
+    payload: EntryModalPayload,
+    requestId?: string,
+  ): Promise<EntryModalPayload> {
     const calendarRequest = buildCalendarEventRequest(payload);
     let payloadToPersist = payload;
     if (calendarRequest && payload.calendar) {
       if (payload.calendar.eventId) {
         await this.calendar.updateEvent(payload.calendar.eventId, calendarRequest);
       } else {
-        const created = await this.calendar.createEvent(calendarRequest);
+        const created = requestId
+          ? await this.calendar.createEvent(calendarRequest, requestId)
+          : await this.calendar.createEvent(calendarRequest);
+        if (requestId && !created?.id) {
+          throw new Error('Calendar did not return a booking reference.');
+        }
         if (created?.id) {
           payloadToPersist = {
             ...payload,
@@ -134,6 +153,14 @@ export class HomeDataService {
       }
     }
 
-    await this.entries.create(payloadToPersist);
+    return payloadToPersist;
+  }
+
+  async persistEntry(payload: EntryModalPayload, requestId?: string): Promise<void> {
+    if (requestId) {
+      await this.entries.create(payload, requestId);
+    } else {
+      await this.entries.create(payload);
+    }
   }
 }

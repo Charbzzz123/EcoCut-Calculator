@@ -511,3 +511,95 @@ test('an existing client job can be edited from the detail drawer', async ({ pag
     .toBe(675);
   await request.delete(`${backendUrl}/entries/${entry.id}`);
 });
+
+test('booking recovery retries the same calendar and CRM write after failed responses', async ({
+  page,
+  request,
+}) => {
+  const client = uniqueClient();
+  const calendarKeys: string[] = [];
+  const crmKeys: string[] = [];
+  const calendarEventId = 'booking-recovery-test-event';
+  let deleteCalls = 0;
+  await page.route('**/api/calendar/events**', async (route) => {
+    const operation = route.request();
+    if (operation.method() === 'POST') {
+      calendarKeys.push(operation.headers()['idempotency-key']);
+      if (calendarKeys.length === 1) {
+        await route.fulfill({ status: 502, json: { message: 'Simulated lost calendar response' } });
+      } else {
+        await route.fulfill({
+          status: 201,
+          json: { id: calendarEventId, ...operation.postDataJSON() },
+        });
+      }
+      return;
+    }
+    if (operation.method() === 'DELETE') deleteCalls++;
+    await route.fulfill({ status: 200, json: [] });
+  });
+  await page.route('**/api/entries', async (route) => {
+    const operation = route.request();
+    if (operation.method() !== 'POST') {
+      await route.continue();
+      return;
+    }
+    crmKeys.push(operation.headers()['idempotency-key']);
+    if (crmKeys.length === 1) {
+      await route.fulfill({ status: 503, json: { message: 'Simulated storage outage' } });
+      return;
+    }
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    if (crmKeys.length === 2) {
+      await route.fulfill({
+        status: 502,
+        json: { message: 'Simulated lost CRM response after commit' },
+      });
+    } else {
+      await route.fulfill({ response });
+    }
+  });
+  await page.goto('/home');
+  await page.getByRole('button', { name: 'Add Entry' }).click();
+  await page.getByRole('button', { name: 'Customer / Closed' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('First name').fill(client.firstName);
+  await dialog.getByLabel('Last name').fill(client.lastName);
+  await dialog.locator('app-address-autocomplete-field input').fill(client.address);
+  await dialog.getByLabel('Phone number').fill(client.phone);
+  await dialog.getByLabel('Email (optional)').fill(client.email);
+  await dialog.getByRole('radio', { name: 'Hedge Trimming' }).check();
+  await dialog.getByLabel('Job value').fill('500');
+  await dialog.getByLabel('Additional details (optional)').fill('Trim front hedge');
+  const date = new Date();
+  date.setDate(date.getDate() + 4);
+  await dialog.getByLabel('Date', { exact: true }).fill(date.toISOString().slice(0, 10));
+  await dialog.getByLabel('Start time').fill('10:00');
+  await dialog.getByLabel('End time').fill('12:00');
+  await dialog.getByRole('button', { name: 'Save Customer' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('booking could not be confirmed');
+  const retry = dialog.getByRole('button', { name: 'Retry save' });
+  await expect(retry).toBeFocused();
+  await retry.click();
+  await expect(dialog.getByRole('alert')).toContainText('calendar booking exists');
+  await retry.click();
+  await expect(dialog.getByRole('alert')).toContainText('calendar booking exists');
+  await retry.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Add Entry' })).toBeFocused();
+
+  const response = await request.get(`${backendUrl}/entries`);
+  const entries = (await response.json()) as {
+    id: string;
+    form: { email?: string };
+    calendar?: { eventId?: string };
+  }[];
+  const matching = entries.filter((entry) => entry.form.email === client.email);
+  expect(matching).toHaveLength(1);
+  expect(matching[0].calendar?.eventId).toBe(calendarEventId);
+  expect(calendarKeys).toEqual([matching[0].id, matching[0].id]);
+  expect(crmKeys).toEqual([matching[0].id, matching[0].id, matching[0].id]);
+  expect(deleteCalls).toBe(0);
+  await request.delete(`${backendUrl}/entries/${matching[0].id}`);
+});

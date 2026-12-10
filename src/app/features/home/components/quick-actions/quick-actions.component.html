@@ -2,11 +2,18 @@
   @if (actions?.length) {
     <div class="quick-actions__grid">
       @for (action of actions; track action.id) {
-        <button type="button" class="quick-action" (click)="onAction(action)">
+        <button
+          type="button"
+          class="quick-action"
+          [disabled]="action.planned"
+          (click)="onAction(action)"
+        >
           <span class="icon" aria-hidden="true">{{ action.icon }}</span>
           <span class="text">
             <strong>{{ action.label }}</strong>
-            <small>{{ action.description }}</small>
+            <small>{{
+              action.planned ? 'Planned · ' + action.description : action.description
+            }}</small>
           </span>
         </button>
       }

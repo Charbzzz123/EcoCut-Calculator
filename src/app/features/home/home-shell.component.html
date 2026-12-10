@@ -1,23 +1,23 @@
-<section class="home-shell">
+<main class="home-shell" [attr.inert]="entryModalOpen() ? '' : null">
   <article class="home-hero" aria-labelledby="home-hero-heading">
     <app-brand-banner></app-brand-banner>
 
     <div class="hero-header">
       <div class="hero-copy">
-        <p class="eyebrow">Operations snapshot</p>
         <h1 id="home-hero-heading">EcoCut Dashboard</h1>
-        <p>Review performance, jump into the next quote, or adjust your team in seconds.</p>
-        <div class="hero-cta">
-          <span class="hero-cta__hint">Speed-first workflow • Dark Evergreen theme</span>
-        </div>
       </div>
     </div>
 
-    <section class="weekly-hours" aria-label="This week's hours">
+    <app-quick-actions [actions]="quickActions()" (actionSelected)="onQuickAction($event)" />
+  </article>
+
+  <details class="home-actions">
+    <summary>Sample dashboard figures</summary>
+    <p class="sample-caption">Illustrative hours, jobs and balances.</p>
+    <section class="weekly-hours" aria-label="Sample weekly hours">
       <div class="weekly-hours__header">
         <div>
-          <p class="weekly-hours__title">This week's hours</p>
-          <small class="weekly-hours__hint">Live data coming soon</small>
+          <p class="weekly-hours__title">Sample weekly hours</p>
         </div>
       </div>
       <ul class="weekly-hours__list">
@@ -38,11 +38,7 @@
       </ul>
     </section>
     <app-hero-metrics [metrics]="heroMetrics()" />
-  </article>
-
-  <article class="home-actions" aria-label="Quick actions">
-    <app-quick-actions [actions]="quickActions()" (actionSelected)="onQuickAction($event)" />
-  </article>
+  </details>
 
   <div
     #addEntryDropdown
@@ -51,6 +47,7 @@
     (focusout)="handleDropdownFocusOut($event)"
   >
     <button
+      #addEntryButton
       type="button"
       class="floating-cta"
       aria-haspopup="true"
@@ -76,12 +73,17 @@
       </li>
     </ul>
   </div>
-</section>
+</main>
 
 @if (entryModalOpen()) {
   <app-entry-modal
     [open]="entryModalOpen()"
     [variant]="entryModalVariant()"
+    [preserveDraft]="true"
+    [savePending]="!!pendingEntry()"
+    [saving]="saving()"
+    [saveError]="saveError()"
+    (retrySave)="retryEntrySave()"
     (closed)="closeEntryModal()"
     (saved)="handleEntrySaved($event)"
   />

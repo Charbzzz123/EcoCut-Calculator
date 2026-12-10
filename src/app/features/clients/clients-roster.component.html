@@ -84,7 +84,11 @@
         </ul>
       } @else {
         <div class="clients-roster__state clients-roster__state--empty">
-          No clients match that search yet.
+          @if (searchActive) {
+            No clients match that search yet.
+          } @else {
+            Your client book is empty. Add an entry to start tracking a client.
+          }
         </div>
       }
     }

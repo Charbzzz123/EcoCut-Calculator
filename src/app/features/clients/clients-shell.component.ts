@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { ClientsToolbarComponent } from './clients-toolbar.component.js';
@@ -15,6 +16,7 @@ import { BackChipComponent } from '@shared/ui/back-chip/back-chip.component.js';
   styleUrls: ['./clients-shell.component.scss'],
   imports: [
     CommonModule,
+    RouterLink,
     BrandBannerComponent,
     BackChipComponent,
     ClientsToolbarComponent,

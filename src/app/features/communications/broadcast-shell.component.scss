@@ -967,7 +967,7 @@
 @media (max-width: 900px) {
   .broadcast-shell {
     padding: 1rem;
-    padding-bottom: 12.5rem;
+    padding-bottom: 1rem;
   }
 
   .broadcast-board {
@@ -975,11 +975,8 @@
   }
 
   .floating-summary {
-    left: 0.75rem;
-    right: 0.75rem;
+    position: static;
     width: auto;
-    bottom: 0.75rem;
-    padding: 0.55rem 0.65rem;
   }
 }
 

@@ -92,13 +92,24 @@ export class CalendarEventsService {
     await this.listEventsForRange(startIso, endIso);
   }
 
-  async createEvent(request: CreateCalendarEventRequest): Promise<CalendarEventSummary> {
-    const created = await firstValueFrom(this.http.post<CalendarEventSummary>(this.baseUrl, request));
+  async createEvent(
+    request: CreateCalendarEventRequest,
+    requestId?: string,
+  ): Promise<CalendarEventSummary> {
+    const options = requestId
+      ? { headers: { 'Idempotency-Key': requestId }, timeout: 20_000 }
+      : undefined;
+    const created = await firstValueFrom(
+      this.http.post<CalendarEventSummary>(this.baseUrl, request, options),
+    );
     this.clearRangeCache();
     return created;
   }
 
-  async updateEvent(eventId: string, request: UpdateCalendarEventRequest): Promise<CalendarEventSummary> {
+  async updateEvent(
+    eventId: string,
+    request: UpdateCalendarEventRequest,
+  ): Promise<CalendarEventSummary> {
     const updated = await firstValueFrom(
       this.http.patch<CalendarEventSummary>(`${this.baseUrl}/${eventId}`, request),
     );
