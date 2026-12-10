@@ -1,5 +1,5 @@
-import { ConflictException } from '@nestjs/common';
-import type { Pool } from 'pg';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { Pool, PoolClient } from 'pg';
 import {
   type CompanyScope,
   withOwnerCompanyTransaction,
@@ -7,6 +7,92 @@ import {
 import type { EntryCalendarDto } from './dto/create-entry.dto';
 import { findPostgresEntry, toEntry } from './postgres-entries';
 import { requireNoCrewWork } from './postgres-job-booking-guards';
+
+export interface PostgresBookingState {
+  calendar: EntryCalendarDto | null;
+  revision: string;
+}
+
+async function readBookingState(
+  client: PoolClient,
+  companyId: string,
+  entryId: string,
+): Promise<PostgresBookingState> {
+  const { rows } = await client.query<PostgresBookingState>(
+    `SELECT calendar, calendar_revision::text AS revision
+     FROM crm_entries.jobs WHERE company_id = $1 AND opportunity_id = $2`,
+    [companyId, entryId],
+  );
+  if (!rows[0]) throw new NotFoundException('Job not found.');
+  return rows[0];
+}
+
+export function readPostgresJobBooking(
+  pool: Pool,
+  scope: CompanyScope,
+  entryId: string,
+) {
+  return withOwnerCompanyTransaction(pool, scope, 'read', (client) =>
+    readBookingState(client, scope.companyId, entryId),
+  );
+}
+
+export function reschedulePostgresJobBooking(
+  pool: Pool,
+  scope: CompanyScope,
+  entryId: string,
+  expectedRevision: string,
+  booking: Pick<EntryCalendarDto, 'start' | 'end'>,
+) {
+  const { companyId } = scope;
+  return withOwnerCompanyTransaction(pool, scope, 'write', async (client) => {
+    const current = await readBookingState(client, companyId, entryId);
+    const { calendar, revision } = current;
+    if (!calendar || calendar.eventId) {
+      throw new ConflictException(
+        'Only a local booking can be rescheduled here.',
+      );
+    }
+    const sameWindow =
+      Date.parse(calendar.start) === Date.parse(booking.start) &&
+      Date.parse(calendar.end) === Date.parse(booking.end);
+    if (
+      sameWindow &&
+      (revision === expectedRevision ||
+        BigInt(revision) === BigInt(expectedRevision) + 1n)
+    ) {
+      return current;
+    }
+    if (revision !== expectedRevision) {
+      throw new ConflictException(
+        'The booking changed. Refresh before rescheduling.',
+      );
+    }
+    const entry = await findPostgresEntry(client, companyId, entryId);
+    if (
+      entry.sales_status !== 'accepted' ||
+      ['running', 'completed'].includes(entry.execution?.status ?? '')
+    ) {
+      throw new ConflictException(
+        'Only accepted jobs without active or completed work can be rescheduled.',
+      );
+    }
+    await requireNoCrewWork(client, companyId, entryId);
+    const { rows } = await client.query<PostgresBookingState>(
+      `UPDATE crm_entries.jobs SET calendar = calendar || $3::jsonb
+       WHERE company_id = $1 AND opportunity_id = $2 AND calendar_revision = $4::bigint
+         AND (calendar->>'start')::timestamptz > statement_timestamp()
+         AND $5::timestamptz > statement_timestamp()
+       RETURNING calendar, calendar_revision::text AS revision`,
+      [companyId, entryId, booking, expectedRevision, booking.start],
+    );
+    if (!rows[0])
+      throw new ConflictException(
+        'Only future bookings can move to a future time.',
+      );
+    return rows[0];
+  });
+}
 
 export function recordPostgresJobBooking(
   pool: Pool,
