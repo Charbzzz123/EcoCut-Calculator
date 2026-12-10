@@ -34,7 +34,11 @@ import {
   executeGoogleBookingCancellation,
   previewGoogleBookingCancellation,
 } from './postgres-google-booking-cancellation';
-import { cancelPostgresJobBooking } from './postgres-job-booking';
+import {
+  cancelPostgresJobBooking,
+  recordPostgresJobBooking,
+} from './postgres-job-booking';
+import { parseLocalBooking } from './dto/parse-local-booking';
 import { listPostgresEntries, readPostgresEntry } from './postgres-entries';
 
 @Controller('entries/postgres/companies/:companyId')
@@ -236,6 +240,26 @@ export class PostgresEntriesController {
       entryId,
       requestId,
       this.calendars,
+    );
+  }
+
+  @Put(':entryId/calendar')
+  async bookLocally(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!entryId || entryId.includes('\0')) {
+      throw new BadRequestException('Invalid entry ID.');
+    }
+    return recordPostgresJobBooking(
+      this.pool,
+      { ...identity, companyId },
+      entryId,
+      parseLocalBooking(body),
     );
   }
 

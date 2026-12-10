@@ -819,6 +819,96 @@ async function verifyOpportunityCreation({
     await read(contactPath(companyId, lead.clientId)).expect(200)
   ).body;
   assert.equal(cleared.email, undefined);
+
+  const localJob = (await submit({ ...body, variant: 'customer' }).expect(201))
+    .body;
+  const localPath = `/entries/postgres/companies/${companyId}/${localJob.id}`;
+  const book = (id = localJob.id, token = ownerToken, company = companyId) => {
+    const call = request(app.getHttpServer()).put(
+      `/entries/postgres/companies/${company}/${id}/calendar`,
+    );
+    return token ? call.auth(token, { type: 'bearer' }) : call;
+  };
+  const localWindow = {
+    start: '2099-09-01T13:00:00.000Z',
+    end: '2099-09-01T14:00:00.000Z',
+  };
+  const initial = (await read(localPath).expect(200)).body;
+  await book(localJob.id, null).send(localWindow).expect(401);
+  await book(localJob.id, unknownToken).send(localWindow).expect(403);
+  await book(other.id).send(localWindow).expect(404);
+  await book(localJob.id, ownerToken, otherCompanyId)
+    .send(localWindow)
+    .expect(404);
+  await book(lead.id).send(localWindow).expect(409);
+  await book()
+    .send({ ...localWindow, eventId: 'foreign' })
+    .expect(400);
+  await book()
+    .send({ start: '2020-01-01T13:00:00Z', end: '2020-01-01T14:00:00Z' })
+    .expect(409);
+  await read(localPath).expect(200, initial);
+
+  const booked = await Promise.all([
+    book().send(localWindow).expect(200),
+    book()
+      .send({ ...localWindow, start: '2099-09-01T13:00:00Z' })
+      .expect(200),
+  ]);
+  assert.deepEqual(booked[0].body, { ...initial, calendar: localWindow });
+  assert.deepEqual(booked[1].body, booked[0].body);
+  await book()
+    .send({ ...localWindow, end: '2099-09-01T15:00:00Z' })
+    .expect(409);
+  await read(localPath).expect(200, booked[0].body);
+
+  await cancel(localJob.id).expect(200, initial);
+  const runtimeBooking = await pool.connect();
+  try {
+    await runtimeBooking.query('BEGIN');
+    await runtimeBooking.query('SET LOCAL ROLE ecogrand_runtime');
+    await runtimeBooking.query(
+      `SELECT set_config('crm.company_id', $1, true),
+              set_config('crm.identity_issuer', $2, true),
+              set_config('crm.identity_subject', $3, true)`,
+      [companyId, scope.issuer, scope.subject],
+    );
+    await assert.rejects(
+      runtimeBooking.query(
+        'UPDATE crm_entries.jobs SET calendar = $3 WHERE company_id = $1 AND opportunity_id = $2',
+        [companyId, localJob.id, { ...localWindow, eventId: 'unverified' }],
+      ),
+      { code: '23514' },
+    );
+  } finally {
+    await runtimeBooking.query('ROLLBACK');
+    runtimeBooking.release();
+  }
+
+  const setLocalState = (calendar, execution = null) =>
+    admin.query(
+      'UPDATE crm_entries.jobs SET calendar = $3, execution = $4 WHERE company_id = $1 AND opportunity_id = $2',
+      [companyId, localJob.id, calendar, execution],
+    );
+  await setLocalState({ ...localWindow, eventId: 'provider-fixture' });
+  await book().send(localWindow).expect(409);
+  await read(localPath).expect(200, {
+    ...initial,
+    calendar: { ...localWindow, eventId: 'provider-fixture' },
+  });
+  for (const status of ['running', 'completed']) {
+    await setLocalState(null, { status });
+    await book().send(localWindow).expect(409);
+  }
+  await setLocalState(null);
+  await admin.query(
+    `INSERT INTO crm_crew.history (company_id, id, employee_id, job_id, hours_worked, status, legacy_record)
+     SELECT company_id, 'local-booking-crew-fixture', id, $2, 0, 'scheduled', '{}'::jsonb
+     FROM crm_crew.roster WHERE company_id = $1 ORDER BY id LIMIT 1`,
+    [companyId, localJob.id],
+  );
+  await book().send(localWindow).expect(409);
+  await read(localPath).expect(200, initial);
 }
 
 module.exports = { verifyOpportunityCreation };
