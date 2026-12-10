@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { parseLocalBooking } from './parse-local-booking';
+import { parseBookingRevision } from './parse-booking-revision';
 
 export function parseLocalReschedule(body: unknown) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -8,12 +9,8 @@ export function parseLocalReschedule(body: unknown) {
     );
   }
   const { expectedRevision, ...window } = body as Record<string, unknown>;
-  if (
-    typeof expectedRevision !== 'string' ||
-    !/^(0|[1-9][0-9]{0,18})$/.test(expectedRevision) ||
-    BigInt(expectedRevision) > 9223372036854775807n
-  ) {
-    throw new BadRequestException('Provide a valid booking revision.');
-  }
-  return { expectedRevision, booking: parseLocalBooking(window) };
+  return {
+    expectedRevision: parseBookingRevision(expectedRevision),
+    booking: parseLocalBooking(window),
+  };
 }
