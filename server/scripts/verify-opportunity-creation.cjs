@@ -408,16 +408,31 @@ async function verifyOpportunityCreation({
     await patch(accepted.id, 'not-proceeding').expect(409);
   }
 
-  const cancel = (id, token = ownerToken, targetCompany = companyId) => {
+  let cancelRevision = (
+    await read(
+      `/entries/postgres/companies/${companyId}/${accepted.id}/calendar`,
+    ).expect(200)
+  ).body.revision;
+  const cancel = (
+    id,
+    token = ownerToken,
+    targetCompany = companyId,
+    expectedRevision = cancelRevision,
+  ) => {
     const call = request(app.getHttpServer())
       .delete(`/entries/postgres/companies/${targetCompany}/${id}/calendar`)
       .set('x-operator-role', 'owner');
+    if (expectedRevision !== null) call.query({ expectedRevision });
     return token ? call.auth(token, { type: 'bearer' }) : call;
   };
   await cancel(accepted.id, null).expect(401);
   await cancel(accepted.id, unknownToken).expect(403);
   await cancel(other.id).expect(404);
   await cancel(accepted.id, ownerToken, otherCompanyId).expect(403);
+  await cancel(accepted.id, ownerToken, companyId, null).expect(400);
+  await cancel(accepted.id, ownerToken, companyId, null)
+    .query('expectedRevision=1&expectedRevision=2')
+    .expect(400);
   await cancel(accepted.id).expect(409);
 
   await admin.query(
@@ -425,11 +440,15 @@ async function verifyOpportunityCreation({
     [companyId, accepted.id],
   );
   const future = { start: '2099-08-17T12:00:00Z', end: '2099-08-17T13:00:00Z' };
-  const setBooking = (calendar) =>
-    admin.query(
-      'UPDATE crm_entries.jobs SET calendar = $3, execution = NULL WHERE company_id = $1 AND opportunity_id = $2',
+  const setBooking = async (calendar) => {
+    const { rows } = await admin.query(
+      `UPDATE crm_entries.jobs SET calendar = $3, execution = NULL
+       WHERE company_id = $1 AND opportunity_id = $2
+       RETURNING calendar_revision::text AS revision`,
       [companyId, accepted.id, calendar],
     );
+    cancelRevision = rows[0].revision;
+  };
   await setBooking(scheduled);
   await cancel(accepted.id).expect(409);
   const linkedBooking = { ...future, eventId: 'test-provider-event' };
@@ -494,6 +513,9 @@ async function verifyOpportunityCreation({
       ).expect(200)
     ).body;
     assert.deepEqual(afterFailure.calendar, future);
+    await read(
+      `/entries/postgres/companies/${companyId}/${accepted.id}/calendar`,
+    ).expect(200, { calendar: future, revision: cancelRevision });
   } finally {
     await admin.query(
       'DROP TRIGGER reject_fixture_booking_update ON crm_entries.jobs',
@@ -911,13 +933,35 @@ async function verifyOpportunityCreation({
     timeZone: 'America/Toronto',
   });
   await move(currentBooking.revision, localWindow).expect(409);
-  await cancel(localJob.id).expect(200, initial);
+  const cancelLocal = (revision) =>
+    cancel(localJob.id, ownerToken, companyId, revision);
+  await cancelLocal(currentBooking.revision).expect(409);
+  await readBooking().expect(200, returned);
+  await cancelLocal(returned.revision).expect(200, initial);
+  await cancelLocal(returned.revision).expect(200, initial);
   const removed = (await readBooking().expect(200)).body;
   assert.equal(removed.calendar, null);
+  assert.equal(BigInt(removed.revision), BigInt(returned.revision) + 1n);
   await move(returned.revision, movedWindow).expect(409);
   await book().send(localWindow).expect(200);
+  const rebooked = (await readBooking().expect(200)).body;
   await move(returned.revision, movedWindow).expect(409);
-  await cancel(localJob.id).expect(200, initial);
+  await cancelLocal(returned.revision).expect(409);
+  await readBooking().expect(200, rebooked);
+  const [competingCancel, competingMove] = await Promise.all([
+    cancelLocal(rebooked.revision),
+    move(rebooked.revision, movedWindow),
+  ]);
+  assert.deepEqual(
+    [competingCancel.status, competingMove.status].sort(),
+    [200, 409],
+  );
+  if (competingMove.status === 200) {
+    await readBooking().expect(200, competingMove.body);
+    await cancelLocal(competingMove.body.revision).expect(200, initial);
+  } else {
+    await read(localPath).expect(200, initial);
+  }
 
   const runtimeBooking = await pool.connect();
   try {
