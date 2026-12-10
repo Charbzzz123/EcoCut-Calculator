@@ -44,11 +44,7 @@ export class CompanyCalendarService {
     companyId: string,
     params: { timeMin: string; timeMax: string },
   ) {
-    const route = this.routes.get(companyId.toLowerCase());
-    if (!route)
-      throw new ServiceUnavailableException(
-        'Company calendar is not configured.',
-      );
+    const route = this.requireRoute(companyId);
     try {
       return await listGoogleCalendarEvents(
         route.calendar,
@@ -63,5 +59,14 @@ export class CompanyCalendarService {
         'Company calendar is temporarily unavailable.',
       );
     }
+  }
+
+  private requireRoute(companyId: string) {
+    const route = this.routes.get(companyId.toLowerCase());
+    if (!route)
+      throw new ServiceUnavailableException(
+        'Company calendar is not configured.',
+      );
+    return route;
   }
 }
