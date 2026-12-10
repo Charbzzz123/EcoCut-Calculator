@@ -856,35 +856,47 @@ async function verifyOpportunityCreation({
     end: '2099-09-01T14:00:00.000Z',
   };
   const initial = (await read(localPath).expect(200)).body;
-  await book(localJob.id, null).send(localWindow).expect(401);
-  await book(localJob.id, unknownToken).send(localWindow).expect(403);
-  await book(other.id).send(localWindow).expect(404);
+  const readBooking = () => read(`${localPath}/calendar`);
+  const initialBooking = (await readBooking().expect(200)).body;
+  assert.equal(initialBooking.calendar, null);
+  const bookingRequest = {
+    ...localWindow,
+    expectedRevision: initialBooking.revision,
+  };
+  await book(localJob.id, null).send(bookingRequest).expect(401);
+  await book(localJob.id, unknownToken).send(bookingRequest).expect(403);
+  await book(other.id).send(bookingRequest).expect(404);
   await book(localJob.id, ownerToken, otherCompanyId)
-    .send(localWindow)
+    .send(bookingRequest)
     .expect(404);
-  await book(lead.id).send(localWindow).expect(409);
+  await book(lead.id).send(bookingRequest).expect(409);
+  await book().send(localWindow).expect(400);
   await book()
-    .send({ ...localWindow, eventId: 'foreign' })
+    .send({ ...bookingRequest, eventId: 'foreign' })
     .expect(400);
   await book()
-    .send({ start: '2020-01-01T13:00:00Z', end: '2020-01-01T14:00:00Z' })
+    .send({
+      expectedRevision: initialBooking.revision,
+      start: '2020-01-01T13:00:00Z',
+      end: '2020-01-01T14:00:00Z',
+    })
     .expect(409);
   await read(localPath).expect(200, initial);
+  await readBooking().expect(200, initialBooking);
 
   const booked = await Promise.all([
-    book().send(localWindow).expect(200),
+    book().send(bookingRequest).expect(200),
     book()
-      .send({ ...localWindow, start: '2099-09-01T13:00:00Z' })
+      .send({ ...bookingRequest, start: '2099-09-01T13:00:00Z' })
       .expect(200),
   ]);
   assert.deepEqual(booked[0].body, { ...initial, calendar: localWindow });
   assert.deepEqual(booked[1].body, booked[0].body);
   await book()
-    .send({ ...localWindow, end: '2099-09-01T15:00:00Z' })
+    .send({ ...bookingRequest, end: '2099-09-01T15:00:00Z' })
     .expect(409);
   await read(localPath).expect(200, booked[0].body);
 
-  const readBooking = () => read(`${localPath}/calendar`);
   const move = (
     expectedRevision,
     window,
@@ -898,6 +910,13 @@ async function verifyOpportunityCreation({
   };
   const currentBooking = (await readBooking().expect(200)).body;
   assert.deepEqual(currentBooking.calendar, localWindow);
+  assert.equal(
+    BigInt(currentBooking.revision),
+    BigInt(initialBooking.revision) + 1n,
+  );
+  await book()
+    .send({ ...localWindow, expectedRevision: currentBooking.revision })
+    .expect(409);
   const movedWindow = { ...localWindow, end: '2099-09-01T15:00:00.000Z' };
   await move(currentBooking.revision, movedWindow, null).expect(401);
   await move(currentBooking.revision, movedWindow, unknownToken).expect(403);
@@ -943,14 +962,36 @@ async function verifyOpportunityCreation({
   assert.equal(removed.calendar, null);
   assert.equal(BigInt(removed.revision), BigInt(returned.revision) + 1n);
   await move(returned.revision, movedWindow).expect(409);
-  await book().send(localWindow).expect(200);
+  await book().send(bookingRequest).expect(409);
+  await readBooking().expect(200, removed);
+  const freshBookingRequest = {
+    ...localWindow,
+    expectedRevision: removed.revision,
+  };
+  const competingBookings = await Promise.all([
+    book().send(freshBookingRequest),
+    book().send({ ...movedWindow, expectedRevision: removed.revision }),
+  ]);
+  assert.deepEqual(
+    competingBookings.map(({ status }) => status).sort(),
+    [200, 409],
+  );
   const rebooked = (await readBooking().expect(200)).body;
+  assert.deepEqual(
+    rebooked.calendar,
+    competingBookings.find(({ status }) => status === 200).body.calendar,
+  );
+  assert.equal(BigInt(rebooked.revision), BigInt(removed.revision) + 1n);
+  await book().send(bookingRequest).expect(409);
   await move(returned.revision, movedWindow).expect(409);
   await cancelLocal(returned.revision).expect(409);
   await readBooking().expect(200, rebooked);
   const [competingCancel, competingMove] = await Promise.all([
     cancelLocal(rebooked.revision),
-    move(rebooked.revision, movedWindow),
+    move(
+      rebooked.revision,
+      rebooked.calendar.end === movedWindow.end ? localWindow : movedWindow,
+    ),
   ]);
   assert.deepEqual(
     [competingCancel.status, competingMove.status].sort(),
@@ -993,14 +1034,19 @@ async function verifyOpportunityCreation({
   await setLocalState({ ...localWindow, eventId: 'provider-fixture' });
   const providerRevision = (await readBooking().expect(200)).body.revision;
   await move(providerRevision, movedWindow).expect(409);
-  await book().send(localWindow).expect(409);
+  await book()
+    .send({ ...localWindow, expectedRevision: providerRevision })
+    .expect(409);
   await read(localPath).expect(200, {
     ...initial,
     calendar: { ...localWindow, eventId: 'provider-fixture' },
   });
   for (const status of ['running', 'completed']) {
     await setLocalState(null, { status });
-    await book().send(localWindow).expect(409);
+    const { revision } = (await readBooking().expect(200)).body;
+    await book()
+      .send({ ...localWindow, expectedRevision: revision })
+      .expect(409);
   }
   await setLocalState(null);
   await admin.query(
@@ -1009,7 +1055,10 @@ async function verifyOpportunityCreation({
      FROM crm_crew.roster WHERE company_id = $1 ORDER BY id LIMIT 1`,
     [companyId, localJob.id],
   );
-  await book().send(localWindow).expect(409);
+  const { revision } = (await readBooking().expect(200)).body;
+  await book()
+    .send({ ...localWindow, expectedRevision: revision })
+    .expect(409);
   await read(localPath).expect(200, initial);
   await setLocalState(localWindow);
   const crewBooking = (await readBooking().expect(200)).body;
