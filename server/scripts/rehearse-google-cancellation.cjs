@@ -107,7 +107,7 @@ async function inspectFixtures(
   return { target, control };
 }
 
-function googleReader(settings, env) {
+function openCompanyCalendar(settings, env, scopes) {
   const {
     loadCompanyCalendarConfigs,
   } = require('../dist/calendar/company-calendar.config');
@@ -122,7 +122,11 @@ function googleReader(settings, env) {
       'The rehearsal calendar does not match the configured company calendar.',
     );
   }
-  const calendar = createGoogleCalendar(config, [
+  return createGoogleCalendar(config, scopes);
+}
+
+function googleReader(settings, env) {
+  const calendar = openCompanyCalendar(settings, env, [
     'https://www.googleapis.com/auth/calendar.readonly',
   ]);
   return async (eventId) => {
@@ -260,6 +264,9 @@ if (require.main === module) {
 }
 
 module.exports = {
+  RehearsalError,
+  assertFixture,
+  openCompanyCalendar,
   loadRehearsalSettings,
   inspectFixtures,
   createLocalApi,

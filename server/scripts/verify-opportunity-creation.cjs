@@ -514,6 +514,109 @@ async function verifyOpportunityCreation({
   assert.deepEqual(afterReopening.rows, [
     { calendar: null, status: 'cancelled' },
   ]);
+  const {
+    fixturePlans,
+    prepareFixtures,
+  } = require('./prepare-google-cancellation-fixtures.cjs');
+  const target = (await submit({ ...body, variant: 'customer' }).expect(201))
+    .body;
+  const control = (await submit({ ...body, variant: 'customer' }).expect(201))
+    .body;
+  const settings = {
+    companyId,
+    jobId: target.id,
+    controlJobId: control.id,
+    calendarId: 'synthetic-fixture-id',
+    start: '2099-12-01T12:00:00.000Z',
+  };
+  const plans = fixturePlans(settings);
+  const bookings = new Map();
+  let marked = false;
+  let failSecond = true;
+  const calendar = {
+    calendars: {
+      get: async () => ({
+        data: {
+          id: settings.calendarId,
+          description: marked
+            ? 'EcoGrand synthetic cancellation rehearsal'
+            : 'Ordinary calendar',
+        },
+      }),
+    },
+    events: {
+      get: async ({ eventId }) => {
+        const data = bookings.get(eventId);
+        if (!data) throw { response: { status: 404 } };
+        return { data };
+      },
+      insert: async ({ calendarId, sendUpdates, requestBody }) => {
+        assert.equal(calendarId, settings.calendarId);
+        assert.equal(sendUpdates, 'none');
+        assert.equal(requestBody.attendees, undefined);
+        if (failSecond && requestBody.id === plans[1].booking.eventId)
+          throw new Error('Provider fixture failure');
+        assert.equal(bookings.has(requestBody.id), false);
+        const data = {
+          ...requestBody,
+          etag: '"fixture-version"',
+          status: 'confirmed',
+        };
+        bookings.set(data.id, data);
+        return { data };
+      },
+    },
+  };
+  const api = async (method, path) => {
+    assert.equal(method, 'GET');
+    return (await read(path).expect(200)).body;
+  };
+  const prepare = (create) =>
+    prepareFixtures(settings, { api, calendar, db: admin }, { create });
+  const bookingRows = async () =>
+    (
+      await admin.query(
+        'SELECT opportunity_id, calendar FROM crm_entries.jobs WHERE company_id = $1 AND opportunity_id = ANY($2)',
+        [companyId, plans.map(({ id }) => id)],
+      )
+    ).rows;
+  await assert.rejects(prepare(true), /synthetic rehearsal description/);
+  assert.equal(bookings.size, 0);
+  marked = true;
+  assert.deepEqual(await prepare(false), { prepared: false });
+  assert.equal(bookings.size, 0);
+  await assert.rejects(prepare(true), /Provider fixture failure/);
+  assert.equal(bookings.size, 1);
+  assert.ok((await bookingRows()).every(({ calendar }) => calendar === null));
+  failSecond = false;
+  await admin.query(
+    `CREATE FUNCTION crm_entries.reject_second_fixture_link() RETURNS trigger LANGUAGE plpgsql AS
+    $$ BEGIN
+      IF NEW.calendar->>'start' = '2099-12-01T14:00:00.000Z' THEN RAISE EXCEPTION 'Fixture link failed'; END IF;
+      RETURN NEW;
+    END $$;
+    CREATE TRIGGER reject_second_fixture_link BEFORE UPDATE OF calendar ON crm_entries.jobs
+    FOR EACH ROW EXECUTE FUNCTION crm_entries.reject_second_fixture_link();`,
+  );
+  try {
+    await assert.rejects(prepare(true), /Fixture link failed/);
+    assert.equal(bookings.size, 2);
+    assert.ok((await bookingRows()).every(({ calendar }) => calendar === null));
+  } finally {
+    await admin.query(
+      'DROP TRIGGER reject_second_fixture_link ON crm_entries.jobs',
+    );
+  }
+  assert.deepEqual(await prepare(true), { prepared: true });
+  assert.deepEqual(await prepare(true), { prepared: true });
+  assert.equal(bookings.size, 2);
+  const saved = new Map(
+    (await bookingRows()).map(({ opportunity_id, calendar }) => [
+      opportunity_id,
+      calendar,
+    ]),
+  );
+  for (const { id, booking } of plans) assert.deepEqual(saved.get(id), booking);
 }
 
 module.exports = { verifyOpportunityCreation };
