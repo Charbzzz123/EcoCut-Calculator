@@ -117,7 +117,12 @@ const conversationProjection = `
          link.client_id AS linked_client_id,
          c.payload->'payload' AS conversation,
          latest.payload->'payload' AS last_message,
-         COALESCE(c.payload->>'last_message_at', latest.payload->>'created_at') AS last_message_at,
+         COALESCE(
+           c.payload #>> '{payload,lastMessageAt}',
+           c.payload #>> '{payload,last_message_at}',
+           latest.payload #>> '{payload,createdAt}',
+           latest.payload #>> '{payload,created_at}'
+         ) AS last_message_at,
          (
            SELECT count(*)::int
            FROM crm_communications.records AS inbound
@@ -125,7 +130,12 @@ const conversationProjection = `
              AND inbound.kind = 'message'
              AND inbound.payload->>'conversation_id' = c.legacy_key
              AND lower(COALESCE(inbound.payload #>> '{payload,direction}', '')) IN ('inbound', 'incoming')
-             AND COALESCE(inbound.payload->>'created_at', '') > COALESCE(read_marker.payload->>'last_read_at', '')
+             AND COALESCE(
+               inbound.payload #>> '{payload,createdAt}',
+               inbound.payload #>> '{payload,created_at}',
+               inbound.payload->>'created_at',
+               ''
+             ) > COALESCE(read_marker.payload->>'last_read_at', '')
          ) AS unread_count
   FROM crm_communications.records AS c
   LEFT JOIN LATERAL (
@@ -146,7 +156,12 @@ const conversationProjection = `
     WHERE m.company_id = c.company_id
       AND m.kind = 'message'
       AND m.payload->>'conversation_id' = c.legacy_key
-    ORDER BY COALESCE(m.payload->>'created_at', '') DESC, m.legacy_key DESC
+    ORDER BY COALESCE(
+               m.payload #>> '{payload,createdAt}',
+               m.payload #>> '{payload,created_at}',
+               m.payload->>'created_at',
+               ''
+             ) DESC, m.legacy_key DESC
     LIMIT 1
   ) AS latest ON true
   LEFT JOIN crm_communications.records AS read_marker
@@ -171,7 +186,14 @@ export async function listPostgresChatConversations(
     const [items, total] = await Promise.all([
       client.query<ConversationRow>(
         `${filtered}
-         ORDER BY COALESCE(c.payload->>'last_message_at', latest.payload->>'created_at', c.payload->>'updated_at') DESC,
+         ORDER BY COALESCE(
+                    c.payload #>> '{payload,lastMessageAt}',
+                    c.payload #>> '{payload,last_message_at}',
+                    latest.payload #>> '{payload,createdAt}',
+                    latest.payload #>> '{payload,created_at}',
+                    c.payload #>> '{payload,updatedAt}',
+                    c.payload #>> '{payload,updated_at}'
+                  ) DESC,
                   c.legacy_key DESC
          LIMIT $3 OFFSET $4`,
         [scope.companyId, search, page.limit, page.offset],
@@ -183,7 +205,12 @@ export async function listPostgresChatConversations(
            SELECT m.payload FROM crm_communications.records AS m
            WHERE m.company_id = c.company_id AND m.kind = 'message'
              AND m.payload->>'conversation_id' = c.legacy_key
-           ORDER BY COALESCE(m.payload->>'created_at', '') DESC, m.legacy_key DESC LIMIT 1
+           ORDER BY COALESCE(
+                      m.payload #>> '{payload,createdAt}',
+                      m.payload #>> '{payload,created_at}',
+                      m.payload->>'created_at',
+                      ''
+                    ) DESC, m.legacy_key DESC LIMIT 1
          ) AS latest ON true
          LEFT JOIN LATERAL (
            SELECT client.id AS client_id FROM crm_communications.records AS link_record
@@ -234,7 +261,11 @@ export async function listPostgresChatMessages(
         `SELECT legacy_key AS message_id,
                 payload->>'conversation_id' AS conversation_id,
                 payload->'payload' AS payload,
-                payload->>'created_at' AS created_at
+                COALESCE(
+                  payload #>> '{payload,createdAt}',
+                  payload #>> '{payload,created_at}',
+                  payload->>'created_at'
+                ) AS created_at
          FROM crm_communications.records
          WHERE company_id = $1 AND kind = 'message'
            AND payload->>'conversation_id' = $2
