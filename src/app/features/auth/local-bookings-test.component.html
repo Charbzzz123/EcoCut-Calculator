@@ -1,0 +1,47 @@
+<section class="booking-panel" aria-labelledby="test-bookings-title">
+  <h2 id="test-bookings-title">Test company bookings</h2>
+  <p>Use a synthetic company ID. Dates and times are in UTC.</p>
+  <form [formGroup]="form" (ngSubmit)="load()">
+    <label>
+      Test company ID
+      <input type="text" formControlName="companyId" autocomplete="off" spellcheck="false" />
+    </label>
+    <div class="booking-dates">
+      <label>From <input type="date" formControlName="from" /></label>
+      <label>Through <input type="date" formControlName="through" /></label>
+    </div>
+    <button type="submit" [disabled]="loading()">Load bookings</button>
+  </form>
+
+  @if (error(); as message) {
+    <p class="booking-error" role="alert">{{ message }}</p>
+  }
+  @if (loading()) {
+    <p role="status">Loading bookings…</p>
+  }
+  <div [attr.aria-busy]="loading()">
+    @if (!loading() && loaded() && records().length === 0) {
+      <p role="status">No local bookings in this date range.</p>
+    } @else if (!loading() && loaded()) {
+      <p role="status">
+        {{ records().length }} {{ records().length === 1 ? 'booking' : 'bookings' }} loaded.
+      </p>
+    }
+    @if (records().length > 0) {
+      <ul class="booking-list">
+        @for (booking of records(); track booking.entryId) {
+          <li>
+            <strong
+              >{{ booking.start | date: 'MMM d, y, HH:mm' : 'UTC' }}<br />
+              to {{ booking.end | date: 'MMM d, y, HH:mm' : 'UTC' }}</strong
+            >
+            <span>{{ booking.entryId }}</span>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+  @if (nextCursor(); as cursor) {
+    <button type="button" [disabled]="loading()" (click)="load(cursor)">Load more bookings</button>
+  }
+</section>

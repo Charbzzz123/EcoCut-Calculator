@@ -1,0 +1,82 @@
+:host {
+  display: block;
+  margin-top: 1.75rem;
+}
+
+.booking-panel {
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border-soft);
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+p,
+.booking-list span {
+  color: var(--text-muted);
+}
+
+form,
+label,
+.booking-dates {
+  display: grid;
+  gap: 0.55rem;
+}
+
+form {
+  gap: 0.9rem;
+}
+
+.booking-dates {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+
+input,
+button {
+  min-height: 2.75rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 0.65rem;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+input {
+  min-width: 0;
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  background: var(--surface);
+}
+
+button {
+  justify-self: start;
+  padding: 0.5rem 0.85rem;
+  background: var(--surface-card-soft);
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.booking-error {
+  color: var(--text-danger);
+}
+
+.booking-list {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.booking-list li {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 0.65rem;
+  overflow-wrap: anywhere;
+}

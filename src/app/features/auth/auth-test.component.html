@@ -8,12 +8,14 @@
     <p class="auth-eyebrow">LOCAL DEVELOPMENT CHECK</p>
     <h1 id="auth-test-title">Sign-in connection</h1>
     <p class="auth-copy">
-      Check that Entra can sign you in and that the API accepts its access token.
-      This test does not open company data.
+      Check that Entra can sign you in and that the API accepts its access token. Signing in only
+      verifies your session.
     </p>
 
     @if (state() === 'checking') {
       <p class="auth-status" role="status">Preparing sign-in…</p>
+    } @else if (state() === 'signing-out') {
+      <p class="auth-status" role="status">Signing out…</p>
     } @else if (state() === 'verifying') {
       <p class="auth-status" role="status">Checking your access token…</p>
     } @else if (state() === 'verified') {
@@ -27,16 +29,13 @@
       <button class="auth-button auth-button--secondary" type="button" (click)="signOut()">
         Sign out
       </button>
+      <app-local-bookings-test />
     } @else if (state() === 'signed-out') {
       <p class="auth-status" role="status">Ready to sign in.</p>
-      <button class="auth-button" type="button" (click)="signIn()">
-        Sign in with Entra
-      </button>
+      <button class="auth-button" type="button" (click)="signIn()">Sign in with Entra</button>
     } @else {
       <p class="auth-result auth-result--error" role="alert">{{ errorMessage() }}</p>
-      <button class="auth-button" type="button" (click)="signIn()">
-        Try sign-in again
-      </button>
+      <button class="auth-button" type="button" (click)="signIn()">Try sign-in again</button>
     }
 
     <p class="auth-footnote">Local test only · No customer records are accessed</p>

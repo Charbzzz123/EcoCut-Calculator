@@ -1,13 +1,176 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { environment } from '../src/environments/environment.development';
+
+async function useSyntheticSession(page: Page) {
+  // Use the installed MSAL version's session cache format with a fake account and token.
+  const { clientId, apiScope, knownAuthority } = environment.entra;
+  const tenant = 'synthetic-tenant';
+  const accountId = `synthetic-owner.${tenant}`;
+  const accountKey = `msal.3|${accountId}|${knownAuthority}|${tenant}`;
+  const tokenKey = `msal.3|${accountId}|${knownAuthority}|accesstoken|${clientId}|${tenant}|${apiScope}|`;
+  const now = Math.floor(Date.now() / 1000);
+  const values = {
+    'msal.3.account.keys': [accountKey],
+    [`msal.3.token.keys.${clientId}`]: { idToken: [], accessToken: [tokenKey], refreshToken: [] },
+    [accountKey]: {
+      homeAccountId: accountId,
+      environment: knownAuthority,
+      realm: tenant,
+      localAccountId: 'synthetic-owner',
+      username: 'owner@example.test',
+      authorityType: 'MSSTS',
+      lastUpdatedAt: String(now),
+    },
+    [tokenKey]: {
+      homeAccountId: accountId,
+      environment: knownAuthority,
+      realm: tenant,
+      credentialType: 'AccessToken',
+      clientId,
+      secret: 'synthetic-playwright-token',
+      target: apiScope,
+      tokenType: 'Bearer',
+      cachedAt: String(now),
+      lastUpdatedAt: String(now),
+      expiresOn: String(now + 3600),
+    },
+  };
+  await page.addInitScript((fixture) => {
+    for (const [key, value] of Object.entries(fixture)) {
+      sessionStorage.setItem(key, JSON.stringify(value));
+    }
+  }, values);
+  await page.route(`https://${knownAuthority}/**`, async (route) => {
+    if (!route.request().url().includes('/.well-known/openid-configuration')) {
+      await route.abort();
+      return;
+    }
+    const issuer = `https://${knownAuthority}/${tenant}`;
+    await route.fulfill({
+      json: {
+        issuer: `${issuer}/v2.0`,
+        authorization_endpoint: `${issuer}/oauth2/v2.0/authorize`,
+        token_endpoint: `${issuer}/oauth2/v2.0/token`,
+        end_session_endpoint: `${issuer}/oauth2/v2.0/logout`,
+        jwks_uri: `${issuer}/discovery/v2.0/keys`,
+      },
+    });
+  });
+  await page.route('**/api/auth/proof', async (route) => {
+    expect(route.request().headers()['authorization']).toBe('Bearer synthetic-playwright-token');
+    await route.fulfill({ json: { verified: true } });
+  });
+}
 
 test('local Entra sign-in check is clear and limited to the proof endpoint', async ({ page }) => {
   await page.goto('/auth/test');
 
-  await expect(
-    page.getByRole('heading', { name: 'Sign-in connection' }),
-  ).toBeVisible();
-  await expect(page.getByText('This test does not open company data.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign-in connection' })).toBeVisible();
+  await expect(page.getByText('Signing in only verifies your session.')).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Ready to sign in.');
   await expect(page.getByRole('button', { name: 'Sign in with Entra' })).toBeVisible();
   await expect(page.getByText('No customer records are accessed')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Test company bookings' })).toHaveCount(0);
+});
+
+test('a verified owner can page through bookings and switching companies clears the previous results', async ({
+  page,
+}) => {
+  await useSyntheticSession(page);
+  const companyId = '7244c269-4809-437a-a98f-0cabf53de48e';
+  const otherCompanyId = '0fb6b461-229f-4b72-ab5a-66db22f39de0';
+  const requests: string[] = [];
+  await page.route('**/api/calendar/postgres/companies/*/local-bookings?*', async (route) => {
+    expect(route.request().headers()['authorization']).toBe('Bearer synthetic-playwright-token');
+    const url = new URL(route.request().url());
+    requests.push(url.pathname);
+    expect(url.searchParams.get('timeMin')).toBe('2026-12-10T00:00:00.000Z');
+    expect(url.searchParams.get('timeMax')).toBe('2026-12-12T00:00:00.000Z');
+    if (url.pathname.includes(otherCompanyId)) {
+      await route.fulfill({ status: 403, json: {} });
+      return;
+    }
+    const second = url.searchParams.get('after') === 'job-1';
+    await route.fulfill({
+      json: {
+        records: [
+          {
+            entryId: second ? 'job-2' : 'job-1',
+            start: '2026-12-10T14:00:00.000Z',
+            end: '2026-12-10T15:30:00.000Z',
+            revision: '1',
+          },
+        ],
+        nextCursor: second ? null : 'job-1',
+      },
+    });
+  });
+
+  await page.goto('/auth/test');
+  await expect(page.getByText('API verified your sign-in')).toBeVisible();
+  const panel = page.getByRole('region', { name: 'Test company bookings' });
+  await expect(panel).toBeVisible();
+  const company = panel.getByRole('textbox', { name: 'Test company ID' });
+  const load = panel.getByRole('button', { name: 'Load bookings', exact: true });
+  await expect(company).toBeVisible();
+  expect(requests).toEqual([]);
+  await load.click();
+  await expect(panel.getByRole('alert')).toHaveText('Enter a valid test company ID.');
+  expect(requests).toEqual([]);
+
+  await company.fill(companyId);
+  await panel.getByLabel('From').fill('2026-12-10');
+  await panel.getByLabel('Through').fill('2026-12-11');
+  await load.click();
+  await expect(panel.getByText('job-1')).toBeVisible();
+  await panel.getByRole('button', { name: 'Load more bookings' }).click();
+  await expect(panel.getByRole('listitem')).toHaveCount(2);
+  await expect(panel.getByText('job-2')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Load more bookings' })).toHaveCount(0);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(panel.getByRole('listitem')).toHaveCount(2);
+  expect(await page.locator('body').evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(375);
+
+  await company.fill(otherCompanyId);
+  await expect(panel.getByRole('listitem')).toHaveCount(0);
+  await load.click();
+  await expect(panel.getByRole('alert')).toHaveText(
+    'Your test account does not have owner access to this company.',
+  );
+  await expect(panel.getByRole('listitem')).toHaveCount(0);
+  expect(requests).toHaveLength(3);
+});
+
+test('editing the company cancels an in-flight booking read', async ({ page }) => {
+  await useSyntheticSession(page);
+  const path = '**/api/calendar/postgres/companies/*/local-bookings?*';
+  let finishRequest!: () => void;
+  const holdRequest = new Promise<void>((resolve) => {
+    finishRequest = resolve;
+  });
+  await page.route(path, async (route) => {
+    await holdRequest;
+    await route.abort();
+  });
+  try {
+    await page.goto('/auth/test');
+    const panel = page.getByRole('region', { name: 'Test company bookings' });
+    const company = panel.getByRole('textbox', { name: 'Test company ID' });
+    await company.fill('7244c269-4809-437a-a98f-0cabf53de48e');
+    const pending = page.waitForRequest(path);
+    await panel.getByRole('button', { name: 'Load bookings', exact: true }).click();
+    const request = await pending;
+    await expect(panel.getByRole('status')).toHaveText('Loading bookings…');
+
+    const cancelled = page.waitForEvent('requestfailed', {
+      predicate: (failed) => failed === request,
+    });
+    await company.fill('0fb6b461-229f-4b72-ab5a-66db22f39de0');
+    await cancelled;
+    await expect(panel.getByRole('status')).toHaveCount(0);
+    await expect(panel.getByRole('alert')).toHaveCount(0);
+    await expect(panel.getByRole('listitem')).toHaveCount(0);
+  } finally {
+    finishRequest();
+  }
 });
