@@ -138,8 +138,8 @@ async function fixture(t, broken = false) {
         CREATE TABLE chat_quo_contacts (contact_id text PRIMARY KEY, payload text);
         CREATE TABLE chat_quo_contact_phones (phone text PRIMARY KEY, contact_id text);
         CREATE TABLE chat_quo_api_monthly_usage (month text PRIMARY KEY, requests integer, successes integer, failures integer, rate_limited integer);
-        INSERT INTO chat_conversations VALUES ('thread', '{}');
-        INSERT INTO chat_messages VALUES ('message', 'thread', '{"message":"Synthetic"}');
+        INSERT INTO chat_conversations VALUES ('thread', '{"id":"thread","contactId":"contact","displayName":"Synthetic Contact","lastMessageAt":"2026-01-04T12:00:00.000Z"}');
+        INSERT INTO chat_messages VALUES ('message', 'thread', '{"id":"message","conversationId":"thread","direction":"incoming","from":"+15550101000","content":"Synthetic chat","createdAt":"2026-01-04T12:00:00.000Z"}');
         INSERT INTO chat_quo_contacts VALUES ('contact', '{}');
         INSERT INTO chat_sync_cursors VALUES ('messages', 'cursor-position');
         INSERT INTO chat_webhook_events VALUES ('event-one', '{}');
@@ -409,6 +409,18 @@ test(
           'utf8',
         ),
       );
+      await admin.query(
+        readFileSync(
+          join(
+            __dirname,
+            '..',
+            'postgres',
+            'migrations',
+            '024_read_company_communications.sql',
+          ),
+          'utf8',
+        ),
+      );
       await t.test(
         'entry reads and crew changes enforce company access on PostgreSQL',
         async (workflow) => {
@@ -449,6 +461,9 @@ test(
           const {
             PostgresEntriesModule,
           } = require('../src/entries/postgres-entries.module.ts');
+          const {
+            PostgresCommunicationsModule,
+          } = require('../src/communications/postgres-communications.module.ts');
           const {
             EntriesService,
           } = require('../src/entries/entries.service.ts');
@@ -526,7 +541,11 @@ test(
               exports: [EntriesService],
             })(FixtureEntriesModule);
             const module = await Test.createTestingModule({
-              imports: [EmployeesModule, PostgresEntriesModule],
+              imports: [
+                EmployeesModule,
+                PostgresEntriesModule,
+                PostgresCommunicationsModule,
+              ],
             })
               .overrideModule(EntriesModule)
               .useModule(FixtureEntriesModule)
@@ -607,6 +626,86 @@ test(
               scope.subject,
               'other-api',
             );
+            const chatRequest = (token, companyId = scope.companyId) => {
+              const call = request(app.getHttpServer()).get(
+                `/communications/postgres/companies/${companyId}/chats/conversations`,
+              );
+              return token ? call.auth(token, { type: 'bearer' }) : call;
+            };
+            await chatRequest().expect(401);
+            await chatRequest(wrongAudienceToken).expect(401);
+            await chatRequest(unknownToken).expect(403);
+            await chatRequest(ownerToken, otherCompanyId).expect(403);
+            const conversations = await chatRequest(ownerToken).expect(200);
+            const importedClient = await admin.query(
+              'SELECT id FROM crm_entries.clients WHERE company_id = $1 AND legacy_key = $2',
+              [scope.companyId, clientEmail],
+            );
+            assert.deepEqual(conversations.body, {
+              items: [
+                {
+                  conversationId: 'thread',
+                  linkedClientId: importedClient.rows[0].id,
+                  displayName: 'Synthetic Contact',
+                  participantPhone: '+15550101000',
+                  lastMessageAt: '2026-01-04T12:00:00.000Z',
+                  lastMessagePreview: 'Synthetic chat',
+                  lastMessageDirection: 'inbound',
+                  unreadCount: 1,
+                },
+              ],
+              total: 1,
+              limit: 30,
+              offset: 0,
+            });
+            await chatRequest(ownerToken)
+              .query({ query: 'synthetic', limit: 1 })
+              .expect(200, {
+                ...conversations.body,
+                limit: 1,
+              });
+            await chatRequest(ownerToken)
+              .query({ query: 'not present' })
+              .expect(200, { items: [], total: 0, limit: 30, offset: 0 });
+            await chatRequest(ownerToken).query({ limit: 101 }).expect(400);
+            const messagesRequest = (token, companyId, conversationId) => {
+              const call = request(app.getHttpServer()).get(
+                `/communications/postgres/companies/${companyId}/chats/conversations/${encodeURIComponent(conversationId)}/messages`,
+              );
+              return token ? call.auth(token, { type: 'bearer' }) : call;
+            };
+            await messagesRequest(ownerToken, scope.companyId, 'thread').expect(
+              200,
+              {
+                conversationId: 'thread',
+                items: [
+                  {
+                    messageId: 'message',
+                    conversationId: 'thread',
+                    direction: 'inbound',
+                    content: 'Synthetic chat',
+                    from: '+15550101000',
+                    to: null,
+                    createdAt: '2026-01-04T12:00:00.000Z',
+                  },
+                ],
+                total: 1,
+                limit: 30,
+                offset: 0,
+              },
+            );
+            await messagesRequest(
+              ownerToken,
+              scope.companyId,
+              'missing',
+            ).expect(404);
+            await messagesRequest(ownerToken, otherCompanyId, 'thread').expect(
+              403,
+            );
+            const chatWritePrivilege = await pool.query(
+              "SELECT has_table_privilege(current_user, 'crm_communications.records', 'INSERT') AS allowed",
+            );
+            assert.equal(chatWritePrivilege.rows[0].allowed, false);
             const entryRequest = (token, companyId = scope.companyId, id) => {
               const suffix =
                 id === undefined ? '' : '/' + encodeURIComponent(id);
