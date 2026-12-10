@@ -12,6 +12,7 @@ async function verifyOpportunityCreation({
   wrongAudienceToken,
   otherCompanyId,
   importedClient,
+  calendarVerifications,
   pool,
 }) {
   const companyId = scope.companyId;
@@ -422,7 +423,23 @@ async function verifyOpportunityCreation({
   await cancel(accepted.id).expect(409);
   const linkedBooking = { ...future, eventId: 'test-provider-event' };
   await setBooking(linkedBooking);
+  const verify = (id, token = ownerToken) => {
+    const call = request(app.getHttpServer()).get(
+      `/entries/postgres/companies/${companyId}/${id}/calendar/verification`,
+    );
+    return token ? call.auth(token, { type: 'bearer' }) : call;
+  };
+  await verify(accepted.id, null).expect(401);
+  await verify(accepted.id, unknownToken).expect(403);
+  await verify(other.id).expect(404);
+  await verify(lead.id).expect(409);
+  assert.deepEqual(calendarVerifications, []);
+  await verify(accepted.id).expect(200, { verified: true });
+  assert.deepEqual(calendarVerifications, [
+    [companyId, accepted.id, linkedBooking],
+  ]);
   await cancel(accepted.id).expect(409);
+  assert.equal(calendarVerifications.length, 1);
   const afterRejected = (
     await read(
       `/entries/postgres/companies/${companyId}/${accepted.id}`,

@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  ConflictException,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -57,6 +58,48 @@ export class CompanyCalendarService {
       );
       throw new BadGatewayException(
         'Company calendar is temporarily unavailable.',
+      );
+    }
+  }
+
+  async verifyBooking(
+    companyId: string,
+    entryId: string,
+    booking: { eventId: string; start: string; end: string },
+  ): Promise<void> {
+    const { calendar, calendarId } = this.requireRoute(companyId);
+    let event: calendar_v3.Schema$Event;
+    try {
+      const result = await calendar.events.get({
+        calendarId,
+        eventId: booking.eventId,
+        fields:
+          'id,status,start,end,etag,recurrence,recurringEventId,extendedProperties(private)',
+      });
+      event = result.data;
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Company calendar verification failed (${safeErrorCode(error)}).`,
+      );
+      throw new BadGatewayException(
+        'Unable to verify the company calendar booking.',
+      );
+    }
+
+    const owner = event.extendedProperties?.private;
+    if (
+      event.id !== booking.eventId ||
+      event.status !== 'confirmed' ||
+      !event.etag?.trim() ||
+      event.recurringEventId ||
+      event.recurrence?.length ||
+      owner?.ecograndCompanyId !== companyId.toLowerCase() ||
+      owner.ecograndEntryId !== entryId ||
+      Date.parse(event.start?.dateTime ?? '') !== Date.parse(booking.start) ||
+      Date.parse(event.end?.dateTime ?? '') !== Date.parse(booking.end)
+    ) {
+      throw new ConflictException(
+        'The Google event does not match this job booking.',
       );
     }
   }

@@ -1,16 +1,19 @@
 import {
   BadGatewayException,
+  ConflictException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { google } from 'googleapis';
 import { CompanyCalendarService } from './company-calendar.service';
 
 const list = jest.fn();
+const get = jest.fn();
+const remove = jest.fn();
 
 jest.mock('googleapis', () => ({
   google: {
     auth: { JWT: jest.fn(() => ({})) },
-    calendar: jest.fn(() => ({ events: { list } })),
+    calendar: jest.fn(() => ({ events: { list, get, delete: remove } })),
   },
 }));
 
@@ -76,6 +79,77 @@ describe('CompanyCalendarService', () => {
       new CompanyCalendarService().listEvents(cut, times),
     ).rejects.toThrow(ServiceUnavailableException);
     expect(list).not.toHaveBeenCalled();
+  });
+
+  const booking = {
+    eventId: 'event-1',
+    start: times.timeMin,
+    end: times.timeMax,
+  };
+  const event = {
+    id: booking.eventId,
+    status: 'confirmed',
+    etag: '"revision"',
+    start: { dateTime: booking.start },
+    end: { dateTime: booking.end },
+    extendedProperties: {
+      private: { ecograndCompanyId: cut, ecograndEntryId: 'job-1' },
+    },
+  };
+
+  it('checks the exact event in the configured company calendar', async () => {
+    process.env[variable] = JSON.stringify({
+      [cut]: config('cut-id'),
+      [air]: config('air-id'),
+    });
+    get.mockResolvedValueOnce({ data: event });
+    await expect(
+      new CompanyCalendarService().verifyBooking(cut, 'job-1', booking),
+    ).resolves.toBeUndefined();
+    expect(get).toHaveBeenCalledWith(
+      expect.objectContaining({
+        calendarId: 'cut-id',
+        eventId: booking.eventId,
+      }),
+    );
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { id: 'another-event' },
+    { etag: undefined },
+    { status: 'cancelled' },
+    { recurringEventId: 'recurring-parent' },
+    { recurrence: ['RRULE:FREQ=DAILY'] },
+    { end: { dateTime: '2026-12-03T00:00:00Z' } },
+    { start: { date: '2026-12-01' } },
+    { extendedProperties: undefined },
+    {
+      extendedProperties: {
+        private: { ecograndCompanyId: air, ecograndEntryId: 'job-1' },
+      },
+    },
+    {
+      extendedProperties: {
+        private: { ecograndCompanyId: cut, ecograndEntryId: 'another-job' },
+      },
+    },
+  ])('rejects an unverified event', async (mismatch) => {
+    process.env[variable] = JSON.stringify({ [cut]: config('cut-id') });
+    get.mockResolvedValueOnce({ data: { ...event, ...mismatch } });
+    await expect(
+      new CompanyCalendarService().verifyBooking(cut, 'job-1', booking),
+    ).rejects.toThrow(ConflictException);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('fails verification when Google cannot return the event', async () => {
+    process.env[variable] = JSON.stringify({ [cut]: config('cut-id') });
+    get.mockRejectedValueOnce(new Error('external data'));
+    await expect(
+      new CompanyCalendarService().verifyBooking(cut, 'job-1', booking),
+    ).rejects.toThrow(BadGatewayException);
+    expect(remove).not.toHaveBeenCalled();
   });
 
   it('reports a provider failure without exposing provider data', async () => {
