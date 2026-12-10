@@ -131,7 +131,7 @@ export function parseOpportunityCreation(body: unknown): OpportunityCreation {
   if (!clientId && !email && !address && !phone) {
     throw new BadRequestException('Provide a client email, address or phone.');
   }
-  const hedges = readObject(record.hedges, 'hedges');
+  const hedges = record.hedges;
   return {
     clientId: clientId || undefined,
     entry: {
@@ -142,25 +142,58 @@ export function parseOpportunityCreation(body: unknown): OpportunityCreation {
         address,
         phone,
         email: email || undefined,
-        jobType: readText(form.jobType, 'job type', true),
-        jobValue: readText(form.jobValue, 'job value', true),
-        desiredBudget:
-          readText(form.desiredBudget, 'desired budget') || undefined,
-        additionalDetails:
-          readText(form.additionalDetails, 'additional details') || undefined,
+        ...parseWorkDetails(form),
       },
-      hedges: Object.fromEntries(
-        Object.keys(hedges)
-          .sort()
-          .map((key) => {
-            if (readText(key, 'hedge name', true) !== key) {
-              throw new BadRequestException('Invalid hedge name.');
-            }
-            return [key, parseHedge(hedges[key])];
-          }),
-      ),
+      hedges: parseHedges(hedges),
       followUpNote:
         readText(record.followUpNote, 'follow-up note') || undefined,
     },
   };
+}
+
+const workFields = [
+  'jobType',
+  'jobValue',
+  'desiredBudget',
+  'additionalDetails',
+];
+
+export function parseOpportunityDetails(body: unknown) {
+  const record = readObject(body, 'opportunity details', [
+    'form',
+    'hedges',
+    'followUpNote',
+  ]);
+  return {
+    form: parseWorkDetails(readObject(record.form, 'work details', workFields)),
+    hedges: parseHedges(record.hedges),
+    followUpNote:
+      record.followUpNote === undefined
+        ? undefined
+        : readText(record.followUpNote, 'follow-up note'),
+  };
+}
+
+function parseWorkDetails(form: Record<string, unknown>) {
+  return {
+    jobType: readText(form.jobType, 'job type', true),
+    jobValue: readText(form.jobValue, 'job value', true),
+    desiredBudget: readText(form.desiredBudget, 'desired budget') || undefined,
+    additionalDetails:
+      readText(form.additionalDetails, 'additional details') || undefined,
+  };
+}
+
+function parseHedges(value: unknown): Record<string, HedgeConfigDto> {
+  const hedges = readObject(value, 'hedges');
+  return Object.fromEntries(
+    Object.keys(hedges)
+      .sort()
+      .map((key) => {
+        if (readText(key, 'hedge name', true) !== key) {
+          throw new BadRequestException('Invalid hedge name.');
+        }
+        return [key, parseHedge(hedges[key])];
+      }),
+  );
 }
