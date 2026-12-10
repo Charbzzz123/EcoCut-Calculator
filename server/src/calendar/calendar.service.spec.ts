@@ -7,6 +7,10 @@ const eventsMock = {
     Promise<{ data: calendar_v3.Schema$Event }>,
     [calendar_v3.Params$Resource$Events$Insert]
   >(),
+  get: jest.fn<
+    Promise<{ data: calendar_v3.Schema$Event }>,
+    [calendar_v3.Params$Resource$Events$Get]
+  >(),
   delete: jest.fn<
     Promise<unknown>,
     [calendar_v3.Params$Resource$Events$Delete]
@@ -68,6 +72,50 @@ describe('CalendarService', () => {
     expect(insertArgs?.requestBody?.summary).toBe('Hedge trim');
     expect(insertArgs?.requestBody?.start?.dateTime).toBe(payload.start);
     expect(created).toEqual({ id: 'evt-1' });
+  });
+
+  it('recovers a keyed booking after the provider accepted it and the response was lost', async () => {
+    const service = new CalendarService();
+    const payload = {
+      summary: 'Booking recovery',
+      start: '2026-03-07T10:00:00Z',
+      end: '2026-03-07T12:00:00Z',
+    };
+    const requestId = '2ce847d1-8f7b-41f8-84b9-dffea68ea9a8';
+    eventsMock.insert.mockRejectedValueOnce(new Error('Connection lost'));
+    await expect(service.createEvent(payload, requestId)).rejects.toThrow(
+      'Connection lost',
+    );
+    const booked = eventsMock.insert.mock.calls[0][0].requestBody!;
+    eventsMock.insert.mockRejectedValueOnce({ response: { status: 409 } });
+    eventsMock.get.mockResolvedValueOnce({ data: booked });
+
+    await expect(service.createEvent(payload, requestId)).resolves.toEqual(
+      booked,
+    );
+    expect(eventsMock.insert.mock.calls[1][0].requestBody?.id).toBe(booked.id);
+    expect(eventsMock.get).toHaveBeenCalledWith({
+      calendarId: 'ecocut-calendar',
+      eventId: booked.id,
+    });
+    expect(eventsMock.delete).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unrelated provider event with the same keyed ID', async () => {
+    const service = new CalendarService();
+    eventsMock.insert.mockRejectedValueOnce({ response: { status: 409 } });
+    eventsMock.get.mockResolvedValueOnce({ data: { status: 'confirmed' } });
+    await expect(
+      service.createEvent(
+        {
+          summary: 'Booking recovery',
+          start: '2026-03-07T10:00:00Z',
+          end: '2026-03-07T12:00:00Z',
+        },
+        '2ce847d1-8f7b-41f8-84b9-dffea68ea9a8',
+      ),
+    ).rejects.toThrow('needs review');
+    expect(eventsMock.delete).not.toHaveBeenCalled();
   });
 
   it('does not log calendar event content or identifiers', async () => {

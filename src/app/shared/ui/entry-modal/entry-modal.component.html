@@ -4,10 +4,15 @@
       type="button"
       class="modal-backdrop__scrim"
       aria-label="Close dialog"
+      tabindex="-1"
+      [disabled]="saving"
       (click)="closeModal()"
     ></button>
     <div
+      #dialogShell
       class="modal-shell"
+      tabindex="-1"
+      (keydown)="handleDialogKeydown($event)"
       [class.modal-shell--closing]="modalClosing()"
       role="dialog"
       aria-modal="true"
@@ -19,12 +24,23 @@
           <h2>{{ headlineText }}</h2>
           <span class="modal-subcopy">{{ subcopyText }}</span>
         </div>
-        <button type="button" class="icon-btn" (click)="closeModal()" aria-label="Close dialog">
+        <button
+          type="button"
+          class="icon-btn"
+          [disabled]="saving"
+          (click)="closeModal()"
+          aria-label="Close dialog"
+        >
           &times;
         </button>
       </header>
 
-      <form class="content" [formGroup]="form" (ngSubmit)="submitEntry()">
+      <form
+        class="content"
+        [attr.inert]="savePending ? '' : null"
+        [formGroup]="form"
+        (ngSubmit)="submitEntry()"
+      >
         @if (scheduleOnly) {
           <fieldset class="acceptance-scheduling">
             <legend>When should we schedule this job?</legend>
@@ -139,6 +155,18 @@
           (dismiss)="closeModal()"
         ></app-entry-modal-footer>
       </form>
+      @if (savePending) {
+        <div class="content">
+          @if (saveError) {
+            <p class="required-fields-banner" role="alert">{{ saveError }}</p>
+            <button #retryButton type="button" class="primary" (click)="retrySave.emit()">
+              Retry save
+            </button>
+          } @else {
+            <p role="status">Saving entry…</p>
+          }
+        </div>
+      }
     </div>
   </div>
 }

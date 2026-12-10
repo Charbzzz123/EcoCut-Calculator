@@ -13,10 +13,7 @@ describe('FinancesShellComponent', () => {
     getUsage = vi.fn().mockResolvedValue(mockUsage());
     await TestBed.configureTestingModule({
       imports: [FinancesShellComponent],
-      providers: [
-        { provide: AddressLookupService, useValue: { getUsage } },
-        provideRouter([]),
-      ],
+      providers: [{ provide: AddressLookupService, useValue: { getUsage } }, provideRouter([])],
     }).compileComponents();
 
     fixture = TestBed.createComponent(FinancesShellComponent);
@@ -27,7 +24,7 @@ describe('FinancesShellComponent', () => {
 
   it('shows monthly counts, cap status, estimate, and the always-on pause rule', () => {
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('h1')?.textContent).toContain('Address usage');
+    expect(element.querySelector('h1')?.textContent).toContain('Finance');
     expect(element.textContent).toMatch(/750\s*of 1,000 attempts/);
     expect(element.textContent).toMatch(/250\s*of 1,000 attempts/);
     expect(element.textContent).toContain('Usage is approaching a monthly cap');
@@ -44,13 +41,18 @@ describe('FinancesShellComponent', () => {
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Could not refresh usage. Showing the last saved snapshot.');
+    expect(element.textContent).toContain(
+      'Could not refresh usage. Showing the last saved snapshot.',
+    );
     expect(element.textContent).toMatch(/750\s*of 1,000 attempts/);
   });
 
   it('shows a retry action when the first usage request fails', async () => {
     fixture.destroy();
-    getUsage.mockReset().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(mockUsage());
+    getUsage
+      .mockReset()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(mockUsage());
     fixture = TestBed.createComponent(FinancesShellComponent);
     fixture.detectChanges();
     await fixture.whenStable();

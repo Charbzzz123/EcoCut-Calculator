@@ -1,3 +1,25 @@
+.clients-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.clients-add-entry {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--border-accent-soft);
+  border-radius: 999px;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.clients-add-entry:hover {
+  border-color: var(--accent-primary);
+}
+
 .clients-shell {
   display: flex;
   flex-direction: column;

@@ -95,8 +95,11 @@ export class EntryRepositoryService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiBaseUrl}/entries`;
 
-  async create(payload: EntryModalPayload): Promise<StoredEntry> {
-    return firstValueFrom(this.http.post<StoredEntry>(this.baseUrl, payload));
+  async create(payload: EntryModalPayload, requestId?: string): Promise<StoredEntry> {
+    const options = requestId
+      ? { headers: { 'Idempotency-Key': requestId }, timeout: 20_000 }
+      : undefined;
+    return firstValueFrom(this.http.post<StoredEntry>(this.baseUrl, payload, options));
   }
 
   async updateEntry(entryId: string, payload: EntryModalPayload): Promise<StoredEntry> {

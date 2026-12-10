@@ -14,6 +14,7 @@ import type { ClientsLoadState } from './clients.types.js';
 export class ClientsRosterComponent {
   @Input({ required: true }) loadState: ClientsLoadState = 'loading';
   @Input({ required: true }) clients: ClientSummary[] = [];
+  @Input() searchActive = false;
   @Input({ required: true }) trackByClient!: (index: number, client: ClientSummary) => string;
   @Output() selectClient = new EventEmitter<ClientSummary>();
   @Output() reload = new EventEmitter<void>();

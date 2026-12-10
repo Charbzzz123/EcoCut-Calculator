@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   Param,
   Patch,
   Post,
@@ -18,8 +19,11 @@ export class CalendarController {
   constructor(private readonly calendarService: CalendarService) {}
 
   @Post('events')
-  createEvent(@Body() body: CreateCalendarEventDto) {
-    return this.calendarService.createEvent(body);
+  createEvent(
+    @Body() body: CreateCalendarEventDto,
+    @Headers('idempotency-key') requestId?: string,
+  ) {
+    return this.calendarService.createEvent(body, requestId);
   }
 
   @Get('events')

@@ -213,12 +213,15 @@ Scope approved for phased work. Keep the existing pre-tenant task order for prod
 
 ### UX findings from the December 7 walkthrough
 
-These are candidates for the first-release review in PROD-7A.
+These are local UX checks for the first-release review in PROD-7B.
 
 | ID | Priority | Reproduction and expected behavior |
 | --- | --- | --- |
-| UX-14 | P1 | At 320 px, Broadcast’s fixed Live Audience Snapshot overlays Step 1 filters. Keep the audience counts reachable while ensuring filters and actions stay visible and can receive touch and keyboard input at narrow widths. |
-| UX-15 | P2 | Open Client Book with an empty database and a blank search. It says “No clients match that search yet.” Give a fresh book a clear add-entry path. Use the no-match message when a search finds zero results. At narrow widths, keep the search and list easy to reach beneath the summary cards. |
+| UX-14 | P1 | Broadcast’s audience counts now sit in the page flow on narrow screens. The 320 px browser check selects an audience filter with the counts present. |
+| UX-15 | P2 | Client Book now puts Add entry, search and the roster before summary cards. A blank book and a search with zero matches have separate messages. |
+| UX-16 | P1 | Dashboard Add Entry retains the draft after a failed response. An in-page retry keeps the booking and entry identifiers and issues no calendar delete. Browser tests simulate a lost calendar response and CRM failures before and after persistence. Live Google verification remains open. |
+| UX-17 | P1 | Add Entry moves focus into the dialog, keeps keyboard navigation inside, confirms discarding dirty drafts on Escape and restores focus to Add Entry. |
+| UX-18 | P2 | Dashboard actions precede clearly labeled sample figures. The three planned shortcuts are visible and inactive, Chats describes its read-only flow, and Finance separates demos from usage limits. |
 
 | Step   | Task                                               | Owner | Notes                                                                                                                                                                                                                                                                                              |
 | ------ | -------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

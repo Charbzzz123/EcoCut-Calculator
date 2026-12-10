@@ -19,6 +19,15 @@
   overflow: hidden;
 }
 
+.home-actions > summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.sample-caption {
+  color: var(--text-muted);
+}
+
 .home-hero::before {
   content: '';
   position: absolute;
@@ -45,7 +54,7 @@
 
 .hero-copy {
   flex: 1 1 320px;
-  min-width: 260px;
+  min-width: 0;
   max-width: 540px;
 }
 

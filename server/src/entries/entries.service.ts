@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   Injectable,
   Inject,
@@ -41,6 +42,7 @@ import type {
 export class EntriesService implements OnModuleInit {
   private readonly logger = new Logger(EntriesService.name);
   private entries: StoredEntry[] = [];
+  private readonly pendingCreationWrites = new Map<string, Promise<void>>();
   private clients = new Map<string, ClientSummary>();
 
   constructor(
@@ -74,11 +76,60 @@ export class EntriesService implements OnModuleInit {
     this.rebuildClientSummaries();
   }
 
-  async createEntry(payload: CreateEntryDto): Promise<StoredEntry> {
-    const created = buildNewEntry(payload);
+  async createEntry(
+    payload: CreateEntryDto,
+    requestId?: string,
+  ): Promise<StoredEntry> {
+    if (
+      requestId !== undefined &&
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+        requestId,
+      )
+    ) {
+      throw new BadRequestException('Invalid idempotency key.');
+    }
+    const existing =
+      requestId && this.entries.find((entry) => entry.id === requestId);
+    if (existing) {
+      const { form, hedges, calendar, variant, execution, followUpNote } =
+        existing;
+      const comparable = {
+        form,
+        hedges,
+        calendar,
+        variant,
+        execution,
+        followUpNote,
+      };
+      const requested = {
+        form: payload.form,
+        hedges: payload.hedges,
+        calendar: payload.calendar,
+        variant: payload.variant,
+        execution: payload.execution,
+        followUpNote: payload.followUpNote,
+      };
+      if (!isDeepStrictEqual(comparable, requested)) {
+        throw new ConflictException(
+          'The idempotency key is already associated with a different entry.',
+        );
+      }
+      await this.pendingCreationWrites.get(existing.id);
+      return existing;
+    }
+    const created = buildNewEntry(payload, requestId);
     this.entries.push(created);
+    try {
+      const write = this.repository.saveEntries(this.entries);
+      if (requestId) this.pendingCreationWrites.set(requestId, write);
+      await write;
+    } catch (error) {
+      this.entries = this.entries.filter((entry) => entry !== created);
+      throw error;
+    } finally {
+      if (requestId) this.pendingCreationWrites.delete(requestId);
+    }
     this.upsertClientSummary(created);
-    await this.repository.saveEntries(this.entries);
     await this.syncClientContactFromEntry(created, 'entries-create');
     return created;
   }

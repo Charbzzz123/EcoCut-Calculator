@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment.js';
 import { AddressLookupService } from '@shared/domain/address/address-lookup.service.js';
@@ -24,7 +31,7 @@ const USD_FORMAT = new Intl.NumberFormat('en-US', { style: 'currency', currency:
 })
 export class FinancesShellComponent implements OnInit {
   private readonly addressLookup = inject(AddressLookupService);
-  protected readonly showContracts = !environment.production;
+  protected readonly showFinanceDemos = !environment.production;
   private requestInFlight = false;
 
   readonly usage = signal<AddressUsageSnapshot | null>(null);

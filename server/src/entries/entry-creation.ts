@@ -14,14 +14,17 @@ type NewEntry = StoredEntry & {
   acceptedAt: string | null;
 };
 
-export function buildNewEntry(payload: CreateEntryDto): NewEntry {
+export function buildNewEntry(
+  payload: CreateEntryDto,
+  id: string = randomUUID(),
+): NewEntry {
   const createdAt = new Date().toISOString();
   const clientNameSnapshot = resolveClientName(payload.form);
   const salesStatus: SalesStatus =
     payload.variant === 'customer' ? 'accepted' : 'open';
   return {
     ...payload,
-    id: randomUUID(),
+    id,
     createdAt,
     clientNameSnapshot,
     displayLabel: buildJobDisplayLabel(

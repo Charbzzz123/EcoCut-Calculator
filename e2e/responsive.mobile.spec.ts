@@ -107,3 +107,12 @@ test('mobile Finance usage cards fit the screen and keep refresh usable', async 
     await page.locator('body').evaluate((element) => element.clientWidth),
   );
 });
+
+test('broadcast audience counts remain in the page flow at 320 pixels', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/communications/broadcast');
+  const snapshot = page.getByRole('complementary', { name: 'Selection snapshot' });
+  await expect(snapshot).toHaveCSS('position', 'static');
+  await page.getByRole('checkbox', { name: 'Email only' }).check();
+  await expect(page.getByRole('checkbox', { name: 'Email only' })).toBeChecked();
+});

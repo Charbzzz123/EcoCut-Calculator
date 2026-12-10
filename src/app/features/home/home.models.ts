@@ -29,6 +29,7 @@ export interface QuickAction {
   description: string;
   icon: string;
   command: QuickActionCommand;
+  planned?: boolean;
 }
 
 export interface WeeklyHourSummary {
@@ -38,5 +39,3 @@ export interface WeeklyHourSummary {
   amount: string;
   role?: string;
 }
-
-

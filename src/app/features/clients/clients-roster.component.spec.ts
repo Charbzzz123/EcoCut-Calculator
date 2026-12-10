@@ -73,7 +73,7 @@ describe('ClientsRosterComponent', () => {
     fixture.componentRef.setInput('clients', []);
     fixture.detectChanges();
     const empty = fixture.nativeElement.querySelector('.clients-roster__state--empty');
-    expect(empty?.textContent).toContain('No clients match');
+    expect(empty?.textContent).toContain('Your client book is empty');
   });
 
   it('shows loading state copy', () => {
