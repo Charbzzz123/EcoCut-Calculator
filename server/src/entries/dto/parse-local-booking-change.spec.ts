@@ -1,15 +1,18 @@
 import { BadRequestException } from '@nestjs/common';
-import { parseLocalReschedule } from './parse-local-reschedule';
+import { parseLocalBookingChange } from './parse-local-booking-change';
 
 const window = {
   start: '2099-06-10T14:00:00Z',
   end: '2099-06-10T15:00:00Z',
 };
 
-describe('parseLocalReschedule', () => {
+describe('parseLocalBookingChange', () => {
   it('preserves a revision beyond JavaScript integer precision', () => {
     expect(
-      parseLocalReschedule({ ...window, expectedRevision: '9007199254740993' }),
+      parseLocalBookingChange({
+        ...window,
+        expectedRevision: '9007199254740993',
+      }),
     ).toEqual({
       expectedRevision: '9007199254740993',
       booking: {
@@ -27,9 +30,9 @@ describe('parseLocalReschedule', () => {
     { expectedRevision: '01' },
     { expectedRevision: '9223372036854775808' },
     { expectedRevision: '0', eventId: 'external' },
-  ])('rejects invalid rescheduling input (%j)', (patch) => {
+  ])('rejects invalid booking changes (%j)', (patch) => {
     expect(() =>
-      parseLocalReschedule(patch && { ...window, ...patch }),
+      parseLocalBookingChange(patch && { ...window, ...patch }),
     ).toThrow(BadRequestException);
   });
 });

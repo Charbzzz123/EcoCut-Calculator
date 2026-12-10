@@ -98,27 +98,38 @@ export function recordPostgresJobBooking(
   pool: Pool,
   scope: CompanyScope,
   entryId: string,
+  expectedRevision: string,
   booking: Pick<EntryCalendarDto, 'start' | 'end'>,
 ) {
   const { companyId } = scope;
   return withOwnerCompanyTransaction(pool, scope, 'write', async (client) => {
     const entry = await findPostgresEntry(client, companyId, entryId);
-    const { calendar, execution } = entry;
-    if (calendar) {
-      if (
-        !calendar.eventId &&
-        calendar.start === booking.start &&
-        calendar.end === booking.end
-      ) {
-        return toEntry(entry);
-      }
-      throw new ConflictException('This job already has a booking.');
-    }
     if (entry.sales_status !== 'accepted') {
       throw new ConflictException(
         'Accept the opportunity before booking the job.',
       );
     }
+    const { calendar, revision } = await readBookingState(
+      client,
+      companyId,
+      entryId,
+    );
+    const alreadyBooked =
+      calendar &&
+      !calendar.eventId &&
+      calendar.start === booking.start &&
+      calendar.end === booking.end &&
+      BigInt(revision) === BigInt(expectedRevision) + 1n;
+    if (alreadyBooked) return toEntry(entry);
+    if (revision !== expectedRevision) {
+      throw new ConflictException(
+        'The booking changed. Refresh before choosing a time.',
+      );
+    }
+    if (calendar) {
+      throw new ConflictException('This job already has a booking.');
+    }
+    const { execution } = entry;
     if (execution?.status === 'running' || execution?.status === 'completed') {
       throw new ConflictException(
         'Jobs with active or completed work cannot be booked.',
@@ -128,8 +139,9 @@ export function recordPostgresJobBooking(
     const update = await client.query(
       `UPDATE crm_entries.jobs SET calendar = $3
        WHERE company_id = $1 AND opportunity_id = $2 AND calendar IS NULL
-         AND $4::timestamptz > statement_timestamp()`,
-      [companyId, entryId, booking, booking.start],
+         AND $4::timestamptz > statement_timestamp()
+         AND calendar_revision = $5::bigint`,
+      [companyId, entryId, booking, booking.start, expectedRevision],
     );
     if (update.rowCount !== 1) {
       throw new ConflictException(
