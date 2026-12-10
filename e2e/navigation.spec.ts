@@ -53,10 +53,13 @@ test('planned shortcuts stay visible, and keyboard focus stays in the entry dial
   }
   await expect(page.getByText('$5,240')).toBeHidden();
   const add = page.getByRole('button', { name: 'Add Entry' });
+  const warmLead = page.getByRole('button', { name: 'Warm Lead' });
   await add.focus();
   await page.keyboard.press('Enter');
+  await expect(add).toHaveAttribute('aria-expanded', 'true');
+  await expect(warmLead).toBeVisible();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Warm Lead' })).toBeFocused();
+  await expect(warmLead).toBeFocused();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeFocused();
