@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -15,6 +16,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Pool } from 'pg';
+import { CompanyCalendarService } from '../calendar/company-calendar.service';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { parsePageQuery } from '../postgres/pagination';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
@@ -29,6 +31,7 @@ import { listPostgresEntries, readPostgresEntry } from './postgres-entries';
 export class PostgresEntriesController {
   constructor(
     private readonly verifier: EntraTokenVerifier,
+    private readonly calendars: CompanyCalendarService,
     @Inject(SYNTHETIC_POSTGRES_POOL) private readonly pool: Pool | null,
   ) {}
 
@@ -131,6 +134,36 @@ export class PostgresEntriesController {
       entryId,
       target,
     );
+  }
+
+  @Get(':entryId/calendar/verification')
+  async verifyBooking(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!entryId || entryId.includes('\0')) {
+      throw new BadRequestException('Invalid entry ID.');
+    }
+    const entry = await readPostgresEntry(
+      this.pool,
+      { ...identity, companyId },
+      entryId,
+    );
+    const booking = entry.calendar;
+    if (!booking?.eventId) {
+      throw new ConflictException(
+        'This job has no linked Google Calendar booking.',
+      );
+    }
+    await this.calendars.verifyBooking(companyId, entryId, {
+      eventId: booking.eventId,
+      start: booking.start,
+      end: booking.end,
+    });
+    return { verified: true };
   }
 
   @Delete(':entryId/calendar')

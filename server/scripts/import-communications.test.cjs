@@ -355,6 +355,7 @@ test(
             CompanyCalendarService,
           } = require('../src/calendar/company-calendar.service');
           const calendarRequests = [];
+          const calendarVerifications = [];
           const request = require('supertest');
           const { generateKeyPair, SignJWT } = await import('jose');
           const { publicKey, privateKey } = await generateKeyPair('RS256');
@@ -464,6 +465,9 @@ test(
                 listEvents: async (...args) => {
                   calendarRequests.push(args);
                   return [];
+                },
+                verifyBooking: async (...args) => {
+                  calendarVerifications.push(args);
                 },
               })
               .overrideProvider(EntraTokenVerifier)
@@ -2359,6 +2363,7 @@ test(
                   wrongAudienceToken,
                   otherCompanyId,
                   importedClient: entries.clients[0],
+                  calendarVerifications,
                   pool,
                 }),
             );
