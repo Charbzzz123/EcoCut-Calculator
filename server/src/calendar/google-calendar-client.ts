@@ -6,12 +6,13 @@ const CALENDAR_SCOPES = ['https://www.googleapis.com/auth/calendar'];
 
 export function createGoogleCalendar(
   config: CalendarConfig,
+  scopes = CALENDAR_SCOPES,
 ): calendar_v3.Calendar {
   const privateKey = config.credentials.private_key.replace(/\\n/g, '\n');
   const auth = new google.auth.JWT({
     email: config.credentials.client_email,
     key: privateKey,
-    scopes: CALENDAR_SCOPES,
+    scopes,
   });
 
   return google.calendar({ version: 'v3', auth });
