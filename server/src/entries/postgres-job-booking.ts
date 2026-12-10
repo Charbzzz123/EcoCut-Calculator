@@ -144,12 +144,25 @@ export function cancelPostgresJobBooking(
   pool: Pool,
   scope: CompanyScope,
   entryId: string,
+  expectedRevision: string,
 ) {
   const { companyId } = scope;
   return withOwnerCompanyTransaction(pool, scope, 'write', async (client) => {
+    const { calendar, revision } = await readBookingState(
+      client,
+      companyId,
+      entryId,
+    );
+    const alreadyCancelled =
+      !calendar && BigInt(revision) === BigInt(expectedRevision) + 1n;
+    if (revision !== expectedRevision && !alreadyCancelled) {
+      throw new ConflictException(
+        'The booking changed. Refresh before cancelling.',
+      );
+    }
     const entry = await findPostgresEntry(client, companyId, entryId);
-    const { calendar, execution } = entry;
     if (!calendar) return toEntry(entry);
+    const { execution } = entry;
     if (calendar.eventId) {
       throw new ConflictException(
         'This booking is linked to a calendar provider.',
@@ -164,10 +177,11 @@ export function cancelPostgresJobBooking(
     const result = await client.query(
       `UPDATE crm_entries.jobs SET calendar = NULL
        WHERE company_id = $1 AND opportunity_id = $2 AND calendar = $3
+         AND calendar_revision = $4::bigint
          AND (calendar->>'start')::timestamptz > statement_timestamp()
          AND (execution->>'status') IS DISTINCT FROM 'running'
          AND (execution->>'status') IS DISTINCT FROM 'completed'`,
-      [companyId, entryId, calendar],
+      [companyId, entryId, calendar, expectedRevision],
     );
     if (result.rowCount !== 1) {
       throw new ConflictException(

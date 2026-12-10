@@ -40,6 +40,7 @@ import {
   recordPostgresJobBooking,
   reschedulePostgresJobBooking,
 } from './postgres-job-booking';
+import { parseBookingRevision } from './dto/parse-booking-revision';
 import { parseLocalBooking } from './dto/parse-local-booking';
 import { parseLocalReschedule } from './dto/parse-local-reschedule';
 import { listPostgresEntries, readPostgresEntry } from './postgres-entries';
@@ -311,6 +312,7 @@ export class PostgresEntriesController {
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
     @Param('entryId') entryId: string,
+    @Query('expectedRevision') expectedRevision: unknown,
   ) {
     const identity = await this.verifier.verifyAuthorization(authorization);
     if (!this.pool) throw new ServiceUnavailableException();
@@ -321,6 +323,7 @@ export class PostgresEntriesController {
       this.pool,
       { ...identity, companyId },
       entryId,
+      parseBookingRevision(expectedRevision),
     );
   }
 
