@@ -4,6 +4,7 @@ const request = require('supertest');
 const {
   verifyBookingConfirmation,
 } = require('./verify-booking-confirmation.cjs');
+const { verifyLocalCalendar } = require('./verify-local-calendar.cjs');
 
 async function verifyOpportunityCreation({
   app,
@@ -16,6 +17,7 @@ async function verifyOpportunityCreation({
   otherCompanyId,
   importedClient,
   calendarVerifications,
+  calendarRequests,
   calendarFixture,
   issueToken,
   pool,
@@ -1064,6 +1066,23 @@ async function verifyOpportunityCreation({
   const crewBooking = (await readBooking().expect(200)).body;
   await move(crewBooking.revision, movedWindow).expect(409);
   await readBooking().expect(200, crewBooking);
+
+  await verifyLocalCalendar({
+    app,
+    admin,
+    companyId,
+    otherCompanyId,
+    ownerId,
+    ownerToken,
+    unknownToken,
+    calendarRequests,
+    createJob: async (company) =>
+      (
+        await post(ownerToken, company, randomUUID())
+          .send({ ...body, variant: 'customer' })
+          .expect(201)
+      ).body.id,
+  });
 }
 
 module.exports = { verifyOpportunityCreation };
