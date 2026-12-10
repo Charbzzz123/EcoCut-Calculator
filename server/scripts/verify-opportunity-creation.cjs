@@ -766,6 +766,17 @@ async function verifyOpportunityCreation({
     await read(contactPath(companyId, lead.clientId)).expect(200)
   ).body;
   assert.equal(editedContact.email, updatedEmail);
+  const searchCurrent = (q) =>
+    read(`/clients/postgres/companies/${companyId}`).query({ q });
+  assert.deepEqual(
+    (await searchCurrent(original.email).expect(200)).body.records,
+    [],
+  );
+  const updatedSearch = (await searchCurrent(updatedEmail).expect(200)).body;
+  assert.deepEqual(
+    updatedSearch.records.map(({ clientId }) => clientId),
+    [lead.clientId],
+  );
   assert.deepEqual(editedContact.history, original.history);
   assert.equal(editedContact.jobsCount, original.jobsCount);
   const otherContact = (
@@ -781,6 +792,12 @@ async function verifyOpportunityCreation({
   assert.equal(matched.clientId, lead.clientId);
   const reassignedAddress = (await submit(body).expect(201)).body;
   assert.notEqual(reassignedAddress.clientId, lead.clientId);
+  const oldContactSearch = (await searchCurrent(original.email).expect(200))
+    .body;
+  assert.deepEqual(
+    oldContactSearch.records.map(({ clientId }) => clientId),
+    [reassignedAddress.clientId],
+  );
   const reused = (await submit(body).expect(201)).body;
   assert.equal(reused.clientId, reassignedAddress.clientId);
   const legacy = await admin.query(

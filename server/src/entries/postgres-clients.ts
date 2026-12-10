@@ -80,7 +80,7 @@ function toClientSummary(row: ClientRow): ClientSummary {
 export function listPostgresClients(
   pool: Pool,
   scope: CompanyScope,
-  page: PageQuery,
+  page: PageQuery & { term: string | null; digits: string | null },
 ) {
   return withOwnerCompanyTransaction(pool, scope, 'read', async (client) => {
     const { rows } = await client.query<ClientRow>(
@@ -89,12 +89,23 @@ export function listPostgresClients(
          SELECT company_id, id, contact
          FROM crm_entries.clients
          WHERE company_id = $1 AND ($2::text IS NULL OR id > $2)
+           AND (
+             $4::text IS NULL
+             OR strpos(lower(concat_ws(' ', contact->>'firstName', contact->>'lastName')), lower($4)) > 0
+             OR strpos(lower(contact->>'address'), lower($4)) > 0
+             OR strpos(lower(contact->>'phone'), lower($4)) > 0
+             OR strpos(lower(contact->>'email'), lower($4)) > 0
+             OR ($5::text IS NOT NULL AND (
+               strpos(regexp_replace(contact->>'phone', '[^0-9]', '', 'g'), $5) > 0
+               OR strpos(regexp_replace(contact->>'email', '[^0-9]', '', 'g'), $5) > 0
+             ))
+           )
          ORDER BY id
          LIMIT $3
        ) AS client
        ${clientRollup}
        ORDER BY client.id`,
-      [scope.companyId, page.after, page.limit + 1],
+      [scope.companyId, page.after, page.limit + 1, page.term, page.digits],
     );
     const records = rows.slice(0, page.limit).map(toClientSummary);
     return {
