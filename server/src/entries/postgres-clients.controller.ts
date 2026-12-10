@@ -15,10 +15,8 @@ import type { Pool } from 'pg';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { parsePageQuery } from '../postgres/pagination';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
-import {
-  parseClientContactPatch,
-  updatePostgresClientContact,
-} from './postgres-client-contact';
+import { parseClientContactPatch } from './dto/parse-client-contact';
+import { updatePostgresClientContact } from './postgres-client-contact';
 import { parseClientSearch } from './dto/parse-client-search';
 import { listPostgresClients, readPostgresClient } from './postgres-clients';
 

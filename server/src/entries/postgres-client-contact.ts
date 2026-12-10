@@ -8,48 +8,8 @@ import {
   type CompanyScope,
   withOwnerCompanyTransaction,
 } from '../postgres/company-transaction';
-import type { EntryFormDto } from './dto/create-entry.dto';
+import type { ClientContact } from './dto/parse-client-contact';
 import { legacyClientKey } from './entry-creation';
-
-const fieldLimits = {
-  firstName: 120,
-  lastName: 120,
-  address: 512,
-  phone: 64,
-  email: 254,
-};
-type ContactField = keyof typeof fieldLimits;
-type ClientContact = Pick<EntryFormDto, ContactField>;
-
-export function parseClientContactPatch(body: unknown): Partial<ClientContact> {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    throw new BadRequestException('Provide a contact object.');
-  }
-  const fields = Object.entries(body);
-  if (!fields.length) throw new BadRequestException('Provide a contact field.');
-
-  const patch: Partial<ClientContact> = {};
-  for (const [name, raw] of fields) {
-    if (!Object.hasOwn(fieldLimits, name)) {
-      throw new BadRequestException('Unexpected contact field.');
-    }
-    const field = name as ContactField;
-    if (typeof raw !== 'string' || /[\p{Cc}\p{Surrogate}]/u.test(raw)) {
-      throw new BadRequestException('Invalid contact value.');
-    }
-    const value = raw.trim();
-    if (
-      value.length > fieldLimits[field] ||
-      ((field === 'firstName' || field === 'lastName') && !value) ||
-      (field === 'email' && value && !/^[^\s@]+@[^\s@]+$/.test(value)) ||
-      (field === 'phone' && value && !/\d/.test(value))
-    ) {
-      throw new BadRequestException('Invalid contact value.');
-    }
-    patch[field] = value;
-  }
-  return patch;
-}
 
 export function updatePostgresClientContact(
   pool: Pool,
