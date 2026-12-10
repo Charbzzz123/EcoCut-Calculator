@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const request = require('supertest');
+const {
+  verifyBookingConfirmation,
+} = require('./verify-booking-confirmation.cjs');
 
 async function verifyOpportunityCreation({
   app,
@@ -13,6 +16,8 @@ async function verifyOpportunityCreation({
   otherCompanyId,
   importedClient,
   calendarVerifications,
+  calendarFixture,
+  issueToken,
   pool,
 }) {
   const companyId = scope.companyId;
@@ -446,6 +451,20 @@ async function verifyOpportunityCreation({
     ).expect(200)
   ).body;
   assert.deepEqual(afterRejected.calendar, linkedBooking);
+  await verifyBookingConfirmation({
+    app,
+    admin,
+    scope,
+    ownerId,
+    ownerToken,
+    otherCompanyId,
+    issueToken,
+    entryId: accepted.id,
+    unrelatedEntryId: lead.id,
+    booking: linkedBooking,
+    setBooking,
+    calendarFixture,
+  });
 
   await setBooking(future);
   await admin.query(

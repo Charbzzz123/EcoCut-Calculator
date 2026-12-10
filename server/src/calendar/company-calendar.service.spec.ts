@@ -105,7 +105,7 @@ describe('CompanyCalendarService', () => {
     get.mockResolvedValueOnce({ data: event });
     await expect(
       new CompanyCalendarService().verifyBooking(cut, 'job-1', booking),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ calendarId: 'cut-id', etag: event.etag });
     expect(get).toHaveBeenCalledWith(
       expect.objectContaining({
         calendarId: 'cut-id',

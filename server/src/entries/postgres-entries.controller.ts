@@ -24,6 +24,10 @@ import { SALES_STATUSES } from './dto/create-entry.dto';
 import { parseOpportunityCreation } from './dto/parse-opportunity-creation';
 import { changePostgresOpportunityStatus } from './postgres-opportunity-status';
 import { createPostgresOpportunity } from './postgres-opportunity-creation';
+import {
+  confirmGoogleBookingCancellation,
+  previewGoogleBookingCancellation,
+} from './postgres-google-booking-cancellation';
 import { cancelPostgresJobBooking } from './postgres-job-booking';
 import { listPostgresEntries, readPostgresEntry } from './postgres-entries';
 
@@ -164,6 +168,47 @@ export class PostgresEntriesController {
       end: booking.end,
     });
     return { verified: true };
+  }
+
+  @Post(':entryId/calendar/cancellation-requests')
+  async previewBookingCancellation(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!entryId || entryId.includes('\0')) {
+      throw new BadRequestException('Invalid entry ID.');
+    }
+    return previewGoogleBookingCancellation(
+      this.pool,
+      { ...identity, companyId },
+      entryId,
+      this.calendars,
+    );
+  }
+
+  @Post(':entryId/calendar/cancellation-requests/:requestId/confirm')
+  @HttpCode(200)
+  async confirmBookingCancellation(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('entryId') entryId: string,
+    @Param('requestId', new ParseUUIDPipe({ version: '4' })) requestId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!entryId || entryId.includes('\0')) {
+      throw new BadRequestException('Invalid entry ID.');
+    }
+    return confirmGoogleBookingCancellation(
+      this.pool,
+      { ...identity, companyId },
+      entryId,
+      requestId,
+      this.calendars,
+    );
   }
 
   @Delete(':entryId/calendar')
