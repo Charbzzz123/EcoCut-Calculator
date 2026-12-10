@@ -1,5 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import {
   type CompanyScope,
@@ -34,7 +34,8 @@ async function resolveClient(
     id: string;
     contact: Pick<EntryFormDto, 'firstName' | 'lastName'>;
   }>(
-    'SELECT id, contact FROM crm_entries.clients WHERE company_id = $1 AND legacy_key = $2',
+    `SELECT id, contact FROM crm_entries.clients
+     WHERE company_id = $1 AND COALESCE(contact_match_override, legacy_key) = $2`,
     [companyId, legacyKey],
   );
   const match = existing.rows[0];
@@ -50,16 +51,26 @@ async function resolveClient(
     return match.id;
   }
 
-  const id = sha256(legacyKey);
+  // Legacy links retain the original key even after the current contact changes.
+  const historical = await db.query(
+    'SELECT 1 FROM crm_entries.clients WHERE company_id = $1 AND legacy_key = $2',
+    [companyId, legacyKey],
+  );
+  const id = historical.rowCount
+    ? randomBytes(32).toString('hex')
+    : sha256(legacyKey);
+  const importKey = historical.rowCount ? `local:${id}` : legacyKey;
   const { firstName, lastName, address, phone, email = '' } = form;
   try {
     await db.query(
-      'INSERT INTO crm_entries.clients (company_id, id, legacy_key, contact) VALUES ($1, $2, $3, $4)',
+      `INSERT INTO crm_entries.clients (company_id, id, legacy_key, contact, contact_match_override)
+       VALUES ($1, $2, $3, $4, $5)`,
       [
         companyId,
         id,
-        legacyKey,
+        importKey,
         { firstName, lastName, address, phone, email },
+        historical.rowCount ? legacyKey : null,
       ],
     );
   } catch (error: unknown) {
