@@ -240,6 +240,7 @@ test(
         '015_accept_opportunities.sql',
         '016_opportunity_sales_outcomes.sql',
         '017_cancel_local_job_bookings.sql',
+        '018_confirm_google_booking_cancellation.sql',
       ]) {
         await admin.query(
           readFileSync(
@@ -356,6 +357,11 @@ test(
           } = require('../src/calendar/company-calendar.service');
           const calendarRequests = [];
           const calendarVerifications = [];
+          const calendarFixture = {
+            revision: { calendarId: 'fixture-calendar', etag: 'v1' },
+            error: null,
+            beforeReply: null,
+          };
           const request = require('supertest');
           const { generateKeyPair, SignJWT } = await import('jose');
           const { publicKey, privateKey } = await generateKeyPair('RS256');
@@ -468,6 +474,9 @@ test(
                 },
                 verifyBooking: async (...args) => {
                   calendarVerifications.push(args);
+                  if (calendarFixture.error) throw calendarFixture.error;
+                  await calendarFixture.beforeReply?.();
+                  return calendarFixture.revision;
                 },
               })
               .overrideProvider(EntraTokenVerifier)
@@ -2364,6 +2373,8 @@ test(
                   otherCompanyId,
                   importedClient: entries.clients[0],
                   calendarVerifications,
+                  calendarFixture,
+                  issueToken,
                   pool,
                 }),
             );
