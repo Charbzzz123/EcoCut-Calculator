@@ -4,12 +4,14 @@ import { InteractionRequiredAuthError } from '@azure/msal-browser';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthProofService } from './auth-proof.service';
+import { LocalBookingsTestComponent } from './local-bookings-test.component';
 
-type AuthTestState = 'checking' | 'signed-out' | 'verifying' | 'verified' | 'error';
+type AuthTestState = 'checking' | 'signed-out' | 'verifying' | 'verified' | 'signing-out' | 'error';
 
 @Component({
   selector: 'app-auth-test',
   standalone: true,
+  imports: [LocalBookingsTestComponent],
   templateUrl: './auth-test.component.html',
   styleUrl: './auth-test.component.scss',
 })
@@ -58,6 +60,7 @@ export class AuthTestComponent implements OnInit {
   }
 
   signOut(): void {
+    this.state.set('signing-out');
     this.msal.logoutRedirect({
         account: this.msal.instance.getActiveAccount(),
         postLogoutRedirectUri: `${window.location.origin}/auth/test`,
