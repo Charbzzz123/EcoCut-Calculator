@@ -1,3 +1,7 @@
+const { isDeepStrictEqual } = require('node:util');
+
+class RehearsalError extends Error {}
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function loadRehearsalSettings(env) {
@@ -23,7 +27,7 @@ function loadRehearsalSettings(env) {
     !token ||
     /\s/.test(token)
   ) {
-    throw new Error(
+    throw new RehearsalError(
       'Configure the dedicated test calendar, two distinct synthetic jobs, and a local owner token.',
     );
   }
@@ -39,7 +43,7 @@ function createLocalApi({ port, token }) {
       signal: AbortSignal.timeout(20000),
     });
     if (response.status !== status) {
-      throw new Error(
+      throw new RehearsalError(
         `Local API returned HTTP ${response.status}; expected HTTP ${status}.`,
       );
     }
@@ -64,7 +68,7 @@ function assertFixture(event, companyId, entryId, booking) {
     Date.parse(event.start?.dateTime) !== Date.parse(booking.start) ||
     Date.parse(event.end?.dateTime) !== Date.parse(booking.end)
   ) {
-    throw new Error(
+    throw new RehearsalError(
       'A Google event does not match its dedicated synthetic job fixture.',
     );
   }
@@ -85,7 +89,7 @@ async function inspectFixtures(
       !booking?.eventId ||
       !(Date.parse(booking.start) > Date.now())
     ) {
-      throw new Error(
+      throw new RehearsalError(
         'Both jobs require future Google bookings on the dedicated test calendar.',
       );
     }
@@ -93,13 +97,13 @@ async function inspectFixtures(
     assertFixture(event, companyId, id, booking);
     const verification = await api('GET', `${path}/calendar/verification`, 200);
     if (verification.verified !== true)
-      throw new Error('The local API did not verify a fixture.');
+      throw new RehearsalError('The local API did not verify a fixture.');
     return { path, entry, event };
   };
   const target = await loadFixture(jobId);
   const control = await loadFixture(controlJobId);
   if (target.event.id === control.event.id)
-    throw new Error('Use two distinct Google events.');
+    throw new RehearsalError('Use two distinct Google events.');
   return { target, control };
 }
 
@@ -114,7 +118,7 @@ function googleReader(settings, env) {
     env.ECOGRAND_COMPANY_CALENDARS_JSON,
   ).get(settings.companyId);
   if (config?.calendarId !== settings.calendarId) {
-    throw new Error(
+    throw new RehearsalError(
       'The rehearsal calendar does not match the configured company calendar.',
     );
   }
@@ -130,29 +134,134 @@ function googleReader(settings, env) {
       return data;
     } catch (error) {
       if ([404, 410].includes(error?.response?.status)) return null;
-      throw new Error('Google Calendar could not read a fixture.');
+      throw new RehearsalError('Google Calendar could not read a fixture.');
     }
   };
 }
 
+async function rehearseCancellation(
+  settings,
+  api,
+  getEvent,
+  { execute = false, onRequest = () => {} } = {},
+) {
+  const { target, control } = await inspectFixtures(settings, api, getEvent);
+  if (!execute) return { executed: false };
+
+  const requests = `${target.path}/calendar/cancellation-requests`;
+  const preview = await api('POST', requests, 201);
+  if (
+    !uuid.test(preview.requestId ?? '') ||
+    preview.eventId !== target.event.id ||
+    preview.eventRevision !== target.event.etag ||
+    preview.start !== target.entry.calendar.start ||
+    preview.end !== target.entry.calendar.end ||
+    !(Date.parse(preview.expiresAt) > Date.now())
+  ) {
+    throw new RehearsalError(
+      'The cancellation preview did not match the verified fixture.',
+    );
+  }
+
+  onRequest(preview.requestId);
+  const requestPath = `${requests}/${preview.requestId}`;
+  const confirmation = await api('POST', `${requestPath}/confirm`, 200);
+  if (
+    confirmation.requestId !== preview.requestId ||
+    confirmation.status !== 'confirmed'
+  ) {
+    throw new RehearsalError('The API did not confirm the expected request.');
+  }
+
+  const executePath = `${requestPath}/execute`;
+  const completed = await api('POST', executePath, 200);
+  if (
+    completed.requestId !== preview.requestId ||
+    completed.status !== 'cancelled' ||
+    !Number.isFinite(Date.parse(completed.completedAt))
+  ) {
+    throw new RehearsalError(
+      'The API did not complete the expected cancellation.',
+    );
+  }
+  const retry = await api('POST', executePath, 200);
+  if (!isDeepStrictEqual(retry, completed)) {
+    throw new RehearsalError(
+      'The retry did not return the recorded cancellation.',
+    );
+  }
+
+  const [targetEntry, targetEvent, controlEntry, controlEvent] =
+    await Promise.all([
+      api('GET', target.path, 200),
+      getEvent(target.event.id),
+      api('GET', control.path, 200),
+      getEvent(control.event.id),
+    ]);
+  if (
+    targetEntry.id !== target.entry.id ||
+    targetEntry.calendar ||
+    (targetEvent !== null &&
+      (targetEvent.id !== target.event.id ||
+        targetEvent.status !== 'cancelled'))
+  ) {
+    throw new RehearsalError('The target booking is still present.');
+  }
+  if (
+    controlEntry.id !== control.entry.id ||
+    !isDeepStrictEqual(controlEntry.calendar, control.entry.calendar) ||
+    controlEvent?.etag !== control.event.etag
+  ) {
+    throw new RehearsalError(
+      'The control booking changed during the rehearsal.',
+    );
+  }
+  assertFixture(
+    controlEvent,
+    settings.companyId,
+    control.entry.id,
+    control.entry.calendar,
+  );
+  return { executed: true, requestId: preview.requestId };
+}
+
 async function main(args, env) {
-  if (args.length) throw new Error('This command takes no arguments.');
+  const execute = args.length === 1 && args[0] === '--execute';
+  if (args.length && !execute)
+    throw new RehearsalError(
+      'Use no arguments for preflight or --execute for the synthetic rehearsal.',
+    );
   const settings = loadRehearsalSettings(env);
-  await inspectFixtures(
+  const result = await rehearseCancellation(
     settings,
     createLocalApi(settings),
     googleReader(settings, env),
+    {
+      execute,
+      onRequest: (id) => process.stdout.write(`Rehearsal request ${id}.\n`),
+    },
   );
-  process.stdout.write('Synthetic target and control bookings verified.\n');
+  process.stdout.write(
+    result.executed
+      ? 'Verified target cancellation, repeat execution, and unchanged control booking.\n'
+      : 'Synthetic target and control bookings verified.\n',
+  );
 }
 
 if (require.main === module) {
-  main(process.argv.slice(2), process.env).catch(() => {
+  main(process.argv.slice(2), process.env).catch((error) => {
     process.stderr.write(
-      'Calendar rehearsal could not verify its fixtures. Check the runbook and configuration.\n',
+      error instanceof RehearsalError
+        ? error.message + '\n'
+        : 'Calendar rehearsal did not complete. Check the runbook before retrying.\n',
     );
     process.exitCode = 1;
   });
 }
 
-module.exports = { loadRehearsalSettings, inspectFixtures, createLocalApi };
+module.exports = {
+  loadRehearsalSettings,
+  inspectFixtures,
+  createLocalApi,
+  rehearseCancellation,
+};
