@@ -112,6 +112,8 @@ export async function previewGoogleBookingCancellation(
     );
     return {
       requestId: id,
+      eventId: booking.eventId,
+      eventRevision: revision.etag,
       start: booking.start,
       end: booking.end,
       expiresAt: request.expires_at.toISOString(),

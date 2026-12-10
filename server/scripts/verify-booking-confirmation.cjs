@@ -48,6 +48,8 @@ async function verifyBookingConfirmation({
 
   const first = await preview();
   const second = await preview();
+  assert.equal(first.eventId, booking.eventId);
+  assert.equal(first.eventRevision, calendarFixture.revision.etag);
   assert.equal(first.start, booking.start);
   assert.equal(first.end, booking.end);
   assert.ok(Date.parse(first.expiresAt) > Date.now());
