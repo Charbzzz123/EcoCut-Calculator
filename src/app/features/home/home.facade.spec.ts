@@ -3,7 +3,11 @@ import { Router } from '@angular/router';
 import { vi } from 'vitest';
 import { HomeFacade } from './home.facade.js';
 import { HomeDataService } from './home-data.service.js';
-import type { EntryModalPayload, HedgeConfig, HedgeId } from '@shared/domain/entry/entry-modal.models.js';
+import type {
+  EntryModalPayload,
+  HedgeConfig,
+  HedgeId,
+} from '@shared/domain/entry/entry-modal.models.js';
 import { HEDGE_IDS } from '@shared/domain/entry/entry-modal.models.js';
 
 class RouterStub {
@@ -39,20 +43,15 @@ describe('HomeFacade', () => {
   });
 
   it('handles navigation quick actions', () => {
-    const expectations: { command: Parameters<HomeFacade['handleQuickAction']>[0]; url: string }[] = [
-      { command: 'new-job', url: '/jobs/new' },
-      { command: 'start-next-job', url: '/jobs/start' },
-      { command: 'view-clients', url: '/clients' },
-      { command: 'view-schedule', url: '/schedule' },
-      { command: 'manage-employees', url: '/employees/manage' },
-      { command: 'view-employee-directory', url: '/admin/employees/directory' },
-      { command: 'view-finances', url: '/finances' },
-      { command: 'view-upcoming-pay', url: '/payroll/upcoming' },
-      { command: 'view-performance', url: '/analytics/performance' },
-      { command: 'broadcast-clients', url: '/communications/broadcast' },
-      { command: 'open-chats', url: '/communications/chats' },
-      { command: 'advanced-options', url: '/admin/advanced' },
-    ];
+    const expectations: { command: Parameters<HomeFacade['handleQuickAction']>[0]; url: string }[] =
+      [
+        { command: 'start-next-job', url: '/jobs/start' },
+        { command: 'view-clients', url: '/clients' },
+        { command: 'manage-employees', url: '/employees/manage' },
+        { command: 'view-finances', url: '/finances' },
+        { command: 'broadcast-clients', url: '/communications/broadcast' },
+        { command: 'open-chats', url: '/communications/chats' },
+      ];
 
     expectations.forEach(({ command, url }) => {
       facade.handleQuickAction(command);
@@ -60,16 +59,11 @@ describe('HomeFacade', () => {
     });
   });
 
-  it('logs when undo action is triggered', () => {
-    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
-    facade.handleQuickAction('undo-job');
-    expect(infoSpy).toHaveBeenCalledWith('Undo last entry triggered');
-    infoSpy.mockRestore();
-  });
-
   it('warns on unknown quick actions', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    facade.handleQuickAction('unknown' as unknown as Parameters<HomeFacade['handleQuickAction']>[0]);
+    facade.handleQuickAction(
+      'unknown' as unknown as Parameters<HomeFacade['handleQuickAction']>[0],
+    );
     expect(warnSpy).toHaveBeenCalledWith('Unhandled quick action', 'unknown');
     warnSpy.mockRestore();
   });
@@ -78,19 +72,11 @@ describe('HomeFacade', () => {
     router.shouldReject = true;
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
 
-    facade.startNewJob();
+    facade.startNextJob();
     await flushPromises();
 
-    expect(infoSpy).toHaveBeenCalledWith('Navigation target "/jobs/new" is not ready yet.');
+    expect(infoSpy).toHaveBeenCalledWith('Navigation target "/jobs/start" is not ready yet.');
     infoSpy.mockRestore();
-  });
-
-  it('provides entry points for warm leads and closed customers', () => {
-    facade.startWarmLead();
-    expect(router.lastUrl).toBe('/leads/new');
-
-    facade.startCustomerClosed();
-    expect(router.lastUrl).toBe('/customers/new');
   });
 
   it('delegates entry capture to the data service', async () => {
@@ -126,7 +112,14 @@ describe('HomeFacade', () => {
     );
     const payload = {
       variant: 'customer',
-      form: { firstName: 'B', lastName: 'C', address: 'X', phone: 'Y', jobType: 'Both', jobValue: '200' },
+      form: {
+        firstName: 'B',
+        lastName: 'C',
+        address: 'X',
+        phone: 'Y',
+        jobType: 'Both',
+        jobValue: '200',
+      },
       hedges: emptyHedges,
     } satisfies EntryModalPayload;
 
@@ -139,4 +132,3 @@ describe('HomeFacade', () => {
     warnSpy.mockRestore();
   });
 });
-

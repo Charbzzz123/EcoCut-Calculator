@@ -5,15 +5,17 @@
         <button
           type="button"
           class="quick-action"
+          [class.quick-action--planned]="action.planned"
           [disabled]="action.planned"
           (click)="onAction(action)"
         >
           <span class="icon" aria-hidden="true">{{ action.icon }}</span>
           <span class="text">
             <strong>{{ action.label }}</strong>
-            <small>{{
-              action.planned ? 'Planned · ' + action.description : action.description
-            }}</small>
+            <small>{{ action.description }}</small>
+            @if (action.planned) {
+              <span class="quick-action__status">Planned</span>
+            }
           </span>
         </button>
       }

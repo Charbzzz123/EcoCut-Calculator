@@ -9,17 +9,10 @@ export interface HeroMetric {
 }
 
 export type QuickActionCommand =
-  | 'new-job'
-  | 'undo-job'
   | 'manage-employees'
-  | 'advanced-options'
   | 'view-clients'
-  | 'view-schedule'
-  | 'view-employee-directory'
   | 'view-finances'
-  | 'view-upcoming-pay'
   | 'start-next-job'
-  | 'view-performance'
   | 'broadcast-clients'
   | 'open-chats';
 

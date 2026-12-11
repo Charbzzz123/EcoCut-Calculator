@@ -4,11 +4,11 @@ import type { QuickAction } from '../../home.models';
 
 const actions: QuickAction[] = [
   {
-    id: 'new-job',
-    label: 'New Job',
-    description: 'Start a calculation',
+    id: 'start-next-job',
+    label: 'Start Next Job',
+    description: 'Start a scheduled job',
     icon: '+',
-    command: 'new-job',
+    command: 'start-next-job',
   },
 ];
 
@@ -31,7 +31,30 @@ describe('QuickActionsComponent', () => {
     const button = fixture.nativeElement.querySelector('button');
     button.click();
 
-    expect(emitted).toBe('new-job');
+    expect(emitted).toBe('start-next-job');
+  });
+
+  it('shows planned actions as disabled and does not emit them', () => {
+    const fixture = TestBed.createComponent(QuickActionsComponent);
+    const component = fixture.componentInstance as QuickActionsComponent;
+    component.actions = [
+      {
+        id: 'schedule',
+        label: 'Schedule',
+        description: 'See upcoming work',
+        icon: 'calendar',
+      },
+    ];
+    fixture.detectChanges();
+
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toContain('Coming later');
+
+    let emitted = false;
+    component.actionSelected.subscribe(() => (emitted = true));
+    button.click();
+    expect(emitted).toBe(false);
   });
 
   it('shows empty state when no actions', () => {

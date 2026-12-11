@@ -14,6 +14,8 @@ export class QuickActionsComponent {
   @Output() actionSelected = new EventEmitter<QuickActionCommand>();
 
   protected onAction(action: QuickAction): void {
-    this.actionSelected.emit(action.command);
+    if (action.command) {
+      this.actionSelected.emit(action.command);
+    }
   }
 }
