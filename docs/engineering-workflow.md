@@ -11,6 +11,14 @@ Read the [team workflow](team-workflow.md) for commit approval, PR drafts and do
 - Use a work-tracker ID when one exists; otherwise use a short descriptive slug. Keep one cohesive change per PR. Avoid a release branch until release frequency justifies it.
 - Merge through a PR after CI and review. A production hotfix starts from `main`, uses `fix/<id>-slug`, and is merged back to the active integration branch if it remains in use.
 
+## One checkout by default
+
+- Keep routine work in the owner's existing repository directory. Do not create extra Git worktrees or duplicate clones just to make a branch, open a PR, or run tests; a branch works inside the same checkout.
+- Before any branch change, inspect `git status`. Keep user edits in place. Never reset, clean, overwrite, stash, or move existing edits without explicit direction.
+- If unrelated uncommitted work means the task cannot safely proceed in the current checkout, stop before switching branches. Explain which checkout and branch are active, what edits are present, and the choices that preserve them. Finish or safely park the current work before starting another task.
+- Use an additional worktree only when concurrent work is genuinely required and the existing checkout must remain untouched. First explain what a worktree is, why it is needed, its exact path and branch, and how the owner can get back to the normal checkout. Do not create or remove worktrees silently.
+- A branch is a line of Git history; a checkout is a directory containing files for a branch. Creating a branch does not require creating another checkout.
+
 ## Before a PR
 
 1. State the user outcome, acceptance examples, and affected data/provider boundaries.

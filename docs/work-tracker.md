@@ -236,6 +236,27 @@ These are local UX checks for the first-release review in PROD-7B.
 | JX-8   | Fix live job execution status sync                 | —     | **Completed 2026-11-29.** Starting a run now shows In progress on the linked client job; early crew clock-out keeps it active; final run end syncs actual start/end, crew hours, and completion. Failed linked updates roll back the crew change. Verified unit, server, build, and browser flows. |
 | JX-9   | Support assigning crew on job day                  | —     | **Completed 2026-12-01.** Accepted dated jobs can remain unassigned until dispatch. Start Next Job now filters out open, declined, undated, active, and finished client jobs; it validates employee availability against the server start time and saves crew clock-ins with the linked In progress state as one operation. Failed client sync rolls back crew history and hours. Verified service, UI, and browser flows. |
 
+### Product and UX follow-up from app review (2026-12-03)
+
+Visual review used the local app with copied sample databases and external providers disabled. No real customer data or provider calls were used. Automated checks also passed: `npm run test:e2e` (32 Playwright tests) and `npm run check:rollout` (lint, unit tests, build, server tests, archive/restore checks). Provider-live behavior and production authentication are not covered by these checks.
+
+| ID | Priority | Task and status | Depends on | Done when |
+| --- | --- | --- | --- | --- |
+| UX-14 | P1 | **Completed 2026-12-03.** Dashboard actions and labels | PROD-3 not required | Kept deferred Schedule / Performance / Advanced Options shortcuts visible and disabled with a Coming later label until their pages exist; kept live actions on working routes; labeled Finance with its current address-usage capability and planned contract-money scope; described Chats as read-only. Verified with 17 focused unit tests and 6 desktop/mobile Playwright tests. Workspace lint and build passed; build shows existing size-budget warnings. |
+| FIN-1 | P1 | Define contract-money tracking and Finance workspace scope | PROD-3 company access; decide data model before PROD-4 schema freeze | Agree job/company money fields and lifecycle, distinguish contract value from collected payments and address-provider costs, resolve invoice/tax/refund scope, and reconcile legacy calculator rules before implementation |
+| HOME-1 | P1 | Replace static dashboard demo numbers with real data or honest empty/loading states | Metrics definitions; dashboard remains later scope | No sample financial or job totals appear as live business facts; each displayed metric has a defined source and empty state |
+| CRM-2 | P1 | Add useful Client Book filters | PROD-3 company scope before multi-company release | Filter by relationship, open opportunities, To schedule, and service/job details; counts and empty states match the filtered results; filters are keyboard accessible and clearable |
+| CRM-3 | P1 | Add a client follow-up queue for open and accepted-unscheduled opportunities | CRM-2; agree follow-up fields before PROD-4 schema freeze | Operators can set a next action and due date, see due/overdue work, complete or reschedule it, and retain context notes; no customer messages are sent |
+| UX-15 | P2 | Replace browser-native prompts with accessible themed dialogs | Shared dialog pattern | Delete, status, job completion, clock-out and related note flows use consistent dialogs with clear consequences, focus handling, keyboard support, validation, and cancel paths |
+| UX-16 | P2 | Improve Client Book summary layout and correct sample scenarios | CRM-2 | Summary cards remain balanced on desktop and mobile; zero values do not look like warnings; demo fixtures include a genuinely accepted job awaiting a date |
+
+Remaining review findings to carry into the tasks:
+- Dashboard amounts, job counts, and weekly employee hours are static sample values. The employee panel also says live data is coming soon. Do not present those sample figures as operational data.
+- Client Book has search and refresh but no filters. Its summary row wraps unevenly on desktop, and the **To schedule** card looks warning-colored at zero.
+- The sample client named Taylor **ToSchedule** has no accepted unscheduled opportunity, so the name does not match the record's behavior.
+- Destructive and note-entry actions use browser-native confirms/prompts in several client, employee, and job flows. Replace them with the shared accessible dialog pattern.
+- The Employees and Start Next Job journeys looked coherent in the visual pass. Existing browser tests cover key job execution and client flows.
+
 ### JX Plan Detail (freeze this before coding)
 
 Use this as the source of truth if chat context resets.

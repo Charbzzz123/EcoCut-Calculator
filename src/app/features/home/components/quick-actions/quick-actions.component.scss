@@ -31,6 +31,25 @@
   box-shadow: var(--shadow-soft);
 }
 
+.quick-action--planned,
+.quick-action--planned:hover {
+  border-style: dashed;
+  cursor: not-allowed;
+  opacity: 1;
+  transform: none;
+  box-shadow: none;
+}
+
+.quick-action__status {
+  display: inline-block;
+  margin-top: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .icon {
   font-size: 1.35rem;
 }

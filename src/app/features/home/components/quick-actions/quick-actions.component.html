@@ -5,6 +5,7 @@
         <button
           type="button"
           class="quick-action"
+          [class.quick-action--planned]="action.planned"
           [disabled]="action.planned"
           (click)="onAction(action)"
         >

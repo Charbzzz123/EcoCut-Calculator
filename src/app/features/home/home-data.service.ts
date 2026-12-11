@@ -65,7 +65,6 @@ export class HomeDataService {
         label: 'Schedule',
         description: 'See upcoming work',
         icon: '\u{1F5D3}\uFE0F',
-        command: 'view-schedule',
         planned: true,
       },
       {
@@ -80,7 +79,6 @@ export class HomeDataService {
         label: 'Performance Stats',
         description: 'Trend dashboards & KPIs',
         icon: '\u{1F4AA}',
-        command: 'view-performance',
         planned: true,
       },
       {
@@ -93,7 +91,7 @@ export class HomeDataService {
       {
         id: 'chats',
         label: 'Chats',
-        description: 'View client conversations',
+        description: 'Read customer conversations',
         icon: '\u{1F4F1}',
         command: 'open-chats',
       },
@@ -102,7 +100,6 @@ export class HomeDataService {
         label: 'Advanced Options',
         description: 'Adjust calculation rules',
         icon: '\u2699\uFE0F',
-        command: 'advanced-options',
         planned: true,
       },
     ];

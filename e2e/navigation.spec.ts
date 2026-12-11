@@ -9,6 +9,7 @@ test('home opens the implemented workspaces and returns to the dashboard', async
     { action: 'Clients', path: '/clients', heading: 'Client book' },
     { action: 'Manage Employees', path: '/employees/manage', heading: 'Manage employees' },
     { action: 'Start Next Job', path: '/jobs/start', heading: 'Start Next Job' },
+    { action: 'Finance', path: '/finances', heading: 'Address usage' },
     { action: 'Client Broadcast', path: '/communications/broadcast', heading: 'Client broadcast' },
     { action: 'Chats', path: '/communications/chats', heading: 'Chats' },
   ];
@@ -21,6 +22,16 @@ test('home opens the implemented workspaces and returns to the dashboard', async
     ).toBeVisible();
     await page.getByRole('link', { name: 'Back to dashboard' }).click();
     await expect(page.getByRole('heading', { name: 'EcoCut Dashboard' })).toBeVisible();
+  }
+
+  await expect(
+    page.getByRole('button', { name: /^Chats Read customer conversations/ }),
+  ).toBeVisible();
+  for (const plannedAction of ['Schedule', 'Performance Stats', 'Advanced Options']) {
+    const action = page.getByRole('button', { name: new RegExp('^' + plannedAction) });
+    await expect(action).toBeVisible();
+    await expect(action).toBeDisabled();
+    await expect(action).toContainText('Planned ·');
   }
 });
 

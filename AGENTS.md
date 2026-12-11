@@ -5,6 +5,8 @@ Follow the [owner's working agreement](docs/team-workflow.md). Finish the whole 
 Read [docs/README.md](docs/README.md) for the documentation map and [docs/work-tracker.md](docs/work-tracker.md) for active work. The [current architecture](docs/architecture/current-state.md) describes the code as it exists; the [production roadmap](docs/production-roadmap.md) lists release gates.
 
 - Inspect `git status` before edits. Preserve unrelated user changes. Keep new files focused and reasonably short.
+- Use one existing checkout by default. Do not create extra Git worktrees or duplicate repository clones for routine tasks. A separate worktree is optional tooling, not a requirement for branches or PRs. If one is truly needed to protect concurrent work, explain the paths, branches, and reason first, and help the owner understand how they relate.
+- Preserve existing edits in place. Never reset, clean, overwrite, stash, transfer, or switch away from user changes without explicit direction. If unrelated edits prevent safe work in the current checkout, stop before changing branches and explain the safe options.
 - Use the current `DEV` integration branch name as written. New task branches follow [engineering-workflow.md](docs/engineering-workflow.md); do not rename branches implicitly.
 - Distinguish implemented, proposed, mocked, and provider-verified behavior. Browser mocks do not establish that an external service works in production.
 - The business has no Canada-only hosting or processing requirement. Track what client and employee data each provider receives, and apply jurisdiction-specific rules where relevant, including future tax calculations. See [provider boundaries](docs/provider-boundaries.md).

@@ -56,14 +56,32 @@ describe('HomeDataService', () => {
   it('lists all quick actions and commands', () => {
     const quickActions = service.getQuickActions();
     expect(quickActions).toHaveLength(9);
-    const commands = quickActions.map((action) => action.command);
+    const commands = quickActions
+      .filter((action) => !action.planned)
+      .map((action) => action.command);
     expect(commands).toContain('view-finances');
     expect(commands).toContain('manage-employees');
     expect(commands).toContain('open-chats');
-    expect(commands).not.toContain('new-job');
-    expect(commands).not.toContain('undo-job');
-    expect(commands).not.toContain('view-employee-directory');
-    expect(commands).not.toContain('view-upcoming-pay');
+    expect(commands).toEqual([
+      'start-next-job',
+      'manage-employees',
+      'view-clients',
+      'view-finances',
+      'broadcast-clients',
+      'open-chats',
+    ]);
+    expect(quickActions.find((action) => action.id === 'finances')).toMatchObject({
+      label: 'Finances',
+      description: 'Open finance tools and monitor usage',
+    });
+    expect(quickActions.find((action) => action.id === 'chats')?.description).toBe(
+      'Read customer conversations',
+    );
+    expect(quickActions.filter((action) => action.planned).map((action) => action.id)).toEqual([
+      'schedule',
+      'performance',
+      'advanced-options',
+    ]);
   });
 
   it('summarizes weekly hours for every teammate', () => {

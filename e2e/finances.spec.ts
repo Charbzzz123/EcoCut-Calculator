@@ -27,14 +27,14 @@ test('Finance shows address usage, cost estimate, and refreshes from the API', a
   });
 
   await page.goto('/home');
-  await page.getByRole('button', { name: /^Finances/ }).click();
+  await page.getByRole('button', { name: /^Finance/ }).click();
 
   await expect(page).toHaveURL(/\/finances\/?$/);
   await expect(page.getByRole('heading', { name: 'Address usage' })).toBeVisible();
   await expect(page.getByText('Usage is approaching a monthly cap')).toBeVisible();
-  await expect(
-    page.locator('.usage-card').filter({ hasText: 'Address searches' }),
-  ).toContainText(/750\s*of 1,000 attempts/);
+  await expect(page.locator('.usage-card').filter({ hasText: 'Address searches' })).toContainText(
+    /750\s*of 1,000 attempts/,
+  );
   await expect(
     page.locator('.usage-card').filter({ hasText: 'Address details checks' }),
   ).toContainText(/250\s*of 1,000 attempts/);
@@ -42,7 +42,8 @@ test('Finance shows address usage, cost estimate, and refreshes from the API', a
   await expect(page.getByText('$3.37')).toBeVisible();
 
   const response = page.waitForResponse(
-    (candidate) => candidate.url().includes('/api/addresses/usage') && candidate.request().method() === 'GET',
+    (candidate) =>
+      candidate.url().includes('/api/addresses/usage') && candidate.request().method() === 'GET',
   );
   await page.getByRole('button', { name: 'Refresh usage' }).click();
   await response;

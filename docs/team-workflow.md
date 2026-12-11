@@ -4,7 +4,7 @@
 
 Use short, natural English. State the result, evidence and next decision. Technical names matter when they help the owner find a file, understand a failure or approve a change.
 
-Codex names and creates a branch using the [engineering workflow](engineering-workflow.md). Finish the whole authorized task and verify the result before the commit handoff. A commit boundary is a way to organise the finished work. It does not interrupt implementation.
+Use the existing repository checkout by default. Codex may create a task branch there when the working tree is safe to use, following the [engineering workflow](engineering-workflow.md). Do not create another clone or Git worktree for ordinary work. If existing user changes make a branch switch or task unsafe, leave them in place and explain the situation before proceeding. Finish the whole authorized task and verify the result before the commit handoff. A commit boundary is a way to organise the finished work. It does not interrupt implementation.
 
 ## One handoff
 
