@@ -144,6 +144,9 @@ const conversationProjection = `
                ELSE true
              END
          ) AS unread_count
+`;
+
+const conversationJoins = `
   FROM crm_communications.records AS c
   LEFT JOIN LATERAL (
     SELECT client.id AS client_id
@@ -170,7 +173,9 @@ const conversationProjection = `
                ''
              ) DESC, m.legacy_key DESC
     LIMIT 1
-  ) AS latest ON true
+  ) AS latest ON true`;
+
+const readStateJoins = `
   LEFT JOIN crm_communications.records AS read_marker
     ON read_marker.company_id = c.company_id
    AND read_marker.kind = 'read_marker'
@@ -178,24 +183,28 @@ const conversationProjection = `
   LEFT JOIN crm_communications.chat_read_markers AS runtime_marker
     ON runtime_marker.company_id = c.company_id
    AND runtime_marker.conversation_id = c.legacy_key
-  WHERE c.company_id = $1 AND c.kind = 'conversation'`;
+`;
 
-export async function listPostgresChatConversations(
+async function readConversationPage(
   pool: Pool,
   scope: CompanyScope,
   page: ChatPage,
+  selection: 'all' | 'unlinked',
 ) {
   return withOwnerCompanyTransaction(pool, scope, 'read', async (client) => {
-    const normalized = page.query?.trim() ?? '';
-    const search = normalized.toLowerCase();
+    const search = (page.query?.trim() ?? '').toLowerCase();
     const where = `
-      AND ($2 = '' OR strpos(lower(c.payload::text), $2) > 0
-        OR strpos(lower(COALESCE(latest.payload::text, '')), $2) > 0
-        OR strpos(lower(COALESCE(link.client_id, '')), $2) > 0)`;
-    const filtered = conversationProjection + where;
+      WHERE c.company_id = $1 AND c.kind = 'conversation'
+        AND ($2 = '' OR strpos(lower(c.payload::text), $2) > 0
+          OR strpos(lower(COALESCE(latest.payload::text, '')), $2) > 0
+          OR strpos(lower(COALESCE(link.client_id, '')), $2) > 0)
+        ${selection === 'unlinked' ? 'AND link.client_id IS NULL' : ''}`;
     const [items, total] = await Promise.all([
       client.query<ConversationRow>(
-        `${filtered}
+        `${conversationProjection}
+         ${conversationJoins}
+         ${readStateJoins}
+         ${where}
          ORDER BY COALESCE(
                     c.payload #>> '{payload,lastMessageAt}',
                     c.payload #>> '{payload,last_message_at}',
@@ -203,48 +212,64 @@ export async function listPostgresChatConversations(
                     latest.payload #>> '{payload,created_at}',
                     c.payload #>> '{payload,updatedAt}',
                     c.payload #>> '{payload,updated_at}'
-                  ) DESC,
+                  ) DESC ${selection === 'unlinked' ? 'NULLS LAST' : ''},
                   c.legacy_key DESC
          LIMIT $3 OFFSET $4`,
         [scope.companyId, search, page.limit, page.offset],
       ),
       client.query<{ total: number }>(
-        `SELECT count(*)::int AS total
-         FROM crm_communications.records AS c
-         LEFT JOIN LATERAL (
-           SELECT m.payload FROM crm_communications.records AS m
-           WHERE m.company_id = c.company_id AND m.kind = 'message'
-             AND m.payload->>'conversation_id' = c.legacy_key
-           ORDER BY COALESCE(
-                      m.payload #>> '{payload,createdAt}',
-                      m.payload #>> '{payload,created_at}',
-                      m.payload->>'created_at',
-                      ''
-                    ) DESC, m.legacy_key DESC LIMIT 1
-         ) AS latest ON true
-         LEFT JOIN LATERAL (
-           SELECT client.id AS client_id FROM crm_communications.records AS link_record
-           JOIN crm_entries.clients AS client
-             ON client.company_id = link_record.company_id
-            AND client.legacy_key = link_record.client_key
-           WHERE link_record.company_id = c.company_id AND link_record.kind = 'client_link'
-             AND link_record.payload->>'quo_contact_id' = c.payload #>> '{payload,contactId}'
-           ORDER BY COALESCE(link_record.payload->>'updated_at', '') DESC, client.id LIMIT 1
-         ) AS link ON true
-         WHERE c.company_id = $1 AND c.kind = 'conversation'
-           AND ($2 = '' OR strpos(lower(c.payload::text), $2) > 0
-             OR strpos(lower(COALESCE(latest.payload::text, '')), $2) > 0
-             OR strpos(lower(COALESCE(link.client_id, '')), $2) > 0)`,
+        `SELECT count(*)::int AS total ${conversationJoins} ${where}`,
         [scope.companyId, search],
       ),
     ]);
     return {
-      items: items.rows.map(toConversation),
+      rows: items.rows,
       total: total.rows[0]?.total ?? 0,
       limit: page.limit,
       offset: page.offset,
     };
   });
+}
+
+export async function listPostgresChatConversations(
+  pool: Pool,
+  scope: CompanyScope,
+  page: ChatPage,
+) {
+  const { rows, ...paging } = await readConversationPage(
+    pool,
+    scope,
+    page,
+    'all',
+  );
+  return { items: rows.map(toConversation), ...paging };
+}
+
+export async function listPostgresUnlinkedChats(
+  pool: Pool,
+  scope: CompanyScope,
+  page: ChatPage,
+) {
+  const { rows, ...paging } = await readConversationPage(
+    pool,
+    scope,
+    page,
+    'unlinked',
+  );
+  return {
+    items: rows.map((row) => {
+      const summary = toConversation(row);
+      return {
+        conversationId: summary.conversationId,
+        quoContactId: asText(row.conversation.contactId),
+        displayName: summary.displayName,
+        participantPhone: summary.participantPhone,
+        lastMessageAt: summary.lastMessageAt,
+        unreadCount: summary.unreadCount,
+      };
+    }),
+    ...paging,
+  };
 }
 
 export async function listPostgresChatMessages(
