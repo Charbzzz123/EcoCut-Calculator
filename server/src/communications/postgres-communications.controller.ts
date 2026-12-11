@@ -1,16 +1,24 @@
 import {
+  Body,
   Controller,
   Get,
   Headers,
+  HttpCode,
   Inject,
   Param,
   ParseUUIDPipe,
+  Put,
   Query,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
+import {
+  markPostgresChatRead,
+  parseChatIdentifier,
+  parseReadThroughMessage,
+} from './postgres-chat-read-markers';
 import {
   listPostgresChatConversations,
   listPostgresChatMessages,
@@ -38,6 +46,24 @@ export class PostgresCommunicationsController {
       this.pool,
       { ...identity, companyId },
       parseChatPage(limit, offset, query),
+    );
+  }
+
+  @Put('conversations/:conversationId/read')
+  @HttpCode(204)
+  async markRead(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('conversationId') conversationId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    await markPostgresChatRead(
+      this.pool,
+      { ...identity, companyId },
+      parseChatIdentifier(conversationId),
+      parseReadThroughMessage(body),
     );
   }
 
