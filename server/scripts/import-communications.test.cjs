@@ -464,6 +464,18 @@ test(
           'utf8',
         ),
       );
+      await admin.query(
+        readFileSync(
+          join(
+            __dirname,
+            '..',
+            'postgres',
+            'migrations',
+            '028_runtime_suppressions.sql',
+          ),
+          'utf8',
+        ),
+      );
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -951,6 +963,150 @@ test(
                   await admin.query(
                     'DELETE FROM crm_access.memberships WHERE company_id = $1 AND user_id = $2',
                     [otherCompanyId, ownerId],
+                  );
+                }
+              },
+            );
+            await workflow.test(
+              'records PostgreSQL opt-outs without changing imported consent',
+              async () => {
+                const route = (
+                  method,
+                  token = ownerToken,
+                  companyId = scope.companyId,
+                ) => {
+                  const base = `/communications/postgres/companies/${companyId}/suppressions`;
+                  const call = request(app.getHttpServer())
+                    [method](method === 'get' ? base : base + '/unsubscribe')
+                    .set('x-operator-role', 'owner');
+                  return token ? call.auth(token, { type: 'bearer' }) : call;
+                };
+                const both = {
+                  channel: 'both',
+                  email: ' New@Example.Test ',
+                  phone: '+1 (555) 010-9999',
+                  reason: 'requested',
+                };
+                const importedPhone = {
+                  channel: 'sms',
+                  value: '+1 (555) 010-1000',
+                  reason: 'archived',
+                };
+                const legacyKey = JSON.stringify([
+                  importedPhone.channel,
+                  importedPhone.value,
+                ]);
+                const countWrites = async () =>
+                  Number(
+                    (
+                      await admin.query(
+                        'SELECT count(*) AS count FROM crm_communications.runtime_suppressions',
+                      )
+                    ).rows[0].count,
+                  );
+                await route('post', null).send(both).expect(401);
+                await route('post', wrongAudienceToken).send(both).expect(401);
+                await route('post', unknownToken).send(both).expect(403);
+                await route('post', ownerToken, otherCompanyId)
+                  .send(both)
+                  .expect(403);
+                await route('post')
+                  .send({ ...both, phone: 'invalid' })
+                  .expect(400);
+                await route('post')
+                  .send({ ...both, companyId: otherCompanyId })
+                  .expect(400);
+                assert.equal(await countWrites(), 0);
+                await admin.query(
+                  "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'owner')",
+                  [otherCompanyId, ownerId],
+                );
+                try {
+                  await route('post', ownerToken, otherCompanyId)
+                    .send(both)
+                    .expect(409);
+                } finally {
+                  await admin.query(
+                    'DELETE FROM crm_access.memberships WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                }
+                assert.equal(await countWrites(), 0);
+
+                try {
+                  await admin.query(
+                    `INSERT INTO crm_communications.records (company_id, kind, legacy_key, payload)
+                   VALUES ($1, 'suppression', $2, $3)`,
+                    [scope.companyId, legacyKey, { record: importedPhone }],
+                  );
+                  await route('post')
+                    .send({
+                      channel: 'email',
+                      email: ' SUPPRESS@EXAMPLE.TEST ',
+                      reason: 'different',
+                    })
+                    .expect(204);
+                  await route('post')
+                    .send({
+                      channel: 'sms',
+                      phone: '5550101000',
+                      reason: 'different',
+                    })
+                    .expect(204);
+                  assert.equal(await countWrites(), 0);
+
+                  await admin.query(`ALTER TABLE crm_communications.runtime_suppressions
+                  ADD CONSTRAINT reject_fixture_sms CHECK (value <> '5550109999')`);
+                  try {
+                    await route('post').send(both).expect(500);
+                    assert.equal(await countWrites(), 0);
+                  } finally {
+                    await admin.query(
+                      'ALTER TABLE crm_communications.runtime_suppressions DROP CONSTRAINT reject_fixture_sms',
+                    );
+                  }
+
+                  await Promise.all([
+                    route('post').send(both).expect(204),
+                    route('post').send(both).expect(204),
+                  ]);
+                  assert.equal(await countWrites(), 2);
+                  const initial = await route('get').expect(200);
+                  assert.equal(initial.body.total, 4);
+                  assert.deepEqual(
+                    initial.body.items.map(({ channel, value, reason }) => [
+                      channel,
+                      value,
+                      reason,
+                    ]),
+                    [
+                      ['email', 'new@example.test', 'requested'],
+                      ['email', 'suppress@example.test', 'unsubscribe'],
+                      ['sms', importedPhone.value, 'archived'],
+                      ['sms', '5550109999', 'requested'],
+                    ],
+                  );
+                  assert.match(initial.body.items[0].createdAt, /Z$/);
+                  await route('post')
+                    .send({ ...both, reason: 'late retry' })
+                    .expect(204);
+                  await route('get').expect(200, initial.body);
+                  await route('get')
+                    .query({ channel: 'sms', limit: 1, offset: 1 })
+                    .expect(200, {
+                      items: [initial.body.items[3]],
+                      total: 2,
+                      limit: 1,
+                      offset: 1,
+                    });
+                } finally {
+                  await admin.query(
+                    "DELETE FROM crm_communications.records WHERE company_id = $1 AND kind = 'suppression' AND legacy_key = $2",
+                    [scope.companyId, legacyKey],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_communications.runtime_suppressions WHERE company_id = $1',
+                    [scope.companyId],
                   );
                 }
               },
