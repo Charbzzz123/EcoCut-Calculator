@@ -2,11 +2,11 @@
 
 **Approved product rule.** Chats in EcoCut are read-only: operators can search and read conversations and open them from client records, but cannot reply there. Client SMS may only be sent through the deliberate Broadcast workflow. Broadcast test and campaign messages can incur Quo API message-credit charges; do not send Quo texts from any other feature. Contact-record sync is a separate provider-data decision.
 
-Status: release scope updated 2026-12-03. Operating decisions remain open. Confirmed constraints: 4–10 occasional internal users and the lowest practical operating cost. There is no Canada-only hosting or processing requirement; future tax calculations must use the applicable jurisdiction.
+Status: release scope and core operating decisions updated 2026-12-03. The initial pilot is Charbel Abi Karam alone. The business has no hard monthly hosting cap; track actual spend against the US$2–4/month Cloud Run + Neon baseline scenario in [ADR 0002](decisions/0002-cloud-run-neon.md). That estimate excludes staging and other listed services. There is no Canada-only hosting or processing requirement; future tax calculations must use the applicable jurisdiction.
 
 ## Purpose and users
 
-EcoCut is an internal operations workspace for recording leads and customers, scheduling jobs and crews, tracking employee hours, and reviewing customer conversations. Owners use the pilot first. Employee access is assigned per company after the pilot.
+EcoCut is an internal operations workspace for recording leads and customers, scheduling jobs and crews, tracking employee hours, and reviewing customer conversations. Charbel Abi Karam is the only user in the initial pilot. Employee access is assigned per company after the pilot.
 
 ## Lead and customer stages
 
@@ -26,7 +26,9 @@ The client relationship is derived from current opportunity statuses: **Customer
 
 ## Company workspaces
 
-**Approved direction.** EcoCut and EcoAir will use one CRM with a company switcher. Authorized staff can use the same login to switch between the companies they have access to. Each company can have its own settings, service catalog, and integrations.
+**Approved direction.** EcoCut and EcoAir will use one CRM with a company switcher. Authorized staff can use the same login to switch between the companies they have access to. Each company can have its own settings, service catalog, and integrations. Charbel Abi Karam is the only user in the initial pilot and has access to both company workspaces.
+
+**Access control.** Only Charbel Abi Karam grants company access. Users without access may request it, but a request grants no access until Charbel approves it. The access-request flow must prevent spam by allowing at most one pending request per user and company and limiting repeated requests after a decision. New users do not receive company access automatically.
 
 One production PostgreSQL project serves both companies. Business records are scoped to their company, with independent memberships and provider settings. The API and database enforce that scope on direct URLs, search, exports and linked records.
 
@@ -34,26 +36,33 @@ One production PostgreSQL project serves both companies. Business records are sc
 
 The app has routes for Home, Clients, Manage Employees, Start Next Job, Broadcast, and Chats. It has a Nest API and local SQLite persistence. Calendar, address lookup, email, and Quo integrations depend on external configuration. The original financial calculator, funds, invoice sequence, and undo workflow described in the [functionality catalog](app-functionality.md) are **planned scope**, not an accepted claim about the current application.
 
+## Finance direction
+
+Contract-money tracking is required product scope. The current Finance route only shows address-provider usage and estimated lookup costs; that is provider-usage monitoring, not contract revenue, payments, or balances. Keep address usage as a separate Finance section. Before building contract finance, agree what to track for each company and job, including contract value, money received, outstanding balances, adjustments/refunds, and which invoice or tax calculations (if any) belong in the CRM. Reconcile the old calculator rules in the [functionality catalog](app-functionality.md) before treating them as current requirements.
+
 ## First live-release outcome
 
-**Launch scope.** Lead intake, client book, opportunity changes, scheduling and Calendar, day-of crew assignment, job start and completion, employee roster and hours, read-only Quo conversation history, Places/manual entry, and the existing usage view.
+**Launch scope.** Lead intake, client book, opportunity changes, scheduling and Calendar, day-of crew assignment, job start and completion, employee roster and hours, basic contract-money tracking in Finance, read-only Quo conversation history, Places/manual entry, and address-usage monitoring.
 
-| Journey                       | Release acceptance                                                                                                                                            |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign in and switch company    | Accounts see only assigned companies. An EcoAir-only user cannot read, export, link or modify an EcoCut record.                                               |
-| Lead to booked work           | Accept with a date or leave To schedule. Calendar failures are visible and retries produce no duplicate events.                                               |
-| Run and finish a job          | Pick available crew on job day, start once, record actual hours and finish once. Completed jobs can be copied for a future visit.                             |
-| Find history and keep working | CRM records and chat links survive redeploy. Cached chat history remains readable during a provider outage. Manual address entry works when lookup is capped. |
+| Journey                       | Release acceptance                                                                                                                                                                                                         |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in and switch company    | Accounts see only assigned companies. An EcoAir-only user cannot read, export, link or modify an EcoCut record.                                                                                                            |
+| Lead to booked work           | Accept with a date or leave To schedule. Calendar failures are visible and retries produce no duplicate events.                                                                                                            |
+| Run and finish a job          | Pick available crew on job day, start once, record actual hours and finish once. Completed jobs can be copied for a future visit.                                                                                          |
+| Track contract money          | Record contract value and money received for company-scoped work, and show the remaining balance. Define partial-payment, correction, and refund rules in FIN-1 before coding. Do not present this as accounting software. |
+| Find history and keep working | CRM records and chat links survive redeploy. Cached chat history remains readable during a provider outage. Manual address entry works when lookup is capped.                                                              |
 
-**Later scope:** customer relationship shortcuts, financial calculator, invoicing, funds, expanded dashboards and performance reports. Broadcast delivery stays gated pending an explicit launch decision. Existing Broadcast code needs a server-side gate before production.
+**Later scope:** customer relationship shortcuts, advanced finance automation (invoice/tax calculations and funds), expanded dashboards and performance reports. Broadcast delivery stays gated pending an explicit launch decision. Existing Broadcast code needs a server-side gate before production.
 
 The [Finance and equipment proposal](finance-and-equipment.md) covers income, spending, maintenance and equipment lifecycle. The [contract income draft](finance-contract-income.md) details the first workflow. The owner approved phased work. The [Finance backlog](work-tracker.md#finance-implementation-backlog) records remaining tasks.
 
-## Remaining owner decisions
+## Remaining release decisions and checks
 
 - Pilot access is Charbel only. Charbel grants and revokes all future company access. Users may later request access, but a request never grants it; the request flow must prevent spam. Employee access follows the owner pilot and permission checks.
-- Review the [retention and deletion choices](data-retention.md) and confirm periods, export access, and handling of provider copies for each company.
-- Set a monthly budget for staging, production and applicable integrations. Current seasonal usage is about three hours per weekday.
-- Confirm whether Broadcast delivery should be added as a separate gated release item.
+- Review the [retention and deletion choices](data-retention.md) and confirm periods, export access, and handling of provider copies for each company. Define retention and deletion for backups and provider copies during the relevant provider and recovery reviews.
+- Treat US$2–4/month as a baseline scenario for Cloud Run and Neon, not a spending cap. Track the actual bill, including staging and other services; choose alert thresholds after measuring real use. Current seasonal usage is about three hours per weekday.
+- Charbel Abi Karam owns pilot support and future access grants. The initial pilot has no other users.
+- Decide separately whether Broadcast delivery belongs in the first release; keep its server-side send gate until that decision and its safeguards are complete.
+- Complete the provider and privacy checks before putting real customer data online.
 
 The planning target is up to five minutes of lost work and recovery within 24 hours. The [production architecture](architecture/production-target.md) describes how to verify it.
