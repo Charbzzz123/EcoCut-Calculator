@@ -50,6 +50,8 @@ SQLite is the default for address reservations. The synthetic app can opt into P
 
 The PostgreSQL reservation increments the company account's counter in one conditional write before calling the provider. Replicas must use identical caps. Shared accounts across companies and authenticated request scope still need implementation before live use. Run `npm.cmd run test:storage-scripts --prefix server` with `ECOGRAND_PG_DISPOSABLE_TEST_URL` to exercise concurrent reservations with a mocked provider.
 
+The synthetic PostgreSQL API exposes recorded usage at `GET /addresses/postgres/companies/:companyId/usage?month=YYYY-MM`. It requires a verified access token and an active owner membership. Omit `month` for the current UTC month. The response lists the selected company's registered Google account keys and both counters per account. A missing counter is reported as zero. This read uses the local `ECOGRAND_SYNTHETIC_JOB_RUNS_DATABASE_URL` pool and migration 002. It reports recorded counts for reconciliation without looking up provider billing or applying limits.
+
 ### Clients, opportunities and jobs
 
 Apply [003_entries.sql](../../server/postgres/migrations/003_entries.sql) in staging. Start with a verified, coordinated backup from one company and run preflight from the repository root:
