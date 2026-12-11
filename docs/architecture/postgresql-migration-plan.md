@@ -158,6 +158,8 @@ Use `PUT /communications/postgres/companies/:companyId/chats/conversations/:conv
 
 Apply [027_chat_link_revisions.sql](../../server/postgres/migrations/027_chat_link_revisions.sql) before using the current PostgreSQL Chats routes. On the conversation's `client-link` URL, `GET` returns the assigned client, its source and the revision for a link created by the API. `DELETE` requires that revision as a quoted `If-Match` header. A retry after removal returns 204. A revision from before a link was recreated returns 412. Imported assignments return 409 on removal and remain available for reconciliation.
 
+Use `GET /communications/postgres/companies/:companyId/suppressions` to reconcile imported email and SMS opt-outs through the local synthetic API. It requires an active owner membership and supports an optional `channel=email` or `channel=sms` filter with the same page bounds as Chats. The response includes the matching total before pagination and preserves missing legacy reason or timestamp fields as `null`. This endpoint reads only suppression records.
+
 ### General sequence
 
 The storage test suite rehearses all four imports from one synthetic backup when `ECOGRAND_PG_DISPOSABLE_TEST_URL` points to a disposable PostgreSQL database. The rehearsal checks matching CRM and Communications client links, job hours, address counts, safe retries, and rollback on a broken link. It also checks that scheduled broadcasts stay in the held archive.
