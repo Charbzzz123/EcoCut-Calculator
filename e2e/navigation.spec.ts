@@ -31,7 +31,7 @@ test('home opens the implemented workspaces and returns to the dashboard', async
     const action = page.getByRole('button', { name: new RegExp('^' + plannedAction) });
     await expect(action).toBeVisible();
     await expect(action).toBeDisabled();
-    await expect(action).toContainText('Coming later');
+    await expect(action).toContainText('Planned ·');
   }
 });
 
