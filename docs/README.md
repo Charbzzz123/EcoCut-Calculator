@@ -12,6 +12,7 @@ This page is the entry point for product, engineering, and release information. 
 | Which identity provider and company-access rules are selected?       | [Entra External ID decision](decisions/0003-microsoft-entra-external-id.md) | Selected; tenant setup and implementation remain |
 | How do I run the app and find the code?                              | [Technical guide](app-documentation.md)                                     | Local setup and code map                         |
 | How do Quo chats and webhooks operate?                               | [Quo Chats runbook](runbooks/quo-chats.md)                                  | Setup, checks, recovery                          |
+| How do I run disposable PostgreSQL storage tests?                    | [Local PostgreSQL runbook](runbooks/local-postgres.md)                      | Local synthetic database                         |
 | How do I back up and restore the local databases?                    | [SQLite backup and restore](runbooks/sqlite-backup-restore.md)              | Verified local backup and safe restore           |
 | How do I set up a non-production Entra sign-in proof?                | [Entra External ID test setup](runbooks/entra-external-id-test-setup.md)    | PROD-3A setup; synthetic identities only         |
 | How will the hosted CRM work?                                        | [Production architecture](architecture/production-target.md)                | Target design and release evidence               |
