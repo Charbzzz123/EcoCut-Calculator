@@ -150,6 +150,8 @@ Apply [024_read_company_communications.sql](../../server/postgres/migrations/024
 
 Apply [025_chat_read_markers.sql](../../server/postgres/migrations/025_chat_read_markers.sql) to rehearse recording read state with `PUT /communications/postgres/companies/:companyId/chats/conversations/:conversationId/read`. Send `{ "messageId": "..." }` using the ID of a viewed message. The endpoint checks that the message belongs to the selected company and conversation, records read state through its stored timestamp, and returns HTTP 204. Retries and older requests preserve the newest marker. Imported read markers remain intact and count toward read state. Messages beyond the recorded time still appear unread. This endpoint operates on synthetic PostgreSQL data and does not call Quo.
 
+Use `GET /communications/postgres/companies/:companyId/chats/conversations/unlinked` to rehearse the unlinked Chats queue with the same owner authorization, search, and page bounds. It returns conversations whose mirrored contact has no CRM client link in that company, including conversations without a contact. The total counts matching conversations before pagination. The queue uses the imported and runtime read markers and requires migrations through 025.
+
 ### General sequence
 
 The storage test suite rehearses all four imports from one synthetic backup when `ECOGRAND_PG_DISPOSABLE_TEST_URL` points to a disposable PostgreSQL database. The rehearsal checks matching CRM and Communications client links, job hours, address counts, safe retries, and rollback on a broken link. It also checks that scheduled broadcasts stay in the held archive.
