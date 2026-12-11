@@ -445,6 +445,36 @@ test(
           'utf8',
         ),
       );
+      const preRevisionLink = await admin.query(
+        `INSERT INTO crm_communications.chat_client_links (company_id, contact_id, client_id)
+         SELECT company_id, 'revision-migration-fixture', id FROM crm_entries.clients
+         WHERE company_id = $1 ORDER BY id LIMIT 1 RETURNING client_id`,
+        [company.companyId],
+      );
+      assert.equal(preRevisionLink.rowCount, 1);
+      await admin.query(
+        readFileSync(
+          join(
+            __dirname,
+            '..',
+            'postgres',
+            'migrations',
+            '027_chat_link_revisions.sql',
+          ),
+          'utf8',
+        ),
+      );
+      const revised = await admin.query(
+        `DELETE FROM crm_communications.chat_client_links
+         WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
+         RETURNING client_id, revision`,
+        [company.companyId],
+      );
+      assert.equal(
+        revised.rows[0].client_id,
+        preRevisionLink.rows[0].client_id,
+      );
+      assert.match(revised.rows[0].revision, /^[a-f0-9-]{36}$/);
       await t.test(
         'entry reads and crew changes enforce company access on PostgreSQL',
         async (workflow) => {
@@ -956,6 +986,95 @@ test(
                           [scope.companyId],
                         );
                         assert.deepEqual(saved.rows, [{ client_id: linkedId }]);
+                        const linkPath = (companyId, conversationId) =>
+                          `/communications/postgres/companies/${companyId}/chats/conversations/${conversationId}/client-link`;
+                        const inspectLink = (
+                          conversationId = conversationIds[0],
+                        ) =>
+                          request(app.getHttpServer())
+                            .get(linkPath(scope.companyId, conversationId))
+                            .auth(ownerToken, { type: 'bearer' });
+                        const unlink = (
+                          token,
+                          companyId = scope.companyId,
+                          conversationId = conversationIds[0],
+                        ) => {
+                          const call = request(app.getHttpServer())
+                            .delete(linkPath(companyId, conversationId))
+                            .set('x-operator-role', 'owner');
+                          return token
+                            ? call.auth(token, { type: 'bearer' })
+                            : call;
+                        };
+                        const current = await inspectLink().expect(200);
+                        assert.equal(current.body.clientId, linkedId);
+                        assert.equal(current.body.source, 'runtime');
+                        assert.equal(
+                          current.headers.etag,
+                          `"${current.body.revision}"`,
+                        );
+                        const revision = current.headers.etag;
+                        await inspectLink('thread').expect(200, {
+                          clientId: importedId,
+                          source: 'imported',
+                          revision: null,
+                        });
+                        await unlink().set('If-Match', revision).expect(401);
+                        await unlink(unknownToken)
+                          .set('If-Match', revision)
+                          .expect(403);
+                        await unlink(ownerToken, otherCompanyId)
+                          .set('If-Match', revision)
+                          .expect(403);
+                        await unlink(ownerToken).expect(400);
+                        await unlink(ownerToken)
+                          .set('If-Match', '*')
+                          .expect(400);
+                        await unlink(ownerToken, scope.companyId, 'missing')
+                          .set('If-Match', revision)
+                          .expect(404);
+                        await unlink(ownerToken, scope.companyId, 'thread')
+                          .set('If-Match', revision)
+                          .expect(409);
+                        await Promise.all([
+                          unlink(ownerToken)
+                            .set('If-Match', revision)
+                            .expect(204),
+                          unlink(ownerToken)
+                            .set('If-Match', revision)
+                            .expect(204),
+                        ]);
+                        await inspectLink().expect(200, {
+                          clientId: null,
+                          source: null,
+                          revision: null,
+                        });
+                        const restored = await queue(ownerToken)
+                          .query({ query: 'Pending Contact' })
+                          .expect(200);
+                        assert.equal(restored.body.total, 1);
+                        assert.equal(
+                          restored.body.items[0].conversationId,
+                          conversationIds[0],
+                        );
+
+                        await link(ownerToken)
+                          .send({ clientId: linkedId })
+                          .expect(204);
+                        const recreated = await inspectLink().expect(200);
+                        assert.notEqual(recreated.headers.etag, revision);
+                        await unlink(ownerToken)
+                          .set('If-Match', revision)
+                          .expect(412);
+                        await inspectLink().expect(200, recreated.body);
+                        await unlink(ownerToken)
+                          .set('If-Match', recreated.headers.etag)
+                          .expect(204);
+                        await inspectLink('thread').expect(200, {
+                          clientId: importedId,
+                          source: 'imported',
+                          revision: null,
+                        });
                       } finally {
                         await admin.query(
                           'DELETE FROM crm_communications.chat_client_links WHERE company_id = $1 AND client_id = ANY($2::text[])',

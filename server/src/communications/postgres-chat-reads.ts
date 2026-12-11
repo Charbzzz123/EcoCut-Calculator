@@ -5,6 +5,8 @@ import {
   withOwnerCompanyTransaction,
 } from '../postgres/company-transaction';
 
+import { chatClientLinkJoin } from './postgres-chat-client-links';
+
 export interface ChatPage {
   limit: number;
   offset: number;
@@ -148,27 +150,7 @@ const conversationProjection = `
 
 const conversationJoins = `
   FROM crm_communications.records AS c
-  LEFT JOIN LATERAL (
-    SELECT candidate.client_id
-    FROM (
-      SELECT client.id AS client_id, 0 AS priority,
-             COALESCE(link_record.payload->>'updated_at', '') AS updated_at
-      FROM crm_communications.records AS link_record
-      JOIN crm_entries.clients AS client
-        ON client.company_id = link_record.company_id
-       AND client.legacy_key = link_record.client_key
-      WHERE link_record.company_id = c.company_id
-        AND link_record.kind = 'client_link'
-        AND link_record.payload->>'quo_contact_id' = c.payload #>> '{payload,contactId}'
-      UNION ALL
-      SELECT runtime_link.client_id, 1, ''
-      FROM crm_communications.chat_client_links AS runtime_link
-      WHERE runtime_link.company_id = c.company_id
-        AND runtime_link.contact_id = c.payload #>> '{payload,contactId}'
-    ) AS candidate
-    ORDER BY candidate.priority, candidate.updated_at DESC, candidate.client_id
-    LIMIT 1
-  ) AS link ON true
+  ${chatClientLinkJoin}
   LEFT JOIN LATERAL (
     SELECT m.payload, m.legacy_key
     FROM crm_communications.records AS m
