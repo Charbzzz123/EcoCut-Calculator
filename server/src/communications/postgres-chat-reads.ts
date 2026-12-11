@@ -7,6 +7,8 @@ import {
 
 import { chatClientLinkJoin } from './postgres-chat-client-links';
 
+import { parseOffsetPage } from '../postgres/pagination';
+
 export interface ChatPage {
   limit: number;
   offset: number;
@@ -86,24 +88,7 @@ export function parseChatPage(
   rawOffset: unknown,
   rawQuery?: unknown,
 ): ChatPage {
-  const limit =
-    rawLimit === undefined
-      ? 30
-      : typeof rawLimit === 'string' && /^[0-9]+$/.test(rawLimit)
-        ? Number(rawLimit)
-        : NaN;
-  const offset =
-    rawOffset === undefined
-      ? 0
-      : typeof rawOffset === 'string' && /^[0-9]+$/.test(rawOffset)
-        ? Number(rawOffset)
-        : NaN;
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
-    throw new BadRequestException('Limit must be an integer from 1 to 100.');
-  }
-  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 5000) {
-    throw new BadRequestException('Offset must be an integer from 0 to 5000.');
-  }
+  const { limit, offset } = parseOffsetPage(rawLimit, rawOffset);
   if (rawQuery !== undefined && typeof rawQuery !== 'string') {
     throw new BadRequestException('Query must be text.');
   }

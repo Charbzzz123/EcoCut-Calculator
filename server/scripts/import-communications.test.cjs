@@ -814,6 +814,147 @@ test(
                 }
               },
             );
+            await workflow.test(
+              'reconciles imported suppressions through the owner API',
+              async () => {
+                const list = (token, companyId = scope.companyId) => {
+                  const call = request(app.getHttpServer())
+                    .get(
+                      `/communications/postgres/companies/${companyId}/suppressions`,
+                    )
+                    .set('x-operator-role', 'owner');
+                  return token ? call.auth(token, { type: 'bearer' }) : call;
+                };
+                const imported = {
+                  channel: 'email',
+                  value: 'suppress@example.test',
+                  reason: 'unsubscribe',
+                  createdAt: null,
+                  updatedAt: null,
+                };
+                await list().expect(401);
+                await list(wrongAudienceToken).expect(401);
+                await list(unknownToken).expect(403);
+                await list(ownerToken, otherCompanyId).expect(403);
+                await list(ownerToken)
+                  .expect('Cache-Control', 'no-store')
+                  .expect(200, {
+                    items: [imported],
+                    total: 1,
+                    limit: 30,
+                    offset: 0,
+                  });
+                await list(ownerToken).query({ channel: 'both' }).expect(400);
+                await list(ownerToken)
+                  .query({ channel: ['email', 'sms'] })
+                  .expect(400);
+                await list(ownerToken).query({ limit: 101 }).expect(400);
+                await list(ownerToken).query({ offset: 5001 }).expect(400);
+
+                const sms = {
+                  channel: 'sms',
+                  value: '+15550101000',
+                  reason: 'stop',
+                  createdAt: archiveDate,
+                  updatedAt: archiveDate,
+                };
+                const other = { ...imported, reason: 'other-company-fixture' };
+                const key = (record) =>
+                  JSON.stringify([record.channel, record.value]);
+                try {
+                  await admin.query(
+                    "INSERT INTO crm_entries.sources VALUES ($1, 'suppression-test-air', $2)",
+                    [otherCompanyId, 'b'.repeat(64)],
+                  );
+                  await admin.query(
+                    'INSERT INTO crm_communications.sources (company_id, snapshot_sha256) VALUES ($1, $2)',
+                    [otherCompanyId, 'b'.repeat(64)],
+                  );
+                  for (const [companyId, record] of [
+                    [scope.companyId, sms],
+                    [otherCompanyId, other],
+                  ]) {
+                    await admin.query(
+                      `INSERT INTO crm_communications.records (company_id, kind, legacy_key, payload)
+                     VALUES ($1, 'suppression', $2, $3)`,
+                      [companyId, key(record), { record }],
+                    );
+                  }
+
+                  await list(ownerToken)
+                    .query({ limit: 1, offset: 1 })
+                    .expect(200, {
+                      items: [sms],
+                      total: 2,
+                      limit: 1,
+                      offset: 1,
+                    });
+                  await list(ownerToken)
+                    .query({ channel: 'sms' })
+                    .expect(200, {
+                      items: [sms],
+                      total: 1,
+                      limit: 30,
+                      offset: 0,
+                    });
+                  await list(ownerToken)
+                    .query({ channel: 'email', offset: 1 })
+                    .expect(200, {
+                      items: [],
+                      total: 1,
+                      limit: 30,
+                      offset: 1,
+                    });
+
+                  await admin.query(
+                    "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'employee')",
+                    [otherCompanyId, ownerId],
+                  );
+                  await list(ownerToken, otherCompanyId).expect(403);
+                  await admin.query(
+                    "UPDATE crm_access.memberships SET role = 'owner' WHERE company_id = $1 AND user_id = $2",
+                    [otherCompanyId, ownerId],
+                  );
+                  await list(ownerToken, otherCompanyId).expect(200, {
+                    items: [other],
+                    total: 1,
+                    limit: 30,
+                    offset: 0,
+                  });
+                  await list(ownerToken)
+                    .query({ channel: 'email' })
+                    .expect(200, {
+                      items: [imported],
+                      total: 1,
+                      limit: 30,
+                      offset: 0,
+                    });
+                  await admin.query(
+                    'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                  await list(ownerToken, otherCompanyId).expect(403);
+                } finally {
+                  await admin.query(
+                    `DELETE FROM crm_communications.records WHERE kind = 'suppression'
+                   AND ((company_id = $1 AND legacy_key = $2) OR (company_id = $3 AND legacy_key = $4))`,
+                    [scope.companyId, key(sms), otherCompanyId, key(other)],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_communications.sources WHERE company_id = $1',
+                    [otherCompanyId],
+                  );
+                  await admin.query(
+                    "DELETE FROM crm_entries.sources WHERE company_id = $1 AND source_id = 'suppression-test-air'",
+                    [otherCompanyId],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_access.memberships WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                }
+              },
+            );
             const chatRequest = (token, companyId = scope.companyId) => {
               const call = request(app.getHttpServer()).get(
                 `/communications/postgres/companies/${companyId}/chats/conversations`,
