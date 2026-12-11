@@ -12,10 +12,9 @@
           <span class="icon" aria-hidden="true">{{ action.icon }}</span>
           <span class="text">
             <strong>{{ action.label }}</strong>
-            <small>{{ action.description }}</small>
-            @if (action.planned) {
-              <span class="quick-action__status">Planned</span>
-            }
+            <small>{{
+              action.planned ? 'Planned · ' + action.description : action.description
+            }}</small>
           </span>
         </button>
       }

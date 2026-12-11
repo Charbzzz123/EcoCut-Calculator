@@ -91,7 +91,7 @@ export class HomeDataService {
       {
         id: 'chats',
         label: 'Chats',
-        description: 'Read client conversations',
+        description: 'Read customer conversations',
         icon: '\u{1F4F1}',
         command: 'open-chats',
       },

@@ -75,7 +75,7 @@ describe('HomeDataService', () => {
       description: 'Open finance tools and monitor usage',
     });
     expect(quickActions.find((action) => action.id === 'chats')?.description).toBe(
-      'Read client conversations',
+      'Read customer conversations',
     );
     expect(quickActions.filter((action) => action.planned).map((action) => action.id)).toEqual([
       'schedule',
