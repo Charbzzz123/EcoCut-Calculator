@@ -112,6 +112,12 @@ export function parseChatPage(
   return { limit, offset, query };
 }
 
+const inboundTimestamp = `COALESCE(
+  inbound.payload #>> '{payload,createdAt}',
+  inbound.payload #>> '{payload,created_at}',
+  inbound.payload->>'created_at'
+)`;
+
 const conversationProjection = `
   SELECT c.legacy_key AS conversation_id,
          link.client_id AS linked_client_id,
@@ -130,12 +136,13 @@ const conversationProjection = `
              AND inbound.kind = 'message'
              AND inbound.payload->>'conversation_id' = c.legacy_key
              AND lower(COALESCE(inbound.payload #>> '{payload,direction}', '')) IN ('inbound', 'incoming')
-             AND COALESCE(
-               inbound.payload #>> '{payload,createdAt}',
-               inbound.payload #>> '{payload,created_at}',
-               inbound.payload->>'created_at',
-               ''
-             ) > COALESCE(read_marker.payload->>'last_read_at', '')
+             AND COALESCE(${inboundTimestamp}, '') > COALESCE(read_marker.payload->>'last_read_at', '')
+             AND CASE
+               WHEN runtime_marker.last_read_at IS NOT NULL
+                AND pg_input_is_valid(${inboundTimestamp}, 'timestamp with time zone')
+               THEN (${inboundTimestamp})::timestamptz > runtime_marker.last_read_at
+               ELSE true
+             END
          ) AS unread_count
   FROM crm_communications.records AS c
   LEFT JOIN LATERAL (
@@ -168,6 +175,9 @@ const conversationProjection = `
     ON read_marker.company_id = c.company_id
    AND read_marker.kind = 'read_marker'
    AND read_marker.legacy_key = c.legacy_key
+  LEFT JOIN crm_communications.chat_read_markers AS runtime_marker
+    ON runtime_marker.company_id = c.company_id
+   AND runtime_marker.conversation_id = c.legacy_key
   WHERE c.company_id = $1 AND c.kind = 'conversation'`;
 
 export async function listPostgresChatConversations(

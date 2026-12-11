@@ -421,6 +421,18 @@ test(
           'utf8',
         ),
       );
+      await admin.query(
+        readFileSync(
+          join(
+            __dirname,
+            '..',
+            'postgres',
+            'migrations',
+            '025_chat_read_markers.sql',
+          ),
+          'utf8',
+        ),
+      );
       await t.test(
         'entry reads and crew changes enforce company access on PostgreSQL',
         async (workflow) => {
@@ -702,6 +714,91 @@ test(
             await messagesRequest(ownerToken, otherCompanyId, 'thread').expect(
               403,
             );
+            const markChatRead = (
+              token,
+              companyId = scope.companyId,
+              id = 'thread',
+            ) => {
+              const call = request(app.getHttpServer())
+                .put(
+                  `/communications/postgres/companies/${companyId}/chats/conversations/${id}/read`,
+                )
+                .set('x-operator-role', 'owner');
+              return token ? call.auth(token, { type: 'bearer' }) : call;
+            };
+            await markChatRead().send({ messageId: 'message' }).expect(401);
+            await markChatRead(unknownToken)
+              .send({ messageId: 'message' })
+              .expect(403);
+            await markChatRead(ownerToken, otherCompanyId)
+              .send({ messageId: 'message' })
+              .expect(403);
+            await markChatRead(ownerToken, scope.companyId, 'missing')
+              .send({ messageId: 'message' })
+              .expect(404);
+            await markChatRead(ownerToken)
+              .send({ messageId: 'missing' })
+              .expect(404);
+            await markChatRead(ownerToken)
+              .send({ messageId: 'message', readAt: '2099-01-01' })
+              .expect(400);
+
+            try {
+              for (const [id, createdAt] of [
+                ['older-read-marker-fixture', '2026-01-04T06:00:00-05:00'],
+                ['newer-read-marker-fixture', '2026-01-04T08:00:00-05:00'],
+                ['invalid-read-marker-fixture', '2026-02-31T12:00:00Z'],
+              ]) {
+                await admin.query(
+                  `INSERT INTO crm_communications.records (company_id, kind, legacy_key, payload)
+                   VALUES ($1, 'message', $2, $3)`,
+                  [
+                    scope.companyId,
+                    id,
+                    {
+                      conversation_id: 'thread',
+                      payload: { createdAt, direction: 'incoming' },
+                    },
+                  ],
+                );
+              }
+              await markChatRead(ownerToken)
+                .send({ messageId: 'invalid-read-marker-fixture' })
+                .expect(409);
+              await Promise.all([
+                markChatRead(ownerToken)
+                  .send({ messageId: 'message' })
+                  .expect(204),
+                markChatRead(ownerToken)
+                  .send({ messageId: 'older-read-marker-fixture' })
+                  .expect(204),
+              ]);
+              await markChatRead(ownerToken)
+                .send({ messageId: 'older-read-marker-fixture' })
+                .expect(204);
+              const remaining = await chatRequest(ownerToken).expect(200);
+              assert.equal(remaining.body.items[0].unreadCount, 2);
+              await markChatRead(ownerToken)
+                .send({ messageId: 'newer-read-marker-fixture' })
+                .expect(204);
+              const afterNewer = await chatRequest(ownerToken).expect(200);
+              assert.equal(afterNewer.body.items[0].unreadCount, 1);
+            } finally {
+              await admin.query(
+                `DELETE FROM crm_communications.records
+                 WHERE company_id = $1 AND kind = 'message'
+                   AND legacy_key = ANY($2::text[])`,
+                [
+                  scope.companyId,
+                  [
+                    'older-read-marker-fixture',
+                    'newer-read-marker-fixture',
+                    'invalid-read-marker-fixture',
+                  ],
+                ],
+              );
+            }
+
             const chatWritePrivilege = await pool.query(
               "SELECT has_table_privilege(current_user, 'crm_communications.records', 'INSERT') AS allowed",
             );
