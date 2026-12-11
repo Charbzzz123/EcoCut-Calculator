@@ -22,6 +22,7 @@ import {
 import {
   listPostgresChatConversations,
   listPostgresChatMessages,
+  listPostgresUnlinkedChats,
   parseChatPage,
 } from './postgres-chat-reads';
 
@@ -43,6 +44,23 @@ export class PostgresCommunicationsController {
     const identity = await this.verifier.verifyAuthorization(authorization);
     if (!this.pool) throw new ServiceUnavailableException();
     return listPostgresChatConversations(
+      this.pool,
+      { ...identity, companyId },
+      parseChatPage(limit, offset, query),
+    );
+  }
+
+  @Get('conversations/unlinked')
+  async listUnlinked(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Query('limit') limit: unknown,
+    @Query('offset') offset: unknown,
+    @Query('query') query: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    return listPostgresUnlinkedChats(
       this.pool,
       { ...identity, companyId },
       parseChatPage(limit, offset, query),

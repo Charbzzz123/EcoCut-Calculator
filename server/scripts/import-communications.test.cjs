@@ -680,6 +680,148 @@ test(
               .query({ query: 'not present' })
               .expect(200, { items: [], total: 0, limit: 30, offset: 0 });
             await chatRequest(ownerToken).query({ limit: 101 }).expect(400);
+            await workflow.test(
+              'unlinked Chats preserves company scope and page totals',
+              async () => {
+                const queue = (token, companyId = scope.companyId) => {
+                  const call = request(app.getHttpServer())
+                    .get(
+                      `/communications/postgres/companies/${companyId}/chats/conversations/unlinked`,
+                    )
+                    .set('x-operator-role', 'owner');
+                  return token ? call.auth(token, { type: 'bearer' }) : call;
+                };
+                await queue().expect(401);
+                await queue(wrongAudienceToken).expect(401);
+                await queue(unknownToken).expect(403);
+                await queue(ownerToken, otherCompanyId).expect(403);
+                await queue(ownerToken).expect(200, {
+                  items: [],
+                  total: 0,
+                  limit: 30,
+                  offset: 0,
+                });
+                await queue(ownerToken).query({ offset: 5001 }).expect(400);
+
+                const conversationIds = [
+                  'queue-with-contact',
+                  'queue-no-contact',
+                  'queue-no-date',
+                ];
+                try {
+                  const records = [
+                    [
+                      'conversation',
+                      conversationIds[0],
+                      {
+                        payload: {
+                          contactId: 'unlinked-contact',
+                          displayName: 'Pending Contact',
+                        },
+                      },
+                    ],
+                    [
+                      'conversation',
+                      conversationIds[1],
+                      {
+                        payload: {
+                          displayName: 'No contact',
+                          lastMessageAt: '2026-01-05T10:00:00Z',
+                        },
+                      },
+                    ],
+                    [
+                      'conversation',
+                      conversationIds[2],
+                      { payload: { displayName: 'No activity' } },
+                    ],
+                    [
+                      'message',
+                      'queue-message',
+                      {
+                        conversation_id: conversationIds[0],
+                        payload: {
+                          direction: 'incoming',
+                          from: '+15550101000',
+                          content: 'Queue match %_',
+                          createdAt: '2026-01-05T12:00:00Z',
+                        },
+                      },
+                    ],
+                  ];
+                  for (const [kind, id, payload] of records) {
+                    await admin.query(
+                      `INSERT INTO crm_communications.records (company_id, kind, legacy_key, payload)
+                     VALUES ($1, $2, $3, $4)`,
+                      [scope.companyId, kind, id, payload],
+                    );
+                  }
+
+                  const first = {
+                    conversationId: conversationIds[0],
+                    quoContactId: 'unlinked-contact',
+                    displayName: 'Pending Contact',
+                    participantPhone: '+15550101000',
+                    lastMessageAt: '2026-01-05T12:00:00Z',
+                    unreadCount: 1,
+                  };
+                  await queue(ownerToken)
+                    .query({ limit: 1 })
+                    .expect(200, {
+                      items: [first],
+                      total: 3,
+                      limit: 1,
+                      offset: 0,
+                    });
+                  const next = await queue(ownerToken)
+                    .query({ limit: 2, offset: 1 })
+                    .expect(200);
+                  assert.equal(next.body.total, 3);
+                  assert.deepEqual(
+                    next.body.items.map((item) => item.conversationId),
+                    conversationIds.slice(1),
+                  );
+                  assert.equal(next.body.items[0].quoContactId, null);
+                  await queue(ownerToken).query({ offset: 5 }).expect(200, {
+                    items: [],
+                    total: 3,
+                    limit: 30,
+                    offset: 5,
+                  });
+                  await queue(ownerToken)
+                    .query({ query: '  MATCH %_  ' })
+                    .expect(200, {
+                      items: [first],
+                      total: 1,
+                      limit: 30,
+                      offset: 0,
+                    });
+                  await queue(ownerToken)
+                    .query({ query: 'Synthetic Contact' })
+                    .expect(200, {
+                      items: [],
+                      total: 0,
+                      limit: 30,
+                      offset: 0,
+                    });
+                  const all = await chatRequest(ownerToken).expect(200);
+                  assert.equal(all.body.total, 4);
+                  assert.ok(
+                    all.body.items.some(
+                      (item) =>
+                        item.conversationId === 'thread' && item.linkedClientId,
+                    ),
+                  );
+                } finally {
+                  await admin.query(
+                    `DELETE FROM crm_communications.records WHERE company_id = $1
+                   AND ((kind = 'conversation' AND legacy_key = ANY($2::text[]))
+                     OR (kind = 'message' AND legacy_key = 'queue-message'))`,
+                    [scope.companyId, conversationIds],
+                  );
+                }
+              },
+            );
             const messagesRequest = (token, companyId, conversationId) => {
               const call = request(app.getHttpServer()).get(
                 `/communications/postgres/companies/${companyId}/chats/conversations/${encodeURIComponent(conversationId)}/messages`,
