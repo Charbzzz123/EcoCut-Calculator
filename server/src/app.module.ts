@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module';
 import { AddressesModule } from './addresses/addresses.module';
+import { PostgresAddressUsageModule } from './addresses/postgres-address-usage.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { CalendarModule } from './calendar/calendar.module';
@@ -13,6 +14,7 @@ import { EntriesModule } from './entries/entries.module';
   imports: [
     AuthModule,
     AddressesModule,
+    PostgresAddressUsageModule,
     CalendarModule,
     EntriesModule,
     CommunicationsModule,

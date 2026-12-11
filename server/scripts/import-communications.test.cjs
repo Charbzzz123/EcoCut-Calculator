@@ -516,6 +516,9 @@ test(
             PostgresEntriesModule,
           } = require('../src/entries/postgres-entries.module.ts');
           const {
+            PostgresAddressUsageModule,
+          } = require('../src/addresses/postgres-address-usage.module.ts');
+          const {
             PostgresCommunicationsModule,
           } = require('../src/communications/postgres-communications.module.ts');
           const {
@@ -599,6 +602,7 @@ test(
                 EmployeesModule,
                 PostgresEntriesModule,
                 PostgresCommunicationsModule,
+                PostgresAddressUsageModule,
               ],
             })
               .overrideModule(EntriesModule)
@@ -679,6 +683,136 @@ test(
             const wrongAudienceToken = await issueToken(
               scope.subject,
               'other-api',
+            );
+            await workflow.test(
+              'reads imported address usage by company, account and month',
+              async () => {
+                const usage = (token, companyId = scope.companyId) => {
+                  const call = request(app.getHttpServer())
+                    .get(`/addresses/postgres/companies/${companyId}/usage`)
+                    .set('x-operator-role', 'owner');
+                  return token ? call.auth(token, { type: 'bearer' }) : call;
+                };
+                const counters = (
+                  accountKey,
+                  autocompleteRequests,
+                  placeDetailsRequests,
+                ) => ({
+                  accountKey,
+                  counts: { autocompleteRequests, placeDetailsRequests },
+                });
+                await usage().expect(401);
+                await usage(wrongAudienceToken).expect(401);
+                await usage(unknownToken).expect(403);
+                await usage(ownerToken, otherCompanyId).expect(403);
+                for (const month of [
+                  '',
+                  '2026-1',
+                  '2026-13',
+                  '2026-01\n',
+                  ['2026-01', '2026-02'],
+                ]) {
+                  await usage(ownerToken).query({ month }).expect(400);
+                }
+                await usage(ownerToken)
+                  .query({ month: '2026-01' })
+                  .expect(200, {
+                    monthKey: '2026-01',
+                    accounts: [counters('google-test', 7, 0)],
+                  });
+                await usage(ownerToken)
+                  .query({ month: '2026-02' })
+                  .expect(200, {
+                    monthKey: '2026-02',
+                    accounts: [counters('google-test', 0, 0)],
+                  });
+                const before = new Date().toISOString().slice(0, 7);
+                const current = await usage(ownerToken).expect(200);
+                const after = new Date().toISOString().slice(0, 7);
+                assert.ok([before, after].includes(current.body.monthKey));
+                const emptyAccountKey = 'google-empty-fixture';
+                const otherAccountKey = 'google-air-fixture';
+                try {
+                  await admin.query(
+                    "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'employee')",
+                    [otherCompanyId, ownerId],
+                  );
+                  await usage(ownerToken, otherCompanyId)
+                    .query({ month: '2026-01' })
+                    .expect(403);
+                  await admin.query(
+                    "UPDATE crm_access.memberships SET role = 'owner' WHERE company_id = $1 AND user_id = $2",
+                    [otherCompanyId, ownerId],
+                  );
+                  await usage(ownerToken, otherCompanyId)
+                    .query({ month: '2026-01' })
+                    .expect(200, {
+                      monthKey: '2026-01',
+                      accounts: [],
+                    });
+                  await admin.query(
+                    "INSERT INTO crm_usage.address_accounts (company_id, provider, account_key) VALUES ($1, 'google', $2)",
+                    [scope.companyId, emptyAccountKey],
+                  );
+                  const otherAccount = await admin.query(
+                    "INSERT INTO crm_usage.address_accounts (company_id, provider, account_key) VALUES ($1, 'google', $2) RETURNING id",
+                    [otherCompanyId, otherAccountKey],
+                  );
+                  await admin.query(
+                    "INSERT INTO crm_usage.address_monthly VALUES ($1, $2, '2026-01', 'place_details_requests', $3, now())",
+                    [
+                      otherCompanyId,
+                      otherAccount.rows[0].id,
+                      String(Number.MAX_SAFE_INTEGER),
+                    ],
+                  );
+
+                  await usage(ownerToken, otherCompanyId)
+                    .query({ month: '2026-01' })
+                    .expect(200, {
+                      monthKey: '2026-01',
+                      accounts: [
+                        counters(otherAccountKey, 0, Number.MAX_SAFE_INTEGER),
+                      ],
+                    });
+                  await usage(ownerToken)
+                    .query({ month: '2026-01' })
+                    .expect(200, {
+                      monthKey: '2026-01',
+                      accounts: [
+                        counters(emptyAccountKey, 0, 0),
+                        counters('google-test', 7, 0),
+                      ],
+                    });
+                  await admin.query(
+                    'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                  await usage(ownerToken, otherCompanyId)
+                    .query({ month: '2026-01' })
+                    .expect(403);
+                } finally {
+                  await admin.query(
+                    `DELETE FROM crm_usage.address_monthly AS usage USING crm_usage.address_accounts AS account
+                   WHERE (usage.company_id, usage.account_id) = (account.company_id, account.id)
+                     AND account.company_id = $1 AND account.account_key = $2`,
+                    [otherCompanyId, otherAccountKey],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_usage.address_accounts WHERE (company_id = $1 AND account_key = $2) OR (company_id = $3 AND account_key = $4)',
+                    [
+                      scope.companyId,
+                      emptyAccountKey,
+                      otherCompanyId,
+                      otherAccountKey,
+                    ],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_access.memberships WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                }
+              },
             );
             const chatRequest = (token, companyId = scope.companyId) => {
               const call = request(app.getHttpServer()).get(
