@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
@@ -9,14 +10,19 @@ import {
   ParseUUIDPipe,
   Put,
   Query,
+  Res,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import type { Pool } from 'pg';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import {
   linkPostgresChatClient,
   parseChatClientLink,
+  parseChatLinkRevision,
+  readPostgresChatClientLink,
+  unlinkPostgresChatClient,
 } from './postgres-chat-client-links';
 import {
   markPostgresChatRead,
@@ -68,6 +74,43 @@ export class PostgresCommunicationsController {
       this.pool,
       { ...identity, companyId },
       parseChatPage(limit, offset, query),
+    );
+  }
+
+  @Get('conversations/:conversationId/client-link')
+  async getClientLink(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('conversationId') conversationId: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    const link = await readPostgresChatClientLink(
+      this.pool,
+      { ...identity, companyId },
+      parseChatIdentifier(conversationId),
+    );
+    response.setHeader('Cache-Control', 'no-store');
+    if (link.revision) response.setHeader('ETag', `"${link.revision}"`);
+    return link;
+  }
+
+  @Delete('conversations/:conversationId/client-link')
+  @HttpCode(204)
+  async unlinkClient(
+    @Headers('authorization') authorization: string | undefined,
+    @Headers('if-match') revision: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('conversationId') conversationId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    await unlinkPostgresChatClient(
+      this.pool,
+      { ...identity, companyId },
+      parseChatIdentifier(conversationId),
+      parseChatLinkRevision(revision),
     );
   }
 
