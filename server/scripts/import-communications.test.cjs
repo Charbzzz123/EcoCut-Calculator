@@ -433,6 +433,18 @@ test(
           'utf8',
         ),
       );
+      await admin.query(
+        readFileSync(
+          join(
+            __dirname,
+            '..',
+            'postgres',
+            'migrations',
+            '026_chat_client_links.sql',
+          ),
+          'utf8',
+        ),
+      );
       await t.test(
         'entry reads and crew changes enforce company access on PostgreSQL',
         async (workflow) => {
@@ -682,7 +694,7 @@ test(
             await chatRequest(ownerToken).query({ limit: 101 }).expect(400);
             await workflow.test(
               'unlinked Chats preserves company scope and page totals',
-              async () => {
+              async (queueTest) => {
                 const queue = (token, companyId = scope.companyId) => {
                   const call = request(app.getHttpServer())
                     .get(
@@ -811,6 +823,163 @@ test(
                       (item) =>
                         item.conversationId === 'thread' && item.linkedClientId,
                     ),
+                  );
+                  await queueTest.test(
+                    'links a mirrored contact without replacing existing assignments',
+                    async () => {
+                      const link = (
+                        token,
+                        companyId = scope.companyId,
+                        conversationId = conversationIds[0],
+                      ) => {
+                        const call = request(app.getHttpServer())
+                          .put(
+                            `/communications/postgres/companies/${companyId}/chats/conversations/${conversationId}/client-link`,
+                          )
+                          .set('x-operator-role', 'owner');
+                        return token
+                          ? call.auth(token, { type: 'bearer' })
+                          : call;
+                      };
+                      const importedId = importedClient.rows[0].id;
+                      const candidates = ['c'.repeat(64), 'd'.repeat(64)];
+                      const foreignId = 'e'.repeat(64);
+                      const secondContactThread = 'queue-second-contact';
+                      try {
+                        await admin.query(
+                          'INSERT INTO crm_entries.sources VALUES ($1, $2, $3)',
+                          [
+                            otherCompanyId,
+                            'chat-link-test-air',
+                            'a'.repeat(64),
+                          ],
+                        );
+                        for (const [companyId, id] of [
+                          ...candidates.map((id) => [scope.companyId, id]),
+                          [otherCompanyId, foreignId],
+                        ]) {
+                          await admin.query(
+                            'INSERT INTO crm_entries.clients (company_id, id, legacy_key, contact) VALUES ($1, $2, $3, $4)',
+                            [companyId, id, id, {}],
+                          );
+                        }
+                        await admin.query(
+                          `INSERT INTO crm_communications.records (company_id, kind, legacy_key, payload)
+                         VALUES ($1, 'conversation', $2, $3)`,
+                          [
+                            scope.companyId,
+                            secondContactThread,
+                            { payload: { contactId: 'second-test-contact' } },
+                          ],
+                        );
+
+                        await link()
+                          .send({ clientId: candidates[0] })
+                          .expect(401);
+                        await link(unknownToken)
+                          .send({ clientId: candidates[0] })
+                          .expect(403);
+                        await link(ownerToken, otherCompanyId)
+                          .send({ clientId: candidates[0] })
+                          .expect(403);
+                        await link(ownerToken)
+                          .send({ clientId: 123 })
+                          .expect(400);
+                        await link(ownerToken)
+                          .send({ clientId: foreignId })
+                          .expect(404);
+                        await link(ownerToken, scope.companyId, 'missing')
+                          .send({ clientId: candidates[0] })
+                          .expect(404);
+                        await link(
+                          ownerToken,
+                          scope.companyId,
+                          conversationIds[1],
+                        )
+                          .send({ clientId: candidates[0] })
+                          .expect(409);
+                        await link(ownerToken)
+                          .send({ clientId: importedId })
+                          .expect(409);
+                        await link(ownerToken, scope.companyId, 'thread')
+                          .send({ clientId: candidates[0] })
+                          .expect(409);
+                        await link(ownerToken, scope.companyId, 'thread')
+                          .send({ clientId: importedId })
+                          .expect(204);
+
+                        const outcomes = await Promise.all(
+                          candidates.map((clientId) =>
+                            link(ownerToken).send({ clientId }),
+                          ),
+                        );
+                        assert.deepEqual(
+                          outcomes.map(({ status }) => status).sort(),
+                          [204, 409],
+                        );
+                        const linkedId =
+                          candidates[
+                            outcomes.findIndex(({ status }) => status === 204)
+                          ];
+                        await link(ownerToken)
+                          .send({ clientId: linkedId })
+                          .expect(204);
+                        await link(
+                          ownerToken,
+                          scope.companyId,
+                          secondContactThread,
+                        )
+                          .send({ clientId: linkedId })
+                          .expect(409);
+                        const listed = await chatRequest(ownerToken)
+                          .query({ query: linkedId })
+                          .expect(200);
+                        assert.equal(listed.body.total, 1);
+                        assert.equal(
+                          listed.body.items[0].conversationId,
+                          conversationIds[0],
+                        );
+                        assert.equal(
+                          listed.body.items[0].linkedClientId,
+                          linkedId,
+                        );
+                        await queue(ownerToken)
+                          .query({ query: 'Pending Contact' })
+                          .expect(200, {
+                            items: [],
+                            total: 0,
+                            limit: 30,
+                            offset: 0,
+                          });
+                        const saved = await admin.query(
+                          'SELECT client_id FROM crm_communications.chat_client_links WHERE company_id = $1',
+                          [scope.companyId],
+                        );
+                        assert.deepEqual(saved.rows, [{ client_id: linkedId }]);
+                      } finally {
+                        await admin.query(
+                          'DELETE FROM crm_communications.chat_client_links WHERE company_id = $1 AND client_id = ANY($2::text[])',
+                          [scope.companyId, candidates],
+                        );
+                        await admin.query(
+                          "DELETE FROM crm_communications.records WHERE company_id = $1 AND kind = 'conversation' AND legacy_key = $2",
+                          [scope.companyId, secondContactThread],
+                        );
+                        await admin.query(
+                          'DELETE FROM crm_entries.clients WHERE (company_id = $1 AND id = ANY($2::text[])) OR (company_id = $3 AND id = $4)',
+                          [
+                            scope.companyId,
+                            candidates,
+                            otherCompanyId,
+                            foreignId,
+                          ],
+                        );
+                        await admin.query(
+                          'DELETE FROM crm_entries.sources WHERE company_id = $1 AND source_id = $2',
+                          [otherCompanyId, 'chat-link-test-air'],
+                        );
+                      }
+                    },
                   );
                 } finally {
                   await admin.query(

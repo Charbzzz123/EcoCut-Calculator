@@ -15,6 +15,10 @@ import type { Pool } from 'pg';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import {
+  linkPostgresChatClient,
+  parseChatClientLink,
+} from './postgres-chat-client-links';
+import {
   markPostgresChatRead,
   parseChatIdentifier,
   parseReadThroughMessage,
@@ -64,6 +68,24 @@ export class PostgresCommunicationsController {
       this.pool,
       { ...identity, companyId },
       parseChatPage(limit, offset, query),
+    );
+  }
+
+  @Put('conversations/:conversationId/client-link')
+  @HttpCode(204)
+  async linkClient(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('conversationId') conversationId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    await linkPostgresChatClient(
+      this.pool,
+      { ...identity, companyId },
+      parseChatIdentifier(conversationId),
+      parseChatClientLink(body),
     );
   }
 
