@@ -43,13 +43,14 @@ describe('QuickActionsComponent', () => {
         label: 'Schedule',
         description: 'See upcoming work',
         icon: 'calendar',
+        planned: true,
       },
     ];
     fixture.detectChanges();
 
     const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
     expect(button.disabled).toBe(true);
-    expect(button.textContent).toContain('Coming later');
+    expect(button.textContent).toContain('Planned');
 
     let emitted = false;
     component.actionSelected.subscribe(() => (emitted = true));

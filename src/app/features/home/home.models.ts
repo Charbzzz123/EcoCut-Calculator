@@ -21,7 +21,7 @@ export interface QuickAction {
   label: string;
   description: string;
   icon: string;
-  command: QuickActionCommand;
+  command?: QuickActionCommand;
   planned?: boolean;
 }
 
