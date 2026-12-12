@@ -13,6 +13,8 @@ const fields = {
     opportunities: 'count',
     openOpportunities: 'count',
     acceptedOpportunities: 'count',
+    acceptedQuoteCents: 'cents',
+    acceptedQuotesNeedingReview: 'count',
     notProceedingOpportunities: 'count',
     jobs: 'count',
     importRecorded: 'boolean',
@@ -68,6 +70,14 @@ function normalize(value, schema, path) {
       break;
     case 'count':
       if (Number.isSafeInteger(value) && value >= 0) return value;
+      break;
+    case 'cents':
+      if (
+        typeof value === 'string' &&
+        /^(0|[1-9][0-9]*)$/.test(value) &&
+        value.trim() === value
+      )
+        return value;
       break;
     case 'boolean':
       if (typeof value === 'boolean') return value;
