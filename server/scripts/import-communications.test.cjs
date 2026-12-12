@@ -1,6 +1,14 @@
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
-const { mkdtempSync, mkdirSync, readFileSync, rmSync } = require('node:fs');
+const {
+  appendFileSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+} = require('node:fs');
 const { tmpdir } = require('node:os');
 const { dirname, join } = require('node:path');
 const { test } = require('node:test');
@@ -18,6 +26,10 @@ const { readCrewSnapshot } = require('./crew-snapshot.cjs');
 const {
   compareReconciliation,
 } = require('./verify-postgres-reconciliation.cjs');
+const {
+  buildReconciliationBaseline,
+  sumHours,
+} = require('./build-postgres-reconciliation-baseline.cjs');
 const { importEntries, importCrew } = require('./import-entries.cjs');
 const {
   verifyOpportunityCreation,
@@ -197,6 +209,65 @@ test('preflight preserves chat references, consent and a separate held dispatch'
   assert.equal(snapshot.held[0].campaign_id, 'campaign');
   const broken = await fixture(t, true);
   assert.throws(() => readCommunicationsSnapshot(broken), /Unresolved message/);
+});
+
+test('builds a reconciliation baseline only from verified backup data', async (t) => {
+  const archive = await fixture(t);
+  const output = join(dirname(archive), 'expected.json');
+  const script = join(__dirname, 'build-postgres-reconciliation-baseline.cjs');
+  const args = [
+    script,
+    '--backup',
+    archive,
+    '--company',
+    company.companyId,
+    '--output',
+    output,
+  ];
+  const run = (options) =>
+    spawnSync(process.execPath, options, { encoding: 'utf8' });
+
+  const unconfirmed = run(args);
+  assert.equal(unconfirmed.status, 1);
+  assert.match(unconfirmed.stderr, /one-dedicated-address-account/);
+  assert.equal(existsSync(output), false);
+  const supported = [...args, '--one-dedicated-address-account'];
+  const success = run(supported);
+  assert.equal(success.status, 0, success.stderr);
+  const saved = readFileSync(output, 'utf8');
+  const parsed = JSON.parse(saved);
+  assert.deepEqual(
+    parsed,
+    buildReconciliationBaseline(archive, company.companyId),
+  );
+  assert.deepEqual(parsed.addresses, {
+    accounts: 1,
+    counterRows: 1,
+    importedAccounts: 1,
+    importedCounterRows: 1,
+  });
+  assert.equal(parsed.crew.totalHours, '1.25');
+  assert.equal(parsed.communications.heldDispatches, 1);
+  assert.doesNotMatch(saved, /example\.test|clientEmail|recipients|checksum/);
+  assert.equal(run(supported).status, 1);
+  assert.equal(readFileSync(output, 'utf8'), saved);
+
+  appendFileSync(join(archive, 'address-usage.db'), 'tampered fixture');
+  assert.throws(
+    () => buildReconciliationBaseline(archive, company.companyId),
+    /verify the SQLite backup/,
+  );
+  assert.throws(
+    () => buildReconciliationBaseline(archive, 'invalid'),
+    /approved company UUID/,
+  );
+});
+
+test('sums imported hours using the exact written decimal values', () => {
+  const total = (...values) => sumHours(values.map((hours) => ({ hours })));
+  assert.equal(total(), '0');
+  assert.equal(total(0.1, 0.2, 1e-7), '0.3000001');
+  assert.equal(total(1e21, 0.1, 1e-7), '1000000000000000000000.1000001');
 });
 
 const url = process.env.ECOGRAND_PG_DISPOSABLE_TEST_URL;
@@ -1003,10 +1074,18 @@ test(
                 const captured = await summary(ownerToken)
                   .expect('Cache-Control', 'no-store')
                   .expect(200, own);
-                assert.deepEqual(compareReconciliation(own, captured.body), {
-                  status: 'matched',
-                  differences: [],
-                });
+                const baseline = buildReconciliationBaseline(
+                  archive,
+                  scope.companyId,
+                );
+                assert.deepEqual(baseline, own);
+                assert.deepEqual(
+                  compareReconciliation(baseline, captured.body),
+                  {
+                    status: 'matched',
+                    differences: [],
+                  },
+                );
                 for (const table of [
                   'crm_usage.address_imports',
                   'crm_entries.imports',
@@ -1106,7 +1185,7 @@ test(
                     },
                   });
                   assert.deepEqual(
-                    compareReconciliation(own, afterWrite.body),
+                    compareReconciliation(baseline, afterWrite.body),
                     {
                       status: 'mismatch',
                       differences: ['communications.runtimeSuppressions'],

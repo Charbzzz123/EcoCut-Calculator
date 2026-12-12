@@ -1,0 +1,117 @@
+const { writeFileSync } = require('node:fs');
+const { parseArgs } = require('node:util');
+const { readAddressSnapshot } = require('./import-address-usage.cjs');
+const { readEntriesSnapshot } = require('./entries-snapshot.cjs');
+const { readCrewSnapshot } = require('./crew-snapshot.cjs');
+const { readCommunicationsSnapshot } = require('./communications-snapshot.cjs');
+
+function sumHours(rows) {
+  // Match the decimal representation the importer sends to PostgreSQL.
+  // SQLite snapshot readers already validate that these are finite and nonnegative.
+  let units = 0n;
+  let scale = 0;
+  for (const { hours } of rows) {
+    const [mantissa, exponent = '0'] = String(hours).split('e');
+    const [integer, fraction = ''] = mantissa.split('.');
+    const places = fraction.length - Number(exponent);
+    const nextScale = Math.max(scale, places);
+    units =
+      units * 10n ** BigInt(nextScale - scale) +
+      BigInt(integer + fraction) * 10n ** BigInt(nextScale - places);
+    scale = nextScale;
+  }
+  if (scale === 0) return units.toString();
+  const decimal = units.toString().padStart(scale + 1, '0');
+  const fraction = decimal.slice(-scale).replace(/0+$/, '');
+  const integer = decimal.slice(0, -scale);
+  return fraction ? integer + '.' + fraction : integer;
+}
+
+function buildReconciliationBaseline(archive, companyId) {
+  if (
+    typeof companyId !== 'string' ||
+    companyId.length !== 36 ||
+    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(companyId)
+  ) {
+    throw new Error('Provide the approved company UUID.');
+  }
+  const address = readAddressSnapshot(archive);
+  const entries = readEntriesSnapshot(archive);
+  const crew = readCrewSnapshot(archive);
+  const communications = readCommunicationsSnapshot(archive);
+  const count = (kind) =>
+    communications.records.filter((row) => row.kind === kind).length;
+
+  return {
+    companyId: companyId.toLowerCase(),
+    addresses: {
+      accounts: 1,
+      counterRows: address.rows.length,
+      importedAccounts: 1,
+      importedCounterRows: address.rows.length,
+    },
+    entries: {
+      clients: entries.clients.length,
+      opportunities: entries.opportunities.length,
+      jobs: entries.jobs.length,
+      importRecorded: true,
+    },
+    crew: {
+      roster: crew.roster.length,
+      history: crew.history.length,
+      hourEntries: crew.hours.length,
+      totalHours: sumHours(crew.hours),
+      importRecorded: true,
+    },
+    communications: {
+      conversations: count('conversation'),
+      messages: count('message'),
+      importedSuppressions: count('suppression'),
+      runtimeSuppressions: 0,
+      heldDispatches: communications.held.length,
+      importRecorded: true,
+    },
+  };
+}
+
+function main(args) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      backup: { type: 'string' },
+      company: { type: 'string' },
+      output: { type: 'string' },
+      'one-dedicated-address-account': { type: 'boolean' },
+    },
+  });
+  if (
+    !values.backup ||
+    !values.company ||
+    !values.output ||
+    !values['one-dedicated-address-account']
+  ) {
+    throw new Error(
+      'Provide --backup, --company, --output, and --one-dedicated-address-account.',
+    );
+  }
+  const baseline = buildReconciliationBaseline(values.backup, values.company);
+  try {
+    writeFileSync(values.output, JSON.stringify(baseline, null, 2) + '\n', {
+      flag: 'wx',
+    });
+  } catch {
+    throw new Error('Could not create the baseline. Choose a new output file.');
+  }
+  process.stdout.write('Reconciliation baseline created.\n');
+}
+
+if (require.main === module) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    process.stderr.write(error.message + '\n');
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { buildReconciliationBaseline, sumHours };
