@@ -488,6 +488,18 @@ test(
           'utf8',
         ),
       );
+      await admin.query(
+        readFileSync(
+          join(
+            __dirname,
+            '..',
+            'postgres',
+            'migrations',
+            '030_read_import_evidence.sql',
+          ),
+          'utf8',
+        ),
+      );
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -921,13 +933,24 @@ test(
                   return token ? call.auth(token, { type: 'bearer' }) : call;
                 };
                 const own = {
-                  addresses: { accounts: 1, counterRows: 1 },
-                  entries: { clients: 1, opportunities: 1, jobs: 1 },
+                  addresses: {
+                    accounts: 1,
+                    counterRows: 1,
+                    importedAccounts: 1,
+                    importedCounterRows: 1,
+                  },
+                  entries: {
+                    clients: 1,
+                    opportunities: 1,
+                    jobs: 1,
+                    importRecorded: true,
+                  },
                   crew: {
                     roster: 1,
                     history: 1,
                     hourEntries: 1,
                     totalHours: '1.25',
+                    importRecorded: true,
                   },
                   communications: {
                     conversations: 1,
@@ -935,16 +958,28 @@ test(
                     importedSuppressions: 1,
                     runtimeSuppressions: 0,
                     heldDispatches: 1,
+                    importRecorded: true,
                   },
                 };
                 const empty = {
-                  addresses: { accounts: 0, counterRows: 0 },
-                  entries: { clients: 0, opportunities: 0, jobs: 0 },
+                  addresses: {
+                    accounts: 0,
+                    counterRows: 0,
+                    importedAccounts: 0,
+                    importedCounterRows: 0,
+                  },
+                  entries: {
+                    clients: 0,
+                    opportunities: 0,
+                    jobs: 0,
+                    importRecorded: false,
+                  },
                   crew: {
                     roster: 0,
                     history: 0,
                     hourEntries: 0,
                     totalHours: '0',
+                    importRecorded: false,
                   },
                   communications: {
                     conversations: 0,
@@ -952,6 +987,7 @@ test(
                     importedSuppressions: 0,
                     runtimeSuppressions: 0,
                     heldDispatches: 0,
+                    importRecorded: false,
                   },
                 };
                 await summary().expect(401);
@@ -962,7 +998,28 @@ test(
                 await summary(ownerToken)
                   .expect('Cache-Control', 'no-store')
                   .expect(200, own);
+                for (const table of [
+                  'crm_usage.address_imports',
+                  'crm_entries.imports',
+                  'crm_crew.imports',
+                  'crm_communications.imports',
+                ]) {
+                  const result = await pool.query(
+                    `SELECT company_id FROM ${table}`,
+                  );
+                  assert.equal(result.rowCount, 0);
+                  await assert.rejects(
+                    pool.query(`SELECT snapshot_sha256 FROM ${table}`),
+                    { code: '42501' },
+                  );
+                  const writes = await pool.query(
+                    "SELECT has_any_column_privilege(current_user, $1, 'INSERT') OR has_any_column_privilege(current_user, $1, 'UPDATE') OR has_table_privilege(current_user, $1, 'DELETE') AS allowed",
+                    [table],
+                  );
+                  assert.equal(writes.rows[0].allowed, false);
+                }
                 const optOut = 'reconciliation-fixture@example.test';
+                const accountKey = 'summary-empty-test-air';
                 try {
                   await admin.query(
                     "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'employee')",
@@ -982,6 +1039,42 @@ test(
                   await admin.query(
                     'INSERT INTO crm_communications.sources (company_id, snapshot_sha256) VALUES ($1, $2)',
                     [otherCompanyId, 'd'.repeat(64)],
+                  );
+                  const account = await admin.query(
+                    "INSERT INTO crm_usage.address_accounts (company_id, provider, account_key) VALUES ($1, 'google', $2) RETURNING id",
+                    [otherCompanyId, accountKey],
+                  );
+                  const registered = { ...empty.addresses, accounts: 1 };
+                  await summary(ownerToken, otherCompanyId).expect(200, {
+                    ...empty,
+                    addresses: registered,
+                  });
+                  await admin.query(
+                    'INSERT INTO crm_usage.address_imports (company_id, account_id, snapshot_sha256, rows_sha256, row_count) VALUES ($1, $2, $3, $3, 0)',
+                    [otherCompanyId, account.rows[0].id, 'd'.repeat(64)],
+                  );
+                  for (const table of [
+                    'crm_entries.imports',
+                    'crm_crew.imports',
+                    'crm_communications.imports',
+                  ]) {
+                    await admin.query(
+                      `INSERT INTO ${table} (company_id, snapshot_sha256) VALUES ($1, $2)`,
+                      [otherCompanyId, 'd'.repeat(64)],
+                    );
+                  }
+                  const emptyImported = {
+                    addresses: { ...registered, importedAccounts: 1 },
+                    entries: { ...empty.entries, importRecorded: true },
+                    crew: { ...empty.crew, importRecorded: true },
+                    communications: {
+                      ...empty.communications,
+                      importRecorded: true,
+                    },
+                  };
+                  await summary(ownerToken, otherCompanyId).expect(
+                    200,
+                    emptyImported,
                   );
                   await admin.query(
                     "INSERT INTO crm_communications.held_dispatches VALUES ($1, 'campaign', '{}')",
@@ -1003,9 +1096,9 @@ test(
                     },
                   });
                   await summary(ownerToken, otherCompanyId).expect(200, {
-                    ...empty,
+                    ...emptyImported,
                     communications: {
-                      ...empty.communications,
+                      ...emptyImported.communications,
                       heldDispatches: 1,
                     },
                   });
@@ -1018,6 +1111,21 @@ test(
                   await admin.query(
                     "DELETE FROM crm_communications.runtime_suppressions WHERE company_id = $1 AND channel = 'email' AND value = $2",
                     [scope.companyId, optOut],
+                  );
+                  for (const table of [
+                    'crm_communications.imports',
+                    'crm_crew.imports',
+                    'crm_entries.imports',
+                    'crm_usage.address_imports',
+                  ]) {
+                    await admin.query(
+                      `DELETE FROM ${table} WHERE company_id = $1`,
+                      [otherCompanyId],
+                    );
+                  }
+                  await admin.query(
+                    'DELETE FROM crm_usage.address_accounts WHERE company_id = $1 AND account_key = $2',
+                    [otherCompanyId, accountKey],
                   );
                   await admin.query(
                     'DELETE FROM crm_communications.held_dispatches WHERE company_id = $1',
