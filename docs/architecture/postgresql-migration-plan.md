@@ -177,6 +177,20 @@ The storage test suite rehearses all four imports from one synthetic backup when
 
 For a quick comparison, use `GET /storage/postgres/companies/:companyId/reconciliation` with an owner token and the local synthetic pool. It captures counts for address accounts and counter rows, CRM clients and jobs, crew records, and Communications records in one read transaction. Crew hours are an exact decimal string. Imported and runtime opt-outs are counted separately, and held Broadcast payloads are excluded. Apply [030_read_import_evidence.sql](../../server/postgres/migrations/030_read_import_evidence.sql) before using the current summary. `addresses.importedAccounts` counts recorded account imports and `addresses.importedCounterRows` totals their original counter rows. Entries, Crew, and Communications each report `importRecorded`. This distinguishes a recorded empty import from a missing ledger entry. Ledger evidence establishes that an import ran. Compare the detailed API reads with the import reports to detect later changes before approving cutover.
 
+### Compare a company snapshot before cutover
+
+Prepare an approved `expected.json` from the source snapshot and import reports. Use the same fields as the reconciliation response, including `companyId`, each store's counts, ledger indicators, and the crew `totalHours` decimal string. Account separately for any approved runtime changes. Capture the owner API response as `actual.json` for the same company while writes and provider work are paused.
+
+From the repository root, run:
+
+```powershell
+$expected = (Resolve-Path .\expected.json).Path
+$actual = (Resolve-Path .\actual.json).Path
+npm.cmd run verify:reconciliation --prefix server -- $expected $actual
+```
+
+Exit code 0 means the fields match. Code 1 reports differing field names and code 2 reports missing, malformed, or unexpected input. Investigate a mismatch against the detailed reads and source artifacts before proceeding. A match covers the summary fields. Restore, provider verification, and other release checks still require their own evidence.
+
 ## Evidence required for implementation
 
 - Identical legacy IDs, phone numbers and email addresses can appear in both companies without combining records. A forced cross-company reference fails in PostgreSQL. Missing ownership or a broken required link leaves the company unpublished.
