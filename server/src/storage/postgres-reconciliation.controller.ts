@@ -14,13 +14,24 @@ import { withOwnerCompanyTransaction } from '../postgres/company-transaction';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 
 interface ReconciliationSummary {
-  addresses: { accounts: number; counterRows: number };
-  entries: { clients: number; opportunities: number; jobs: number };
+  addresses: {
+    accounts: number;
+    counterRows: number;
+    importedAccounts: number;
+    importedCounterRows: number;
+  };
+  entries: {
+    clients: number;
+    opportunities: number;
+    jobs: number;
+    importRecorded: boolean;
+  };
   crew: {
     roster: number;
     history: number;
     hourEntries: number;
     totalHours: string;
+    importRecorded: boolean;
   };
   communications: {
     conversations: number;
@@ -28,6 +39,7 @@ interface ReconciliationSummary {
     importedSuppressions: number;
     runtimeSuppressions: number;
     heldDispatches: number;
+    importRecorded: boolean;
   };
 }
 
@@ -55,19 +67,25 @@ export class PostgresReconciliationController {
           `SELECT jsonb_build_object(
             'addresses', jsonb_build_object(
               'accounts', (SELECT count(*) FROM crm_usage.address_accounts WHERE company_id = $1),
-              'counterRows', (SELECT count(*) FROM crm_usage.address_monthly WHERE company_id = $1)
+              'counterRows', (SELECT count(*) FROM crm_usage.address_monthly WHERE company_id = $1),
+              'importedAccounts', (SELECT count(company_id) FROM crm_usage.address_imports WHERE company_id = $1),
+              'importedCounterRows', (
+                SELECT COALESCE(sum(row_count), 0) FROM crm_usage.address_imports WHERE company_id = $1
+              )
             ),
             'entries', jsonb_build_object(
               'clients', (SELECT count(*) FROM crm_entries.clients WHERE company_id = $1),
               'opportunities', (SELECT count(*) FROM crm_entries.opportunities WHERE company_id = $1),
-              'jobs', (SELECT count(*) FROM crm_entries.jobs WHERE company_id = $1)
+              'jobs', (SELECT count(*) FROM crm_entries.jobs WHERE company_id = $1),
+              'importRecorded', EXISTS (SELECT 1 FROM crm_entries.imports WHERE company_id = $1)
             ),
             'crew', (
               SELECT jsonb_build_object(
                 'roster', (SELECT count(*) FROM crm_crew.roster WHERE company_id = $1),
                 'history', (SELECT count(*) FROM crm_crew.history WHERE company_id = $1),
                 'hourEntries', count(*),
-                'totalHours', COALESCE(sum(hours), 0)::text
+                'totalHours', COALESCE(sum(hours), 0)::text,
+                'importRecorded', EXISTS (SELECT 1 FROM crm_crew.imports WHERE company_id = $1)
               )
               FROM crm_crew.hours WHERE company_id = $1
             ),
@@ -79,6 +97,7 @@ export class PostgresReconciliationController {
                 'runtimeSuppressions', (
                   SELECT count(*) FROM crm_communications.runtime_suppressions WHERE company_id = $1
                 ),
+                'importRecorded', EXISTS (SELECT 1 FROM crm_communications.imports WHERE company_id = $1),
                 'heldDispatches', (
                   SELECT count(campaign_id) FROM crm_communications.held_dispatches WHERE company_id = $1
                 )
