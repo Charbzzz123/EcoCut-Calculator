@@ -9,6 +9,7 @@ import { CommunicationsModule } from './communications/communications.module';
 import { PostgresCommunicationsModule } from './communications/postgres-communications.module';
 import { EmployeesModule } from './employees/employees.module';
 import { EntriesModule } from './entries/entries.module';
+import { PostgresReconciliationModule } from './storage/postgres-reconciliation.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { EntriesModule } from './entries/entries.module';
     EntriesModule,
     CommunicationsModule,
     PostgresCommunicationsModule,
+    PostgresReconciliationModule,
     EmployeesModule,
   ],
   controllers: [AppController],

@@ -540,6 +540,9 @@ test(
             PostgresEntriesModule,
           } = require('../src/entries/postgres-entries.module.ts');
           const {
+            PostgresReconciliationModule,
+          } = require('../src/storage/postgres-reconciliation.module.ts');
+          const {
             PostgresAddressUsageModule,
           } = require('../src/addresses/postgres-address-usage.module.ts');
           const {
@@ -627,6 +630,7 @@ test(
                 PostgresEntriesModule,
                 PostgresCommunicationsModule,
                 PostgresAddressUsageModule,
+                PostgresReconciliationModule,
               ],
             })
               .overrideModule(EntriesModule)
@@ -904,6 +908,135 @@ test(
             const wrongAudienceToken = await issueToken(
               scope.subject,
               'other-api',
+            );
+            await workflow.test(
+              'summarizes all four stores through one company-scoped read',
+              async () => {
+                const summary = (token, companyId = scope.companyId) => {
+                  const call = request(app.getHttpServer())
+                    .get(
+                      `/storage/postgres/companies/${companyId}/reconciliation`,
+                    )
+                    .set('x-operator-role', 'owner');
+                  return token ? call.auth(token, { type: 'bearer' }) : call;
+                };
+                const own = {
+                  addresses: { accounts: 1, counterRows: 1 },
+                  entries: { clients: 1, opportunities: 1, jobs: 1 },
+                  crew: {
+                    roster: 1,
+                    history: 1,
+                    hourEntries: 1,
+                    totalHours: '1.25',
+                  },
+                  communications: {
+                    conversations: 1,
+                    messages: 1,
+                    importedSuppressions: 1,
+                    runtimeSuppressions: 0,
+                    heldDispatches: 1,
+                  },
+                };
+                const empty = {
+                  addresses: { accounts: 0, counterRows: 0 },
+                  entries: { clients: 0, opportunities: 0, jobs: 0 },
+                  crew: {
+                    roster: 0,
+                    history: 0,
+                    hourEntries: 0,
+                    totalHours: '0',
+                  },
+                  communications: {
+                    conversations: 0,
+                    messages: 0,
+                    importedSuppressions: 0,
+                    runtimeSuppressions: 0,
+                    heldDispatches: 0,
+                  },
+                };
+                await summary().expect(401);
+                await summary(wrongAudienceToken).expect(401);
+                await summary(unknownToken).expect(403);
+                await summary(ownerToken, 'invalid-company').expect(400);
+                await summary(ownerToken, otherCompanyId).expect(403);
+                await summary(ownerToken)
+                  .expect('Cache-Control', 'no-store')
+                  .expect(200, own);
+                const optOut = 'reconciliation-fixture@example.test';
+                try {
+                  await admin.query(
+                    "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'employee')",
+                    [otherCompanyId, ownerId],
+                  );
+                  await summary(ownerToken, otherCompanyId).expect(403);
+                  await admin.query(
+                    "UPDATE crm_access.memberships SET role = 'owner' WHERE company_id = $1 AND user_id = $2",
+                    [otherCompanyId, ownerId],
+                  );
+                  await summary(ownerToken, otherCompanyId).expect(200, empty);
+
+                  await admin.query(
+                    "INSERT INTO crm_entries.sources VALUES ($1, 'summary-test-air', $2)",
+                    [otherCompanyId, 'd'.repeat(64)],
+                  );
+                  await admin.query(
+                    'INSERT INTO crm_communications.sources (company_id, snapshot_sha256) VALUES ($1, $2)',
+                    [otherCompanyId, 'd'.repeat(64)],
+                  );
+                  await admin.query(
+                    "INSERT INTO crm_communications.held_dispatches VALUES ($1, 'campaign', '{}')",
+                    [otherCompanyId],
+                  );
+                  const record = await request(app.getHttpServer())
+                    .post(
+                      `/communications/postgres/companies/${scope.companyId}/suppressions/unsubscribe`,
+                    )
+                    .auth(ownerToken, { type: 'bearer' })
+                    .send({ channel: 'email', email: optOut })
+                    .expect(204);
+                  assert.equal(record.text, '');
+                  await summary(ownerToken).expect(200, {
+                    ...own,
+                    communications: {
+                      ...own.communications,
+                      runtimeSuppressions: 1,
+                    },
+                  });
+                  await summary(ownerToken, otherCompanyId).expect(200, {
+                    ...empty,
+                    communications: {
+                      ...empty.communications,
+                      heldDispatches: 1,
+                    },
+                  });
+                  await admin.query(
+                    'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                  await summary(ownerToken, otherCompanyId).expect(403);
+                } finally {
+                  await admin.query(
+                    "DELETE FROM crm_communications.runtime_suppressions WHERE company_id = $1 AND channel = 'email' AND value = $2",
+                    [scope.companyId, optOut],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_communications.held_dispatches WHERE company_id = $1',
+                    [otherCompanyId],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_communications.sources WHERE company_id = $1',
+                    [otherCompanyId],
+                  );
+                  await admin.query(
+                    "DELETE FROM crm_entries.sources WHERE company_id = $1 AND source_id = 'summary-test-air'",
+                    [otherCompanyId],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_access.memberships WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                }
+              },
             );
             await workflow.test(
               'reconciles imported Quo usage by month and company',
