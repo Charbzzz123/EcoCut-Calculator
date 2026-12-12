@@ -179,7 +179,15 @@ For a quick comparison, use `GET /storage/postgres/companies/:companyId/reconcil
 
 ### Compare a company snapshot before cutover
 
-Prepare an approved `expected.json` from the source snapshot and import reports. Use the same fields as the reconciliation response, including `companyId`, each store's counts, ledger indicators, and the crew `totalHours` decimal string. Account separately for any approved runtime changes. Capture the owner API response as `actual.json` for the same company while writes and provider work are paused.
+Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID from the approved source mapping. The command derives counts and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.
+
+```powershell
+$backup = (Resolve-Path .\path-to-backup).Path
+$expected = Join-Path (Get-Location) 'expected.json'
+npm.cmd run baseline:reconciliation --prefix server -- --backup $backup --company '<approved company UUID>' --one-dedicated-address-account --output $expected
+```
+
+Review the generated values against the source mapping and import reports. The command refuses to overwrite an existing baseline file. Capture the owner API response as `actual.json` for the same company while writes and provider work are paused.
 
 From the repository root, run:
 
