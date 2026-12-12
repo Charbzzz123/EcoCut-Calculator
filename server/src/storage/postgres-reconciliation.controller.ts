@@ -108,7 +108,7 @@ export class PostgresReconciliationController {
           ) AS summary`,
           [companyId],
         );
-        return rows[0].summary;
+        return { companyId: companyId.toLowerCase(), ...rows[0].summary };
       },
     );
   }

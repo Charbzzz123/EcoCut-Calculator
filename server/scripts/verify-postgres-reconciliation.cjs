@@ -1,0 +1,133 @@
+const { readFileSync } = require('node:fs');
+
+const fields = {
+  companyId: 'uuid',
+  addresses: {
+    accounts: 'count',
+    counterRows: 'count',
+    importedAccounts: 'count',
+    importedCounterRows: 'count',
+  },
+  entries: {
+    clients: 'count',
+    opportunities: 'count',
+    jobs: 'count',
+    importRecorded: 'boolean',
+  },
+  crew: {
+    roster: 'count',
+    history: 'count',
+    hourEntries: 'count',
+    totalHours: 'decimal',
+    importRecorded: 'boolean',
+  },
+  communications: {
+    conversations: 'count',
+    messages: 'count',
+    importedSuppressions: 'count',
+    runtimeSuppressions: 'count',
+    heldDispatches: 'count',
+    importRecorded: 'boolean',
+  },
+};
+
+function normalize(value, schema, path) {
+  if (typeof schema === 'object') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw new Error(`Expected an object at ${path}.`);
+    }
+    if (Object.keys(value).some((key) => !Object.hasOwn(schema, key))) {
+      throw new Error(`Unexpected fields at ${path}.`);
+    }
+    return Object.fromEntries(
+      Object.entries(schema).map(([key, type]) => [
+        key,
+        normalize(
+          Object.hasOwn(value, key) ? value[key] : undefined,
+          type,
+          `${path}.${key}`,
+        ),
+      ]),
+    );
+  }
+
+  switch (schema) {
+    case 'uuid':
+      if (
+        typeof value === 'string' &&
+        value.length === 36 &&
+        /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)
+      )
+        return value.toLowerCase();
+      break;
+    case 'count':
+      if (Number.isSafeInteger(value) && value >= 0) return value;
+      break;
+    case 'boolean':
+      if (typeof value === 'boolean') return value;
+      break;
+    case 'decimal':
+      if (
+        typeof value === 'string' &&
+        /^[0-9]+(?:\.[0-9]+)?$/.test(value) &&
+        value.trim() === value
+      ) {
+        const [whole, fraction = ''] = value.split('.');
+        const integer = whole.replace(/^0+(?=[0-9])/, '');
+        const digits = fraction.replace(/0+$/, '');
+        return digits ? `${integer}.${digits}` : integer;
+      }
+      break;
+  }
+  throw new Error(`Invalid or missing value at ${path}.`);
+}
+
+function compareReconciliation(expected, actual) {
+  const baseline = normalize(expected, fields, 'expected');
+  const snapshot = normalize(actual, fields, 'actual');
+  if (baseline.companyId !== snapshot.companyId) {
+    return { status: 'mismatch', differences: ['companyId'] };
+  }
+
+  const differences = [];
+  for (const [section, values] of Object.entries(baseline)) {
+    if (section === 'companyId') continue;
+    for (const [key, value] of Object.entries(values)) {
+      if (value !== snapshot[section][key])
+        differences.push(`${section}.${key}`);
+    }
+  }
+  return { status: differences.length ? 'mismatch' : 'matched', differences };
+}
+
+function readSummary(path, label) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    throw new Error(`Could not read ${label} as a JSON file.`);
+  }
+}
+
+if (require.main === module) {
+  const [expectedPath, actualPath] = process.argv.slice(2);
+  try {
+    if (process.argv.length !== 4 || !expectedPath || !actualPath) {
+      throw new Error(
+        'Usage: node scripts/verify-postgres-reconciliation.cjs <expected.json> <actual.json>',
+      );
+    }
+    const result = compareReconciliation(
+      readSummary(expectedPath, 'expected'),
+      readSummary(actualPath, 'actual'),
+    );
+    process.stdout.write(JSON.stringify(result) + '\n');
+    process.exitCode = result.status === 'matched' ? 0 : 1;
+  } catch (error) {
+    process.stderr.write(
+      JSON.stringify({ status: 'invalid', message: error.message }) + '\n',
+    );
+    process.exitCode = 2;
+  }
+}
+
+module.exports = { compareReconciliation };
