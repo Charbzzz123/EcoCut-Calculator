@@ -53,12 +53,27 @@ function buildReconciliationBaseline(archive, companyId) {
     entries: {
       clients: entries.clients.length,
       opportunities: entries.opportunities.length,
+      openOpportunities: entries.opportunities.filter(
+        (row) => row.sales_status === 'open',
+      ).length,
+      acceptedOpportunities: entries.opportunities.filter(
+        (row) => row.sales_status === 'accepted',
+      ).length,
+      notProceedingOpportunities: entries.opportunities.filter(
+        (row) => row.sales_status === 'not-proceeding',
+      ).length,
       jobs: entries.jobs.length,
       importRecorded: true,
     },
     crew: {
       roster: crew.roster.length,
       history: crew.history.length,
+      scheduledHistory: crew.history.filter((row) => row.status === 'scheduled')
+        .length,
+      completedHistory: crew.history.filter((row) => row.status === 'completed')
+        .length,
+      cancelledHistory: crew.history.filter((row) => row.status === 'cancelled')
+        .length,
       hourEntries: crew.hours.length,
       totalHours: sumHours(crew.hours),
       importRecorded: true,

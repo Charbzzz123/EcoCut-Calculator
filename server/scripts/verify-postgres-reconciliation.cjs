@@ -11,12 +11,18 @@ const fields = {
   entries: {
     clients: 'count',
     opportunities: 'count',
+    openOpportunities: 'count',
+    acceptedOpportunities: 'count',
+    notProceedingOpportunities: 'count',
     jobs: 'count',
     importRecorded: 'boolean',
   },
   crew: {
     roster: 'count',
     history: 'count',
+    scheduledHistory: 'count',
+    completedHistory: 'count',
+    cancelledHistory: 'count',
     hourEntries: 'count',
     totalHours: 'decimal',
     importRecorded: 'boolean',
