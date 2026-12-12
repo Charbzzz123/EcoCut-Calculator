@@ -1,10 +1,14 @@
 param(
   [Parameter(Mandatory)]
   [ValidateSet('Start', 'Stop', 'Status', 'Test', 'Shell')]
-  [string]$Action
+  [string]$Action,
+  [switch]$RehearseRestore
 )
 
 $ErrorActionPreference = 'Stop'
+if ($RehearseRestore -and $Action -ne 'Test') {
+  throw 'RehearseRestore is available only with Test.'
+}
 $install = Join-Path $env:LOCALAPPDATA 'EcoGrand\PostgreSQL17'
 $bin = Join-Path $install 'pgsql\bin'
 $cluster = Join-Path $install 'dev-cluster'
@@ -71,6 +75,7 @@ switch ($Action) {
 Start-LocalPostgres
 $previousPassword = $env:PGPASSWORD
 $previousTestUrl = $env:ECOGRAND_PG_DISPOSABLE_TEST_URL
+$previousRestoreBin = $env:ECOGRAND_PG_RESTORE_TEST_BIN
 $connection = @('-h', '127.0.0.1', '-p', "$port", '-U', $user, '-w')
 try {
   $env:PGPASSWORD = (Get-Content -LiteralPath $passwordFile -Raw).Trim()
@@ -88,6 +93,7 @@ try {
       try {
         $env:ECOGRAND_PG_DISPOSABLE_TEST_URL = "postgresql://" + $user + ':' +
           $env:PGPASSWORD + "@127.0.0.1:$port/$database"
+        $env:ECOGRAND_PG_RESTORE_TEST_BIN = if ($RehearseRestore) { $bin } else { $null }
         & npm.cmd --prefix (Join-Path $repo 'server') run test:storage-scripts
         if ($LASTEXITCODE -ne 0) { throw "Storage tests failed with exit code $LASTEXITCODE." }
       } finally {
@@ -98,4 +104,5 @@ try {
 } finally {
   $env:PGPASSWORD = $previousPassword
   $env:ECOGRAND_PG_DISPOSABLE_TEST_URL = $previousTestUrl
+  $env:ECOGRAND_PG_RESTORE_TEST_BIN = $previousRestoreBin
 }

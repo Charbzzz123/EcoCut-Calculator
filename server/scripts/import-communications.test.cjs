@@ -678,6 +678,203 @@ test(
               .compile();
             app = module.createNestApplication({ logger: false });
             await app.init();
+            const restoreBin = process.env.ECOGRAND_PG_RESTORE_TEST_BIN;
+            if (restoreBin) {
+              await workflow.test(
+                'restores all four PostgreSQL stores and company access from a logical backup',
+                async () => {
+                  const {
+                    withSyntheticPostgresRestore,
+                  } = require('./synthetic-postgres-restore.cjs');
+                  const {
+                    withOwnerCompanyTransaction,
+                  } = require('../src/postgres/company-transaction.ts');
+                  const tables = [
+                    'crm_access.memberships',
+                    'crm_usage.address_monthly',
+                    'crm_usage.address_imports',
+                    'crm_entries.clients',
+                    'crm_entries.opportunities',
+                    'crm_entries.jobs',
+                    'crm_entries.imports',
+                    'crm_crew.roster',
+                    'crm_crew.history',
+                    'crm_crew.hours',
+                    'crm_crew.imports',
+                    'crm_communications.records',
+                    'crm_communications.held_dispatches',
+                    'crm_communications.imports',
+                  ];
+                  const fingerprint = async (db) => {
+                    const result = [];
+                    for (const table of tables) {
+                      const { rows } = await db.query(
+                        `SELECT count(*)::int AS count, md5(COALESCE(
+                         string_agg(row_json, chr(10) ORDER BY row_json COLLATE "C"), '')) AS digest
+                       FROM (SELECT to_jsonb(row)::text AS row_json FROM ${table} AS row) AS records`,
+                      );
+                      result.push({ table, ...rows[0] });
+                    }
+                    return result;
+                  };
+                  const visibleCampaigns = (db, companyId) =>
+                    withOwnerCompanyTransaction(
+                      db,
+                      { ...scope, companyId },
+                      'read',
+                      async (client) => {
+                        const { rows } = await client.query(
+                          'SELECT campaign_id FROM crm_communications.held_dispatches ORDER BY campaign_id',
+                        );
+                        return rows.map((row) => row.campaign_id);
+                      },
+                    );
+
+                  try {
+                    await admin.query(
+                      "INSERT INTO crm_entries.sources VALUES ($1, 'restore-test-air', $2)",
+                      [otherCompanyId, 'c'.repeat(64)],
+                    );
+                    await admin.query(
+                      'INSERT INTO crm_communications.sources (company_id, snapshot_sha256) VALUES ($1, $2)',
+                      [otherCompanyId, 'c'.repeat(64)],
+                    );
+                    await admin.query(
+                      "INSERT INTO crm_communications.held_dispatches VALUES ($1, 'restore-other', '{}')",
+                      [otherCompanyId],
+                    );
+                    await admin.query(
+                      "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'owner')",
+                      [otherCompanyId, ownerId],
+                    );
+
+                    const before = await fingerprint(admin);
+                    assert.ok(
+                      before.every(({ count }) => count > 0),
+                      'expected populated recovery fixtures',
+                    );
+                    const source = new URL(url);
+                    source.pathname = '/' + name;
+                    await withSyntheticPostgresRestore(
+                      control,
+                      source,
+                      restoreBin,
+                      async (restored) => {
+                        const restoredAdmin = new Client({
+                          connectionString: restored.href,
+                        });
+                        const runtimeUrl = new URL(databaseUrl);
+                        runtimeUrl.pathname = restored.pathname;
+                        const restoredPool = new Pool({
+                          connectionString: runtimeUrl.href,
+                          max: 1,
+                        });
+                        try {
+                          await restoredAdmin.connect();
+                          assert.deepEqual(
+                            await fingerprint(restoredAdmin),
+                            before,
+                          );
+                          assert.deepEqual(
+                            await visibleCampaigns(
+                              restoredPool,
+                              scope.companyId,
+                            ),
+                            ['campaign'],
+                          );
+                          assert.deepEqual(
+                            await visibleCampaigns(
+                              restoredPool,
+                              otherCompanyId,
+                            ),
+                            ['restore-other'],
+                          );
+                          assert.equal(
+                            (
+                              await restoredPool.query(
+                                'SELECT campaign_id FROM crm_communications.held_dispatches',
+                              )
+                            ).rowCount,
+                            0,
+                          );
+                          await assert.rejects(
+                            restoredPool.query(
+                              'SELECT payload FROM crm_communications.held_dispatches',
+                            ),
+                            { code: '42501' },
+                          );
+
+                          await restoredAdmin.query(
+                            'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
+                            [scope.companyId, ownerId],
+                          );
+                          await assert.rejects(
+                            visibleCampaigns(restoredPool, scope.companyId),
+                            { status: 403 },
+                          );
+                          assert.deepEqual(
+                            await visibleCampaigns(
+                              restoredPool,
+                              otherCompanyId,
+                            ),
+                            ['restore-other'],
+                          );
+                          assert.deepEqual(
+                            await visibleCampaigns(pool, scope.companyId),
+                            ['campaign'],
+                          );
+                        } finally {
+                          await Promise.all([
+                            restoredAdmin.end(),
+                            restoredPool.end(),
+                          ]);
+                        }
+                      },
+                    );
+                    let failedRestoreName;
+                    await assert.rejects(
+                      withSyntheticPostgresRestore(
+                        control,
+                        source,
+                        restoreBin,
+                        async (restored) => {
+                          failedRestoreName = restored.pathname.slice(1);
+                          throw new Error('fixture verification failed');
+                        },
+                      ),
+                      /fixture verification failed/,
+                    );
+                    assert.ok(failedRestoreName);
+                    assert.equal(
+                      (
+                        await control.query(
+                          'SELECT 1 FROM pg_database WHERE datname = $1',
+                          [failedRestoreName],
+                        )
+                      ).rowCount,
+                      0,
+                    );
+                  } finally {
+                    await admin.query(
+                      'DELETE FROM crm_communications.held_dispatches WHERE company_id = $1',
+                      [otherCompanyId],
+                    );
+                    await admin.query(
+                      'DELETE FROM crm_communications.sources WHERE company_id = $1',
+                      [otherCompanyId],
+                    );
+                    await admin.query(
+                      "DELETE FROM crm_entries.sources WHERE company_id = $1 AND source_id = 'restore-test-air'",
+                      [otherCompanyId],
+                    );
+                    await admin.query(
+                      'DELETE FROM crm_access.memberships WHERE company_id = $1 AND user_id = $2',
+                      [otherCompanyId, ownerId],
+                    );
+                  }
+                },
+              );
+            }
             const crewRequest = (method, path, token, companyId) => {
               const call = request(app.getHttpServer())
                 [method](`/employees/postgres/companies/${companyId}/${path}`)
