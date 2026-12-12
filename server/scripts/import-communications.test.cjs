@@ -15,6 +15,9 @@ const {
 } = require('./import-address-usage.cjs');
 const { readEntriesSnapshot } = require('./entries-snapshot.cjs');
 const { readCrewSnapshot } = require('./crew-snapshot.cjs');
+const {
+  compareReconciliation,
+} = require('./verify-postgres-reconciliation.cjs');
 const { importEntries, importCrew } = require('./import-entries.cjs');
 const {
   verifyOpportunityCreation,
@@ -933,6 +936,7 @@ test(
                   return token ? call.auth(token, { type: 'bearer' }) : call;
                 };
                 const own = {
+                  companyId: scope.companyId,
                   addresses: {
                     accounts: 1,
                     counterRows: 1,
@@ -962,6 +966,7 @@ test(
                   },
                 };
                 const empty = {
+                  companyId: otherCompanyId,
                   addresses: {
                     accounts: 0,
                     counterRows: 0,
@@ -995,9 +1000,13 @@ test(
                 await summary(unknownToken).expect(403);
                 await summary(ownerToken, 'invalid-company').expect(400);
                 await summary(ownerToken, otherCompanyId).expect(403);
-                await summary(ownerToken)
+                const captured = await summary(ownerToken)
                   .expect('Cache-Control', 'no-store')
                   .expect(200, own);
+                assert.deepEqual(compareReconciliation(own, captured.body), {
+                  status: 'matched',
+                  differences: [],
+                });
                 for (const table of [
                   'crm_usage.address_imports',
                   'crm_entries.imports',
@@ -1064,6 +1073,7 @@ test(
                     );
                   }
                   const emptyImported = {
+                    companyId: otherCompanyId,
                     addresses: { ...registered, importedAccounts: 1 },
                     entries: { ...empty.entries, importRecorded: true },
                     crew: { ...empty.crew, importRecorded: true },
@@ -1088,13 +1098,20 @@ test(
                     .send({ channel: 'email', email: optOut })
                     .expect(204);
                   assert.equal(record.text, '');
-                  await summary(ownerToken).expect(200, {
+                  const afterWrite = await summary(ownerToken).expect(200, {
                     ...own,
                     communications: {
                       ...own.communications,
                       runtimeSuppressions: 1,
                     },
                   });
+                  assert.deepEqual(
+                    compareReconciliation(own, afterWrite.body),
+                    {
+                      status: 'mismatch',
+                      differences: ['communications.runtimeSuppressions'],
+                    },
+                  );
                   await summary(ownerToken, otherCompanyId).expect(200, {
                     ...emptyImported,
                     communications: {
