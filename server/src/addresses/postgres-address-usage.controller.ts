@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Controller,
   Get,
   Headers,
@@ -13,18 +12,7 @@ import type { Pool } from 'pg';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { withOwnerCompanyTransaction } from '../postgres/company-transaction';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
-
-function parseMonth(raw: unknown): string {
-  if (raw === undefined) return new Date().toISOString().slice(0, 7);
-  if (
-    typeof raw !== 'string' ||
-    raw.length !== 7 ||
-    !/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(raw)
-  ) {
-    throw new BadRequestException('Provide a month in YYYY-MM format.');
-  }
-  return raw;
-}
+import { parseUtcMonthQuery } from '../postgres/utc-month-query';
 
 @Controller('addresses/postgres/companies/:companyId')
 export class PostgresAddressUsageController {
@@ -42,7 +30,7 @@ export class PostgresAddressUsageController {
     const identity = await this.verifier.verifyAuthorization(authorization);
     if (!this.pool) throw new ServiceUnavailableException();
 
-    const monthKey = parseMonth(rawMonth);
+    const monthKey = parseUtcMonthQuery(rawMonth);
     return withOwnerCompanyTransaction(
       this.pool,
       { ...identity, companyId },

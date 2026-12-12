@@ -697,6 +697,149 @@ test(
               'other-api',
             );
             await workflow.test(
+              'reconciles imported Quo usage by month and company',
+              async () => {
+                const usage = (token, companyId = scope.companyId) => {
+                  const call = request(app.getHttpServer())
+                    .get(
+                      `/communications/postgres/companies/${companyId}/chats/usage`,
+                    )
+                    .set('x-operator-role', 'owner');
+                  return token ? call.auth(token, { type: 'bearer' }) : call;
+                };
+                const monthKey = '2026-01';
+                const own = {
+                  requests: 3,
+                  successes: 2,
+                  failures: 1,
+                  rateLimited: 0,
+                };
+                const other = {
+                  requests: Number.MAX_SAFE_INTEGER,
+                  successes: 0,
+                  failures: 4,
+                  rateLimited: 7,
+                };
+                await usage().expect(401);
+                await usage(wrongAudienceToken).expect(401);
+                await usage(unknownToken).expect(403);
+                await usage(ownerToken, otherCompanyId).expect(403);
+                await usage(ownerToken)
+                  .query({ month: monthKey })
+                  .expect('Cache-Control', 'no-store')
+                  .expect(200, { monthKey, usage: own });
+                await usage(ownerToken)
+                  .query({ month: '2026-02' })
+                  .expect(200, { monthKey: '2026-02', usage: null });
+                for (const month of [
+                  '',
+                  '2026-1',
+                  '2026-13',
+                  '2026-01\n',
+                  [monthKey, '2026-02'],
+                ]) {
+                  await usage(ownerToken).query({ month }).expect(400);
+                }
+                const before = new Date().toISOString().slice(0, 7);
+                const current = await usage(ownerToken).expect(200);
+                assert.ok(
+                  [before, new Date().toISOString().slice(0, 7)].includes(
+                    current.body.monthKey,
+                  ),
+                );
+
+                try {
+                  await admin.query(
+                    "INSERT INTO crm_entries.sources VALUES ($1, 'quo-usage-test-air', $2)",
+                    [otherCompanyId, 'b'.repeat(64)],
+                  );
+                  await admin.query(
+                    'INSERT INTO crm_communications.sources (company_id, snapshot_sha256) VALUES ($1, $2)',
+                    [otherCompanyId, 'b'.repeat(64)],
+                  );
+                  await admin.query(
+                    "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'employee')",
+                    [otherCompanyId, ownerId],
+                  );
+                  await usage(ownerToken, otherCompanyId)
+                    .query({ month: monthKey })
+                    .expect(403);
+                  await admin.query(
+                    "UPDATE crm_access.memberships SET role = 'owner' WHERE company_id = $1 AND user_id = $2",
+                    [otherCompanyId, ownerId],
+                  );
+                  for (const [month, data] of [
+                    [monthKey, other],
+                    [
+                      '2026-02',
+                      {
+                        requests: 0,
+                        successes: 0,
+                        failures: 0,
+                        rateLimited: 0,
+                      },
+                    ],
+                  ]) {
+                    const { rateLimited, ...counts } = data;
+                    await admin.query(
+                      "INSERT INTO crm_communications.records (company_id, kind, legacy_key, payload) VALUES ($1, 'monthly_usage', $2, $3)",
+                      [
+                        otherCompanyId,
+                        month,
+                        {
+                          month,
+                          ...counts,
+                          rate_limited: rateLimited,
+                          internalFixture: 'excluded',
+                        },
+                      ],
+                    );
+                  }
+                  await usage(ownerToken, otherCompanyId)
+                    .query({ month: monthKey })
+                    .expect(200, { monthKey, usage: other });
+                  await usage(ownerToken, otherCompanyId)
+                    .query({ month: '2026-02' })
+                    .expect(200, {
+                      monthKey: '2026-02',
+                      usage: {
+                        requests: 0,
+                        successes: 0,
+                        failures: 0,
+                        rateLimited: 0,
+                      },
+                    });
+                  await usage(ownerToken)
+                    .query({ month: monthKey })
+                    .expect(200, { monthKey, usage: own });
+                  await admin.query(
+                    'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                  await usage(ownerToken, otherCompanyId)
+                    .query({ month: monthKey })
+                    .expect(403);
+                } finally {
+                  await admin.query(
+                    "DELETE FROM crm_communications.records WHERE company_id = $1 AND kind = 'monthly_usage'",
+                    [otherCompanyId],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_communications.sources WHERE company_id = $1',
+                    [otherCompanyId],
+                  );
+                  await admin.query(
+                    "DELETE FROM crm_entries.sources WHERE company_id = $1 AND source_id = 'quo-usage-test-air'",
+                    [otherCompanyId],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_access.memberships WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                }
+              },
+            );
+            await workflow.test(
               'reads imported address usage by company, account and month',
               async () => {
                 const usage = (token, companyId = scope.companyId) => {

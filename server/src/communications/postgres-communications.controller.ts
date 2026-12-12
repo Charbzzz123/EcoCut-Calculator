@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Headers,
   HttpCode,
   Inject,
@@ -16,7 +17,9 @@ import {
 import type { Response } from 'express';
 import type { Pool } from 'pg';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
+import { withOwnerCompanyTransaction } from '../postgres/company-transaction';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
+import { parseUtcMonthQuery } from '../postgres/utc-month-query';
 import {
   linkPostgresChatClient,
   parseChatClientLink,
@@ -42,6 +45,41 @@ export class PostgresCommunicationsController {
     private readonly verifier: EntraTokenVerifier,
     @Inject(SYNTHETIC_POSTGRES_POOL) private readonly pool: Pool | null,
   ) {}
+
+  @Get('usage')
+  @Header('Cache-Control', 'no-store')
+  async usage(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Query('month') rawMonth: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    const monthKey = parseUtcMonthQuery(rawMonth);
+
+    return withOwnerCompanyTransaction(
+      this.pool,
+      { ...identity, companyId },
+      'read',
+      async (db) => {
+        const { rows } = await db.query<{
+          requests: number;
+          successes: number;
+          failures: number;
+          rateLimited: number;
+        }>(
+          `SELECT payload->'requests' AS requests,
+                  payload->'successes' AS successes,
+                  payload->'failures' AS failures,
+                  payload->'rate_limited' AS "rateLimited"
+           FROM crm_communications.records
+           WHERE company_id = $1 AND kind = 'monthly_usage' AND legacy_key = $2`,
+          [companyId, monthKey],
+        );
+        return { monthKey, usage: rows[0] ?? null };
+      },
+    );
+  }
 
   @Get('conversations')
   async listConversations(
