@@ -476,6 +476,18 @@ test(
           'utf8',
         ),
       );
+      await admin.query(
+        readFileSync(
+          join(
+            __dirname,
+            '..',
+            'postgres',
+            'migrations',
+            '029_read_held_dispatch_inventory.sql',
+          ),
+          'utf8',
+        ),
+      );
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -1109,6 +1121,132 @@ test(
                     [scope.companyId],
                   );
                 }
+              },
+            );
+            await workflow.test(
+              'inventories held campaigns without exposing dispatch payloads',
+              async () => {
+                const inventory = (token, companyId = scope.companyId) => {
+                  const call = request(app.getHttpServer())
+                    .get(
+                      `/communications/postgres/companies/${companyId}/held-dispatches`,
+                    )
+                    .set('x-operator-role', 'owner');
+                  return token ? call.auth(token, { type: 'bearer' }) : call;
+                };
+                const page = (
+                  ids,
+                  total = ids.length,
+                  limit = 30,
+                  offset = 0,
+                ) => ({
+                  items: ids.map((campaignId) => ({ campaignId })),
+                  total,
+                  limit,
+                  offset,
+                });
+                await inventory().expect(401);
+                await inventory(wrongAudienceToken).expect(401);
+                await inventory(unknownToken).expect(403);
+                await inventory(ownerToken, otherCompanyId).expect(403);
+                await inventory(ownerToken).query({ limit: 0 }).expect(400);
+                await inventory(ownerToken).query({ offset: 5001 }).expect(400);
+                await inventory(ownerToken)
+                  .expect('Cache-Control', 'no-store')
+                  .expect(200, page(['campaign']));
+
+                const withoutScope = await pool.query(
+                  'SELECT campaign_id FROM crm_communications.held_dispatches',
+                );
+                assert.deepEqual(withoutScope.rows, []);
+                await assert.rejects(
+                  pool.query(
+                    'SELECT payload FROM crm_communications.held_dispatches',
+                  ),
+                  { code: '42501' },
+                );
+                const writes = await pool.query(`
+                SELECT has_table_privilege(current_user, 'crm_communications.held_dispatches', 'INSERT') AS insert_allowed,
+                       has_any_column_privilege(current_user, 'crm_communications.held_dispatches', 'UPDATE') AS update_allowed,
+                       has_table_privilege(current_user, 'crm_communications.held_dispatches', 'DELETE') AS delete_allowed
+              `);
+                assert.deepEqual(writes.rows[0], {
+                  insert_allowed: false,
+                  update_allowed: false,
+                  delete_allowed: false,
+                });
+
+                try {
+                  await admin.query(
+                    "INSERT INTO crm_entries.sources VALUES ($1, 'held-dispatch-test-air', $2)",
+                    [otherCompanyId, 'b'.repeat(64)],
+                  );
+                  await admin.query(
+                    'INSERT INTO crm_communications.sources (company_id, snapshot_sha256) VALUES ($1, $2)',
+                    [otherCompanyId, 'b'.repeat(64)],
+                  );
+                  await admin.query(
+                    "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'employee')",
+                    [otherCompanyId, ownerId],
+                  );
+                  await inventory(ownerToken, otherCompanyId).expect(403);
+                  await admin.query(
+                    "UPDATE crm_access.memberships SET role = 'owner' WHERE company_id = $1 AND user_id = $2",
+                    [otherCompanyId, ownerId],
+                  );
+                  await inventory(ownerToken, otherCompanyId).expect(
+                    200,
+                    page([]),
+                  );
+                  for (const campaignId of ['campaign', 'foreign-only']) {
+                    await admin.query(
+                      'INSERT INTO crm_communications.held_dispatches VALUES ($1, $2, $3)',
+                      [
+                        otherCompanyId,
+                        campaignId,
+                        {
+                          recipients: [{ email: 'private@example.test' }],
+                          body: 'held test content',
+                        },
+                      ],
+                    );
+                  }
+
+                  await inventory(ownerToken, otherCompanyId)
+                    .query({ limit: 1, offset: 1 })
+                    .expect(200, page(['foreign-only'], 2, 1, 1));
+                  await inventory(ownerToken, otherCompanyId)
+                    .query({ offset: 2 })
+                    .expect(200, page([], 2, 30, 2));
+                  await inventory(ownerToken).expect(200, page(['campaign']));
+                  await admin.query(
+                    'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                  await inventory(ownerToken, otherCompanyId).expect(403);
+                } finally {
+                  await admin.query(
+                    'DELETE FROM crm_communications.held_dispatches WHERE company_id = $1',
+                    [otherCompanyId],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_communications.sources WHERE company_id = $1',
+                    [otherCompanyId],
+                  );
+                  await admin.query(
+                    "DELETE FROM crm_entries.sources WHERE company_id = $1 AND source_id = 'held-dispatch-test-air'",
+                    [otherCompanyId],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_access.memberships WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                }
+                const archiveAfterReads = await admin.query(
+                  'SELECT campaign_id, payload FROM crm_communications.held_dispatches WHERE company_id = $1',
+                  [scope.companyId],
+                );
+                assert.deepEqual(archiveAfterReads.rows, snapshot.held);
               },
             );
             const chatRequest = (token, companyId = scope.companyId) => {
