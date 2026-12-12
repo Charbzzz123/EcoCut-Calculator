@@ -25,4 +25,10 @@ Run from the repository root in PowerShell.
 
 The regular app still uses its existing storage configuration. This workflow verifies synthetic fixtures only. For a manually seeded browser or Entra rehearsal, use a separate synthetic database and restricted runtime login as described in the [migration plan](../architecture/postgresql-migration-plan.md).
 
+## Rehearse a logical restore
+
+Run `.\scripts\local-postgres.ps1 Test -RehearseRestore` from the repository root. The storage test suite adds a recovery check using the bundled `pg_dump` and `pg_restore`. It backs up the generated Communications test database, which contains fixtures from all four stores, and restores it into a second disposable database in the same cluster.
+
+The check compares counts and row contents for representative data and import ledgers. It also uses the restricted runtime login to check company isolation, membership revocation, and held payload permissions on the restored database. The temporary archive and restore database are removed after verification, including on a verification failure. The rehearsal relies on the existing cluster roles. Hosted recovery and point-in-time restore are verified separately during staging.
+
 On a machine that already uses containers, the CI `postgres:17` image is also suitable. Give the storage suite a disposable database URL through `ECOGRAND_PG_DISPOSABLE_TEST_URL` and run `npm run test:storage-scripts --prefix server`. The suite needs permission to create roles and databases, so use a dedicated test instance.
