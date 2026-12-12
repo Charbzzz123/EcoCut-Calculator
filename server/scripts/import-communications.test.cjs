@@ -1017,12 +1017,18 @@ test(
                   entries: {
                     clients: 1,
                     opportunities: 1,
+                    openOpportunities: 0,
+                    acceptedOpportunities: 1,
+                    notProceedingOpportunities: 0,
                     jobs: 1,
                     importRecorded: true,
                   },
                   crew: {
                     roster: 1,
                     history: 1,
+                    scheduledHistory: 1,
+                    completedHistory: 0,
+                    cancelledHistory: 0,
                     hourEntries: 1,
                     totalHours: '1.25',
                     importRecorded: true,
@@ -1047,12 +1053,18 @@ test(
                   entries: {
                     clients: 0,
                     opportunities: 0,
+                    openOpportunities: 0,
+                    acceptedOpportunities: 0,
+                    notProceedingOpportunities: 0,
                     jobs: 0,
                     importRecorded: false,
                   },
                   crew: {
                     roster: 0,
                     history: 0,
+                    scheduledHistory: 0,
+                    completedHistory: 0,
+                    cancelledHistory: 0,
                     hourEntries: 0,
                     totalHours: '0',
                     importRecorded: false,
@@ -1086,6 +1098,63 @@ test(
                     differences: [],
                   },
                 );
+                const changeStatuses = async (
+                  salesStatus,
+                  historyStatus,
+                  acceptedAt = null,
+                ) => {
+                  await admin.query(
+                    "UPDATE crm_entries.opportunities SET sales_status = $2, accepted_at = $3 WHERE company_id = $1 AND id = 'job'",
+                    [scope.companyId, salesStatus, acceptedAt],
+                  );
+                  await admin.query(
+                    "UPDATE crm_crew.history SET status = $2 WHERE company_id = $1 AND id = 'history'",
+                    [scope.companyId, historyStatus],
+                  );
+                };
+                try {
+                  for (const [salesStatus, historyStatus, differences] of [
+                    [
+                      'not-proceeding',
+                      'cancelled',
+                      [
+                        'entries.acceptedOpportunities',
+                        'entries.notProceedingOpportunities',
+                        'crew.scheduledHistory',
+                        'crew.cancelledHistory',
+                      ],
+                    ],
+                    [
+                      'open',
+                      'completed',
+                      [
+                        'entries.openOpportunities',
+                        'entries.acceptedOpportunities',
+                        'crew.scheduledHistory',
+                        'crew.completedHistory',
+                      ],
+                    ],
+                  ]) {
+                    await changeStatuses(salesStatus, historyStatus);
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.equal(
+                      changed.body.entries.opportunities,
+                      own.entries.opportunities,
+                    );
+                    assert.equal(changed.body.crew.history, own.crew.history);
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      { status: 'mismatch', differences },
+                    );
+                  }
+                } finally {
+                  await changeStatuses(
+                    'accepted',
+                    'scheduled',
+                    entries.opportunities[0].accepted_at,
+                  );
+                }
+                await summary(ownerToken).expect(200, own);
                 for (const table of [
                   'crm_usage.address_imports',
                   'crm_entries.imports',

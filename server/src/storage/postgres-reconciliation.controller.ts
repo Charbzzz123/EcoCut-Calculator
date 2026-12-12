@@ -23,12 +23,18 @@ interface ReconciliationSummary {
   entries: {
     clients: number;
     opportunities: number;
+    openOpportunities: number;
+    acceptedOpportunities: number;
+    notProceedingOpportunities: number;
     jobs: number;
     importRecorded: boolean;
   };
   crew: {
     roster: number;
     history: number;
+    scheduledHistory: number;
+    completedHistory: number;
+    cancelledHistory: number;
     hourEntries: number;
     totalHours: string;
     importRecorded: boolean;
@@ -64,7 +70,20 @@ export class PostgresReconciliationController {
       'read',
       async (db) => {
         const { rows } = await db.query<{ summary: ReconciliationSummary }>(
-          `SELECT jsonb_build_object(
+          `WITH sales AS (
+            SELECT count(*) AS total,
+                   count(*) FILTER (WHERE sales_status = 'open') AS open,
+                   count(*) FILTER (WHERE sales_status = 'accepted') AS accepted,
+                   count(*) FILTER (WHERE sales_status = 'not-proceeding') AS not_proceeding
+            FROM crm_entries.opportunities WHERE company_id = $1
+          ), history_counts AS (
+            SELECT count(*) AS total,
+                   count(*) FILTER (WHERE status = 'scheduled') AS scheduled,
+                   count(*) FILTER (WHERE status = 'completed') AS completed,
+                   count(*) FILTER (WHERE status = 'cancelled') AS cancelled
+            FROM crm_crew.history WHERE company_id = $1
+          )
+          SELECT jsonb_build_object(
             'addresses', jsonb_build_object(
               'accounts', (SELECT count(*) FROM crm_usage.address_accounts WHERE company_id = $1),
               'counterRows', (SELECT count(*) FROM crm_usage.address_monthly WHERE company_id = $1),
@@ -75,14 +94,20 @@ export class PostgresReconciliationController {
             ),
             'entries', jsonb_build_object(
               'clients', (SELECT count(*) FROM crm_entries.clients WHERE company_id = $1),
-              'opportunities', (SELECT count(*) FROM crm_entries.opportunities WHERE company_id = $1),
+              'opportunities', sales.total,
+              'openOpportunities', sales.open,
+              'acceptedOpportunities', sales.accepted,
+              'notProceedingOpportunities', sales.not_proceeding,
               'jobs', (SELECT count(*) FROM crm_entries.jobs WHERE company_id = $1),
               'importRecorded', EXISTS (SELECT 1 FROM crm_entries.imports WHERE company_id = $1)
             ),
             'crew', (
               SELECT jsonb_build_object(
                 'roster', (SELECT count(*) FROM crm_crew.roster WHERE company_id = $1),
-                'history', (SELECT count(*) FROM crm_crew.history WHERE company_id = $1),
+                'history', history_counts.total,
+                'scheduledHistory', history_counts.scheduled,
+                'completedHistory', history_counts.completed,
+                'cancelledHistory', history_counts.cancelled,
                 'hourEntries', count(*),
                 'totalHours', COALESCE(sum(hours), 0)::text,
                 'importRecorded', EXISTS (SELECT 1 FROM crm_crew.imports WHERE company_id = $1)
@@ -105,7 +130,7 @@ export class PostgresReconciliationController {
               FROM crm_communications.records
               WHERE company_id = $1 AND kind IN ('conversation', 'message', 'suppression')
             )
-          ) AS summary`,
+          ) AS summary FROM sales CROSS JOIN history_counts`,
           [companyId],
         );
         return { companyId: companyId.toLowerCase(), ...rows[0].summary };
