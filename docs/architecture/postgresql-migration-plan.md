@@ -162,6 +162,8 @@ Use `GET /communications/postgres/companies/:companyId/suppressions` to reconcil
 
 Apply [028_runtime_suppressions.sql](../../server/postgres/migrations/028_runtime_suppressions.sql) for the current suppression routes. Use `POST /communications/postgres/companies/:companyId/suppressions/unsubscribe` with `channel` set to `email`, `sms`, or `both` and the corresponding `email` and `phone` fields. An optional `reason` defaults to `unsubscribe`. Requests return HTTP 204 on success, including retries. Both fields are validated before a combined write, and either both changes commit or neither does. New opt-outs are stored separately and appear alongside imported opt-outs in `GET /suppressions`. Imported values, reasons and timestamps are preserved. This synthetic route handles opt-outs only. It makes no provider calls.
 
+Apply [029_read_held_dispatch_inventory.sql](../../server/postgres/migrations/029_read_held_dispatch_inventory.sql) to compare the held archive with `GET /communications/postgres/companies/:companyId/held-dispatches`. An active owner can page through the selected company's held campaign IDs and compare the total with the import report. The runtime role can read only the company and campaign ID columns. Recipient and message payloads stay in the archive, and the inventory has no send or release action.
+
 ### General sequence
 
 The storage test suite rehearses all four imports from one synthetic backup when `ECOGRAND_PG_DISPOSABLE_TEST_URL` points to a disposable PostgreSQL database. The rehearsal checks matching CRM and Communications client links, job hours, address counts, safe retries, and rollback on a broken link. It also checks that scheduled broadcasts stay in the held archive.
