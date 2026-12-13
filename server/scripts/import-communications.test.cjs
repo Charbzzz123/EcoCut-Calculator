@@ -30,6 +30,7 @@ const {
   acceptedQuoteTotals,
   buildReconciliationBaseline,
   sumHours,
+  summarizeBookings,
 } = require('./build-postgres-reconciliation-baseline.cjs');
 const { importEntries, importCrew } = require('./import-entries.cjs');
 const {
@@ -43,7 +44,7 @@ const company = {
 const archiveDate = '2026-01-04T10:00:00.000Z';
 const clientEmail = 'client@example.test';
 
-function seedWorkflowStore(db, name) {
+function seedWorkflowStore(db, name, booking) {
   db.exec(
     'CREATE TABLE ecocut_schema_migrations (namespace text, version integer)',
   );
@@ -56,6 +57,7 @@ function seedWorkflowStore(db, name) {
         variant: 'customer',
         createdAt: archiveDate,
         hedges: {},
+        ...(booking && { calendar: booking }),
         form: {
           firstName: 'Synthetic',
           lastName: 'Client',
@@ -119,7 +121,7 @@ function seedWorkflowStore(db, name) {
   }
 }
 
-async function fixture(t, broken = false) {
+async function fixture(t, broken = false, booking) {
   const root = mkdtempSync(join(tmpdir(), 'ecogrand-communications-'));
   t.after(() => {
     assert.equal(dirname(root), tmpdir());
@@ -138,7 +140,7 @@ async function fixture(t, broken = false) {
     const db = new Database(path);
     try {
       if (name !== 'communications') {
-        seedWorkflowStore(db, name);
+        seedWorkflowStore(db, name, booking);
         return { name, file, path };
       }
       db.exec(`
@@ -295,6 +297,29 @@ test('sums only exact accepted quote cents and counts ambiguous values', () => {
       acceptedQuoteCents: '100000000000000000122',
       acceptedQuotesNeedingReview: 7,
     },
+  );
+});
+
+test('booking fingerprints are stable across row order and protect optional fields', () => {
+  const base = { start: archiveDate, end: '2026-01-04T11:00:00.000Z' };
+  const booked = [
+    { opportunity_id: 'job:a😀', calendar: { ...base, eventId: 'event:é' } },
+    { opportunity_id: 'job', calendar: base },
+  ];
+  const expected = summarizeBookings(booked);
+  assert.equal(expected.bookedJobs, 2);
+  assert.deepEqual(summarizeBookings([...booked].reverse()), expected);
+  assert.deepEqual(
+    summarizeBookings([
+      ...booked,
+      { opportunity_id: 'omitted', calendar: null },
+    ]),
+    expected,
+  );
+  const emptyEvent = { ...booked[1], calendar: { ...base, eventId: '' } };
+  assert.notEqual(
+    summarizeBookings([booked[0], emptyEvent]).bookingFingerprint,
+    expected.bookingFingerprint,
   );
 });
 
@@ -1051,6 +1076,9 @@ test(
                     acceptedQuotesNeedingReview: 0,
                     notProceedingOpportunities: 0,
                     jobs: 1,
+                    bookedJobs: 0,
+                    bookingFingerprint:
+                      'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
                     importRecorded: true,
                   },
                   crew: {
@@ -1089,6 +1117,9 @@ test(
                     acceptedQuotesNeedingReview: 0,
                     notProceedingOpportunities: 0,
                     jobs: 0,
+                    bookedJobs: 0,
+                    bookingFingerprint:
+                      'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
                     importRecorded: false,
                   },
                   crew: {
@@ -1130,6 +1161,79 @@ test(
                     differences: [],
                   },
                 );
+                const originalBooking = {
+                  start: '2026-01-04T10:00:00.000Z',
+                  end: '2026-01-04T11:00:00.000Z',
+                  timeZone: 'America/Toronto',
+                  eventId: 'event:é',
+                };
+                const bookedArchive = await fixture(
+                  workflow,
+                  false,
+                  originalBooking,
+                );
+                const bookedBaseline = buildReconciliationBaseline(
+                  bookedArchive,
+                  scope.companyId,
+                );
+                const setCalendar = (value) =>
+                  admin.query(
+                    "UPDATE crm_entries.jobs SET calendar = $2 WHERE company_id = $1 AND opportunity_id = 'job'",
+                    [scope.companyId, value],
+                  );
+                const previousBooking = await admin.query(
+                  "SELECT calendar, calendar_revision FROM crm_entries.jobs WHERE company_id = $1 AND opportunity_id = 'job'",
+                  [scope.companyId],
+                );
+                try {
+                  await setCalendar(originalBooking);
+                  const booked = await summary(ownerToken).expect(200);
+                  assert.deepEqual(
+                    compareReconciliation(bookedBaseline, booked.body),
+                    {
+                      status: 'matched',
+                      differences: [],
+                    },
+                  );
+                  assert.deepEqual(
+                    compareReconciliation(baseline, booked.body),
+                    {
+                      status: 'mismatch',
+                      differences: [
+                        'entries.bookedJobs',
+                        'entries.bookingFingerprint',
+                      ],
+                    },
+                  );
+
+                  for (const calendar of [
+                    { ...originalBooking, start: '2026-01-04T10:01:00.000Z' },
+                    { ...originalBooking, end: '2026-01-04T11:01:00.000Z' },
+                    { ...originalBooking, timeZone: 'UTC' },
+                    { ...originalBooking, eventId: '' },
+                  ]) {
+                    await setCalendar(calendar);
+                    const drifted = await summary(ownerToken).expect(200);
+                    assert.equal(drifted.body.entries.bookedJobs, 1);
+                    assert.deepEqual(
+                      compareReconciliation(bookedBaseline, drifted.body),
+                      {
+                        status: 'mismatch',
+                        differences: ['entries.bookingFingerprint'],
+                      },
+                    );
+                  }
+                } finally {
+                  await setCalendar(previousBooking.rows[0].calendar);
+                  await admin.query(
+                    "UPDATE crm_entries.jobs SET calendar_revision = $2 WHERE company_id = $1 AND opportunity_id = 'job'",
+                    [
+                      scope.companyId,
+                      previousBooking.rows[0].calendar_revision,
+                    ],
+                  );
+                }
+                await summary(ownerToken).expect(200, own);
                 const changeQuote = (value) =>
                   admin.query(
                     `UPDATE crm_entries.opportunities

@@ -29,6 +29,8 @@ interface ReconciliationSummary {
     acceptedQuotesNeedingReview: number;
     notProceedingOpportunities: number;
     jobs: number;
+    bookedJobs: number;
+    bookingFingerprint: string;
     importRecorded: boolean;
   };
   crew: {
@@ -88,6 +90,19 @@ export class PostgresReconciliationController {
               END AS quote_cents
               FROM crm_entries.opportunities WHERE company_id = $1
             ) AS opportunities
+          ), bookings AS (
+            SELECT count(*) FILTER (WHERE calendar IS NOT NULL) AS booked_jobs,
+                   encode(sha256(convert_to(COALESCE(string_agg(
+                     concat_ws(':',
+                       encode(convert_to(opportunity_id, 'UTF8'), 'hex'),
+                       COALESCE(encode(convert_to(calendar->>'start', 'UTF8'), 'hex'), '-'),
+                       COALESCE(encode(convert_to(calendar->>'end', 'UTF8'), 'hex'), '-'),
+                       COALESCE(encode(convert_to(calendar->>'timeZone', 'UTF8'), 'hex'), '-'),
+                       COALESCE(encode(convert_to(calendar->>'eventId', 'UTF8'), 'hex'), '-')
+                     ), chr(10) ORDER BY opportunity_id COLLATE "C"
+                   ) FILTER (WHERE calendar IS NOT NULL), ''), 'UTF8')), 'hex') AS fingerprint,
+                   count(*) AS total_jobs
+            FROM crm_entries.jobs WHERE company_id = $1
           ), history_counts AS (
             SELECT count(*) AS total,
                    count(*) FILTER (WHERE status = 'scheduled') AS scheduled,
@@ -112,7 +127,9 @@ export class PostgresReconciliationController {
               'acceptedQuoteCents', sales.accepted_quote_cents,
               'acceptedQuotesNeedingReview', sales.accepted_quotes_needing_review,
               'notProceedingOpportunities', sales.not_proceeding,
-              'jobs', (SELECT count(*) FROM crm_entries.jobs WHERE company_id = $1),
+              'jobs', bookings.total_jobs,
+              'bookedJobs', bookings.booked_jobs,
+              'bookingFingerprint', bookings.fingerprint,
               'importRecorded', EXISTS (SELECT 1 FROM crm_entries.imports WHERE company_id = $1)
             ),
             'crew', (
@@ -144,7 +161,7 @@ export class PostgresReconciliationController {
               FROM crm_communications.records
               WHERE company_id = $1 AND kind IN ('conversation', 'message', 'suppression')
             )
-          ) AS summary FROM sales CROSS JOIN history_counts`,
+          ) AS summary FROM sales CROSS JOIN history_counts CROSS JOIN bookings`,
           [companyId],
         );
         return { companyId: companyId.toLowerCase(), ...rows[0].summary };
