@@ -34,6 +34,8 @@ interface ReconciliationSummary {
     jobs: number;
     bookedJobs: number;
     bookingFingerprint: string;
+    jobsWithExecution: number;
+    executionFingerprint: string;
     importRecorded: boolean;
   };
   crew: {
@@ -152,7 +154,7 @@ export class PostgresReconciliationController {
               END AS quote_cents
               FROM crm_entries.opportunities WHERE company_id = $1
             ) AS opportunities
-          ), bookings AS (
+          ), job_summary AS (
             SELECT count(*) FILTER (WHERE calendar IS NOT NULL) AS booked_jobs,
                    encode(sha256(convert_to(COALESCE(string_agg(
                      concat_ws(':',
@@ -163,8 +165,47 @@ export class PostgresReconciliationController {
                        COALESCE(encode(convert_to(calendar->>'eventId', 'UTF8'), 'hex'), '-')
                      ), chr(10) ORDER BY opportunity_id COLLATE "C"
                    ) FILTER (WHERE calendar IS NOT NULL), ''), 'UTF8')), 'hex') AS fingerprint,
+                   count(*) FILTER (WHERE execution IS NOT NULL) AS jobs_with_execution,
+                   encode(sha256(convert_to(COALESCE(string_agg(
+                     concat_ws(':',
+                       encode(convert_to(opportunity_id, 'UTF8'), 'hex'),
+                       CASE WHEN jsonb_typeof(execution->'status') = 'string'
+                         THEN encode(convert_to(execution->>'status', 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       CASE WHEN jsonb_typeof(execution->'startedAt') = 'string'
+                         THEN encode(convert_to(execution->>'startedAt', 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       CASE WHEN jsonb_typeof(execution->'endedAt') = 'string'
+                         THEN encode(convert_to(execution->>'endedAt', 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       CASE WHEN jsonb_typeof(execution->'completedByRole') = 'string'
+                         THEN encode(convert_to(execution->>'completedByRole', 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       CASE WHEN jsonb_typeof(execution->'totalHours') = 'number'
+                         THEN encode(convert_to(trim_scale((execution->>'totalHours')::numeric)::text, 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       COALESCE(encode(convert_to(crew.members, 'UTF8'), 'hex'), '-')
+                     ), chr(10) ORDER BY opportunity_id COLLATE "C"
+                   ) FILTER (WHERE execution IS NOT NULL), ''), 'UTF8')), 'hex') AS execution_fingerprint,
                    count(*) AS total_jobs
-            FROM crm_entries.jobs WHERE company_id = $1
+            FROM crm_entries.jobs
+            LEFT JOIN LATERAL (
+              SELECT COALESCE(string_agg(
+                concat_ws(':',
+                  CASE WHEN jsonb_typeof(member->'employeeId') = 'string'
+                    THEN encode(convert_to(member->>'employeeId', 'UTF8'), 'hex')
+                    ELSE '-' END,
+                  CASE WHEN jsonb_typeof(member->'hoursWorked') = 'number'
+                    THEN encode(convert_to(trim_scale((member->>'hoursWorked')::numeric)::text, 'UTF8'), 'hex')
+                    ELSE '-' END
+                ), chr(10) ORDER BY member_order
+              ), '') AS members
+              FROM jsonb_array_elements(
+                CASE WHEN jsonb_typeof(execution->'crew') = 'array'
+                  THEN execution->'crew' ELSE '[]'::jsonb END
+              ) WITH ORDINALITY AS entries(member, member_order)
+            ) AS crew ON jsonb_typeof(execution->'crew') = 'array'
+            WHERE company_id = $1
           ), crew_roster AS (
             SELECT count(*) AS total,
                    count(*) FILTER (WHERE status = 'active') AS active,
@@ -231,9 +272,11 @@ export class PostgresReconciliationController {
               'acceptedQuotesNeedingReview', sales.accepted_quotes_needing_review,
               'notProceedingOpportunities', sales.not_proceeding,
               'opportunityFingerprint', sales.fingerprint,
-              'jobs', bookings.total_jobs,
-              'bookedJobs', bookings.booked_jobs,
-              'bookingFingerprint', bookings.fingerprint,
+              'jobs', job_summary.total_jobs,
+              'bookedJobs', job_summary.booked_jobs,
+              'bookingFingerprint', job_summary.fingerprint,
+              'jobsWithExecution', job_summary.jobs_with_execution,
+              'executionFingerprint', job_summary.execution_fingerprint,
               'importRecorded', EXISTS (SELECT 1 FROM crm_entries.imports WHERE company_id = $1)
             ),
             'crew', (
@@ -294,7 +337,7 @@ export class PostgresReconciliationController {
               FROM crm_communications.records
               WHERE company_id = $1 AND kind IN ('conversation', 'message', 'client_link', 'suppression')
             )
-          ) AS summary FROM address_counters CROSS JOIN client_directory CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN bookings CROSS JOIN crew_roster`,
+          ) AS summary FROM address_counters CROSS JOIN client_directory CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN job_summary CROSS JOIN crew_roster`,
           [companyId],
         );
         return { companyId: companyId.toLowerCase(), ...rows[0].summary };

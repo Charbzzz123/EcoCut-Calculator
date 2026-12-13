@@ -54,15 +54,20 @@ function acceptedQuoteTotals(opportunities) {
 }
 
 // Hex encoding keeps separators unambiguous and distinguishes missing fields from empty strings.
+function encodeRows(rows) {
+  return rows
+    .map((fields) =>
+      fields
+        .map((value) =>
+          value == null ? '-' : Buffer.from(value, 'utf8').toString('hex'),
+        )
+        .join(':'),
+    )
+    .join('\n');
+}
+
 function fingerprintRows(rows) {
-  const lines = rows.map((fields) =>
-    fields
-      .map((value) =>
-        value == null ? '-' : Buffer.from(value, 'utf8').toString('hex'),
-      )
-      .join(':'),
-  );
-  return createHash('sha256').update(lines.join('\n')).digest('hex');
+  return createHash('sha256').update(encodeRows(rows)).digest('hex');
 }
 
 function summarizeBookings(jobs) {
@@ -90,6 +95,36 @@ function orderById(rows) {
     .map((row) => ({ key: Buffer.from(row.id, 'utf8'), row }))
     .sort((left, right) => Buffer.compare(left.key, right.key))
     .map(({ row }) => row);
+}
+
+function summarizeJobExecution(jobs) {
+  const executed = jobs
+    .filter(({ execution }) => execution !== null)
+    .map(({ opportunity_id, execution }) => ({
+      id: opportunity_id,
+      execution,
+    }));
+  return {
+    jobsWithExecution: executed.length,
+    executionFingerprint: fingerprintRows(
+      orderById(executed).map(({ id, execution }) => [
+        id,
+        execution.status,
+        execution.startedAt,
+        execution.endedAt,
+        typeof execution.completedByRole === 'string'
+          ? execution.completedByRole
+          : null,
+        sumDecimals([execution.totalHours]),
+        encodeRows(
+          execution.crew.map(({ employeeId, hoursWorked }) => [
+            employeeId,
+            sumDecimals([hoursWorked]),
+          ]),
+        ),
+      ]),
+    ),
+  };
 }
 
 function opportunityFingerprint(rows) {
@@ -258,6 +293,7 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
       opportunityFingerprint: opportunityFingerprint(entries.opportunities),
       jobs: entries.jobs.length,
       ...summarizeBookings(entries.jobs),
+      ...summarizeJobExecution(entries.jobs),
       importRecorded: true,
     },
     crew: {

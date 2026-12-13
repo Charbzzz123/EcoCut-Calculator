@@ -22,6 +22,8 @@ const fields = {
     jobs: 'count',
     bookedJobs: 'count',
     bookingFingerprint: 'sha256',
+    jobsWithExecution: 'count',
+    executionFingerprint: 'sha256',
     importRecorded: 'boolean',
   },
   crew: {
