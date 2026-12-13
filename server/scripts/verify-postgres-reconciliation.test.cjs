@@ -14,6 +14,7 @@ function fixture() {
     addresses: {
       accounts: 1,
       counterRows: 1,
+      counterFingerprint: 'a'.repeat(64),
       importedAccounts: 1,
       importedCounterRows: 1,
     },

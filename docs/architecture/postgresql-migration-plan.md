@@ -179,14 +179,16 @@ For a quick comparison, use `GET /storage/postgres/companies/:companyId/reconcil
 
 The Entries summary also reports `bookedJobs` and a `bookingFingerprint` derived from each stored job's ID, start, end, time zone, and event ID. A change to those fields can produce a mismatch even when the booking count is unchanged. The comparison uses the stored text and distinguishes a missing optional value from an empty one. It does not contact Google or verify that an external event currently exists.
 
+The Address Usage summary reports a `counterFingerprint` covering the registered Google account keys and the exact stored count for each month and metric. It includes registered accounts with no counters and excludes update timestamps. It can detect a changed count or a counter moved to another month even when the number of rows is unchanged. This comparison does not retrieve Google usage or billing data.
+
 ### Compare a company snapshot before cutover
 
-Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.
+Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.
 
 ```powershell
 $backup = (Resolve-Path .\path-to-backup).Path
 $expected = Join-Path (Get-Location) 'expected.json'
-npm.cmd run baseline:reconciliation --prefix server -- --backup $backup --company '<approved company UUID>' --one-dedicated-address-account --output $expected
+npm.cmd run baseline:reconciliation --prefix server -- --backup $backup --company '<approved company UUID>' --account '<approved Google account key>' --one-dedicated-address-account --output $expected
 ```
 
 Review the generated values against the source mapping and import reports. The command refuses to overwrite an existing baseline file. Capture the owner API response as `actual.json` for the same company while writes and provider work are paused.
