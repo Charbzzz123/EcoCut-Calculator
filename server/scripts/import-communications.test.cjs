@@ -46,6 +46,22 @@ const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
 const emptyFingerprint = createHash('sha256').digest('hex');
+const importedHoursFingerprint = createHash('sha256')
+  .update(
+    [
+      'hours',
+      'worker',
+      'job',
+      'assignment',
+      'history',
+      '2026-01-04',
+      'assignment',
+      '1.25',
+    ]
+      .map((value) => Buffer.from(value).toString('hex'))
+      .join(':'),
+  )
+  .digest('hex');
 const importedLinkFingerprint = createHash('sha256')
   .update(
     [clientEmail, clientEmail, 'contact']
@@ -1117,6 +1133,7 @@ test(
                     cancelledHistory: 0,
                     hourEntries: 1,
                     totalHours: '1.25',
+                    hoursFingerprint: importedHoursFingerprint,
                     importRecorded: true,
                   },
                   communications: {
@@ -1162,6 +1179,7 @@ test(
                     cancelledHistory: 0,
                     hourEntries: 0,
                     totalHours: '0',
+                    hoursFingerprint: emptyFingerprint,
                     importRecorded: false,
                   },
                   communications: {
@@ -1197,6 +1215,68 @@ test(
                     differences: [],
                   },
                 );
+                const setHours = (hours, date, job) =>
+                  admin.query(
+                    "UPDATE crm_crew.hours SET hours = $2, work_date = $3, job_id = $4 WHERE company_id = $1 AND id = 'hours'",
+                    [scope.companyId, hours, date, job],
+                  );
+                try {
+                  await setHours('1.250000', '2026-01-04', 'job');
+                  assert.equal(
+                    compareReconciliation(
+                      baseline,
+                      (await summary(ownerToken).expect(200)).body,
+                    ).status,
+                    'matched',
+                  );
+
+                  for (const [date, job] of [
+                    ['2026-01-05', 'job'],
+                    ['2026-01-04', null],
+                  ]) {
+                    await setHours('1.25', date, job);
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: ['crew.hoursFingerprint'],
+                      },
+                    );
+                  }
+
+                  await setHours('1.25', '2026-01-04', 'job');
+                  await admin.query(
+                    `INSERT INTO crm_crew.hours (company_id, id, employee_id, hours, work_date, source, legacy_record)
+                     SELECT company_id, 'additional-hours', employee_id, hours, work_date, 'manual', '{}'
+                     FROM crm_crew.hours WHERE company_id = $1 AND id = 'hours'`,
+                    [scope.companyId],
+                  );
+                  const beforeRedistribution =
+                    await summary(ownerToken).expect(200);
+                  await admin.query(
+                    `UPDATE crm_crew.hours SET hours = CASE id WHEN 'hours' THEN 1.00 ELSE 1.50 END
+                     WHERE company_id = $1 AND id IN ('hours', 'additional-hours')`,
+                    [scope.companyId],
+                  );
+                  const redistributed = await summary(ownerToken).expect(200);
+                  assert.deepEqual(
+                    compareReconciliation(
+                      beforeRedistribution.body,
+                      redistributed.body,
+                    ),
+                    {
+                      status: 'mismatch',
+                      differences: ['crew.hoursFingerprint'],
+                    },
+                  );
+                } finally {
+                  await admin.query(
+                    "DELETE FROM crm_crew.hours WHERE company_id = $1 AND id = 'additional-hours'",
+                    [scope.companyId],
+                  );
+                  await setHours('1.25', '2026-01-04', 'job');
+                }
                 const updateImportedLink = (contactId) =>
                   admin.query(
                     `UPDATE crm_communications.records
