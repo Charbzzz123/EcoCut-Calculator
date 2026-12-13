@@ -53,6 +53,28 @@ const importedRosterFingerprint = createHash('sha256')
       .join(':'),
   )
   .digest('hex');
+const importedHistoryFingerprint = createHash('sha256')
+  .update(
+    [
+      'history',
+      'worker',
+      'job',
+      'assignment',
+      null,
+      'hours',
+      'scheduled',
+      '0',
+      '2026-01-04T10:00:00.000Z',
+      '2026-01-04T11:00:00Z',
+      null,
+      null,
+    ]
+      .map((value) =>
+        value === null ? '-' : Buffer.from(value).toString('hex'),
+      )
+      .join(':'),
+  )
+  .digest('hex');
 const importedHoursFingerprint = createHash('sha256')
   .update(
     [
@@ -1141,6 +1163,7 @@ test(
                     scheduledHistory: 1,
                     completedHistory: 0,
                     cancelledHistory: 0,
+                    historyFingerprint: importedHistoryFingerprint,
                     hourEntries: 1,
                     totalHours: '1.25',
                     hoursFingerprint: importedHoursFingerprint,
@@ -1190,6 +1213,7 @@ test(
                     scheduledHistory: 0,
                     completedHistory: 0,
                     cancelledHistory: 0,
+                    historyFingerprint: emptyFingerprint,
                     hourEntries: 0,
                     totalHours: '0',
                     hoursFingerprint: emptyFingerprint,
@@ -1228,6 +1252,74 @@ test(
                     differences: [],
                   },
                 );
+                const {
+                  rows: [originalHistory],
+                } = await admin.query(
+                  "SELECT legacy_record, linked_hours_id, hours_worked FROM crm_crew.history WHERE company_id = $1 AND id = 'history'",
+                  [scope.companyId],
+                );
+                const setHistory = ({
+                  legacy_record,
+                  linked_hours_id,
+                  hours_worked,
+                }) =>
+                  admin.query(
+                    `UPDATE crm_crew.history SET legacy_record = $2, linked_hours_id = $3, hours_worked = $4
+                     WHERE company_id = $1 AND id = 'history'`,
+                    [
+                      scope.companyId,
+                      legacy_record,
+                      linked_hours_id,
+                      hours_worked,
+                    ],
+                  );
+                try {
+                  await setHistory({
+                    ...originalHistory,
+                    hours_worked: '0.000',
+                  });
+                  const equivalent = await summary(ownerToken).expect(200);
+                  assert.equal(
+                    compareReconciliation(baseline, equivalent.body).status,
+                    'matched',
+                  );
+
+                  for (const changes of [
+                    {
+                      legacy_record: {
+                        ...originalHistory.legacy_record,
+                        scheduledEnd: '2026-01-04T12:00:00Z',
+                      },
+                    },
+                    {
+                      legacy_record: {
+                        ...originalHistory.legacy_record,
+                        runStartedAt: archiveDate,
+                      },
+                    },
+                    {
+                      legacy_record: {
+                        ...originalHistory.legacy_record,
+                        runEndedAt: '2026-01-04T11:00:00Z',
+                      },
+                    },
+                    { linked_hours_id: null },
+                    { hours_worked: '0.125' },
+                  ]) {
+                    await setHistory({ ...originalHistory, ...changes });
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: ['crew.historyFingerprint'],
+                      },
+                    );
+                  }
+                } finally {
+                  await setHistory(originalHistory);
+                }
+
                 const setRoster = (rate, status, name) =>
                   admin.query(
                     `UPDATE crm_crew.roster SET hourly_rate = $2, status = $3,
@@ -1587,6 +1679,7 @@ test(
                         'entries.notProceedingOpportunities',
                         'crew.scheduledHistory',
                         'crew.cancelledHistory',
+                        'crew.historyFingerprint',
                       ],
                     ],
                     [
@@ -1598,6 +1691,7 @@ test(
                         'entries.acceptedQuoteCents',
                         'crew.scheduledHistory',
                         'crew.completedHistory',
+                        'crew.historyFingerprint',
                       ],
                     ],
                   ]) {
