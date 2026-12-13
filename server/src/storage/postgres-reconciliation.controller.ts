@@ -17,6 +17,7 @@ interface ReconciliationSummary {
   addresses: {
     accounts: number;
     counterRows: number;
+    counterFingerprint: string;
     importedAccounts: number;
     importedCounterRows: number;
   };
@@ -74,7 +75,20 @@ export class PostgresReconciliationController {
       'read',
       async (db) => {
         const { rows } = await db.query<{ summary: ReconciliationSummary }>(
-          `WITH sales AS (
+          `WITH address_counters AS (
+            SELECT count(DISTINCT account.account_key) AS accounts,
+                   count(usage.month_key) AS counter_rows,
+                   encode(sha256(convert_to(COALESCE(string_agg(
+                     concat_ws(':', account.account_key, COALESCE(usage.month_key, '-'),
+                       COALESCE(usage.metric, '-'), COALESCE(usage.count::text, '-')),
+                     chr(10) ORDER BY account.account_key COLLATE "C",
+                       usage.month_key COLLATE "C", usage.metric COLLATE "C"
+                   ), ''), 'UTF8')), 'hex') AS fingerprint
+            FROM crm_usage.address_accounts AS account
+            LEFT JOIN crm_usage.address_monthly AS usage
+              ON usage.company_id = account.company_id AND usage.account_id = account.id
+            WHERE account.company_id = $1
+          ), sales AS (
             SELECT count(*) AS total,
                    count(*) FILTER (WHERE sales_status = 'open') AS open,
                    count(*) FILTER (WHERE sales_status = 'accepted') AS accepted,
@@ -112,8 +126,9 @@ export class PostgresReconciliationController {
           )
           SELECT jsonb_build_object(
             'addresses', jsonb_build_object(
-              'accounts', (SELECT count(*) FROM crm_usage.address_accounts WHERE company_id = $1),
-              'counterRows', (SELECT count(*) FROM crm_usage.address_monthly WHERE company_id = $1),
+              'accounts', address_counters.accounts,
+              'counterRows', address_counters.counter_rows,
+              'counterFingerprint', address_counters.fingerprint,
               'importedAccounts', (SELECT count(company_id) FROM crm_usage.address_imports WHERE company_id = $1),
               'importedCounterRows', (
                 SELECT COALESCE(sum(row_count), 0) FROM crm_usage.address_imports WHERE company_id = $1
@@ -161,7 +176,7 @@ export class PostgresReconciliationController {
               FROM crm_communications.records
               WHERE company_id = $1 AND kind IN ('conversation', 'message', 'suppression')
             )
-          ) AS summary FROM sales CROSS JOIN history_counts CROSS JOIN bookings`,
+          ) AS summary FROM address_counters CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN bookings`,
           [companyId],
         );
         return { companyId: companyId.toLowerCase(), ...rows[0].summary };

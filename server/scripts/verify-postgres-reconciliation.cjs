@@ -5,6 +5,7 @@ const fields = {
   addresses: {
     accounts: 'count',
     counterRows: 'count',
+    counterFingerprint: 'sha256',
     importedAccounts: 'count',
     importedCounterRows: 'count',
   },

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { randomBytes } = require('node:crypto');
+const { createHash, randomBytes } = require('node:crypto');
 const {
   appendFileSync,
   existsSync,
@@ -41,6 +41,12 @@ const company = {
   companyId: '00000000-0000-4000-8000-000000000001',
   sourceId: 'test-cut',
 };
+const addressAccountKey = 'google-test';
+const counterFingerprint = (lines) =>
+  createHash('sha256').update(lines).digest('hex');
+const originalCounterFingerprint = counterFingerprint(
+  'google-test:2026-01:autocomplete_requests:7',
+);
 const archiveDate = '2026-01-04T10:00:00.000Z';
 const clientEmail = 'client@example.test';
 
@@ -224,6 +230,8 @@ test('builds a reconciliation baseline only from verified backup data', async (t
     archive,
     '--company',
     company.companyId,
+    '--account',
+    addressAccountKey,
     '--output',
     output,
   ];
@@ -241,11 +249,12 @@ test('builds a reconciliation baseline only from verified backup data', async (t
   const parsed = JSON.parse(saved);
   assert.deepEqual(
     parsed,
-    buildReconciliationBaseline(archive, company.companyId),
+    buildReconciliationBaseline(archive, company.companyId, addressAccountKey),
   );
   assert.deepEqual(parsed.addresses, {
     accounts: 1,
     counterRows: 1,
+    counterFingerprint: originalCounterFingerprint,
     importedAccounts: 1,
     importedCounterRows: 1,
   });
@@ -255,13 +264,23 @@ test('builds a reconciliation baseline only from verified backup data', async (t
   assert.equal(run(supported).status, 1);
   assert.equal(readFileSync(output, 'utf8'), saved);
 
+  assert.throws(
+    () =>
+      buildReconciliationBaseline(archive, company.companyId, 'google-test\n'),
+    /approved Google address account key/,
+  );
   appendFileSync(join(archive, 'address-usage.db'), 'tampered fixture');
   assert.throws(
-    () => buildReconciliationBaseline(archive, company.companyId),
+    () =>
+      buildReconciliationBaseline(
+        archive,
+        company.companyId,
+        addressAccountKey,
+      ),
     /verify the SQLite backup/,
   );
   assert.throws(
-    () => buildReconciliationBaseline(archive, 'invalid'),
+    () => buildReconciliationBaseline(archive, 'invalid', addressAccountKey),
     /approved company UUID/,
   );
 });
@@ -335,7 +354,7 @@ test(
     const entries = readEntriesSnapshot(archive);
     const crew = readCrewSnapshot(archive);
     const address = readAddressSnapshot(archive);
-    const mapping = { ...company, accountKey: 'google-test' };
+    const mapping = { ...company, accountKey: addressAccountKey };
     const control = new Client({ connectionString: url });
     const suffix = randomBytes(6).toString('hex');
     const name = 'ecogrand_test_comms_' + suffix;
@@ -1064,6 +1083,7 @@ test(
                   addresses: {
                     accounts: 1,
                     counterRows: 1,
+                    counterFingerprint: originalCounterFingerprint,
                     importedAccounts: 1,
                     importedCounterRows: 1,
                   },
@@ -1105,6 +1125,7 @@ test(
                   addresses: {
                     accounts: 0,
                     counterRows: 0,
+                    counterFingerprint: counterFingerprint(''),
                     importedAccounts: 0,
                     importedCounterRows: 0,
                   },
@@ -1152,6 +1173,7 @@ test(
                 const baseline = buildReconciliationBaseline(
                   archive,
                   scope.companyId,
+                  mapping.accountKey,
                 );
                 assert.deepEqual(baseline, own);
                 assert.deepEqual(
@@ -1161,6 +1183,47 @@ test(
                     differences: [],
                   },
                 );
+                const wrongAccountBaseline = buildReconciliationBaseline(
+                  archive,
+                  scope.companyId,
+                  'different-account',
+                );
+                assert.deepEqual(
+                  compareReconciliation(wrongAccountBaseline, captured.body),
+                  {
+                    status: 'mismatch',
+                    differences: ['addresses.counterFingerprint'],
+                  },
+                );
+                const setCounter = (month, metric, count) =>
+                  admin.query(
+                    'UPDATE crm_usage.address_monthly SET month_key = $2, metric = $3, count = $4 WHERE company_id = $1',
+                    [scope.companyId, month, metric, count],
+                  );
+                try {
+                  for (const [month, metric, count] of [
+                    [
+                      '2026-01',
+                      'autocomplete_requests',
+                      Number.MAX_SAFE_INTEGER,
+                    ],
+                    ['2026-02', 'autocomplete_requests', 7],
+                    ['2026-01', 'place_details_requests', 7],
+                  ]) {
+                    await setCounter(month, metric, count);
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: ['addresses.counterFingerprint'],
+                      },
+                    );
+                  }
+                } finally {
+                  await setCounter('2026-01', 'autocomplete_requests', 7);
+                }
+
                 const originalBooking = {
                   start: '2026-01-04T10:00:00.000Z',
                   end: '2026-01-04T11:00:00.000Z',
@@ -1175,6 +1238,7 @@ test(
                 const bookedBaseline = buildReconciliationBaseline(
                   bookedArchive,
                   scope.companyId,
+                  mapping.accountKey,
                 );
                 const setCalendar = (value) =>
                   admin.query(
@@ -1390,7 +1454,13 @@ test(
                     "INSERT INTO crm_usage.address_accounts (company_id, provider, account_key) VALUES ($1, 'google', $2) RETURNING id",
                     [otherCompanyId, accountKey],
                   );
-                  const registered = { ...empty.addresses, accounts: 1 };
+                  const registered = {
+                    ...empty.addresses,
+                    accounts: 1,
+                    counterFingerprint: counterFingerprint(
+                      `${accountKey}:-:-:-`,
+                    ),
+                  };
                   await summary(ownerToken, otherCompanyId).expect(200, {
                     ...empty,
                     addresses: registered,

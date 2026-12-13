@@ -80,7 +80,7 @@ function summarizeBookings(jobs) {
   };
 }
 
-function buildReconciliationBaseline(archive, companyId) {
+function buildReconciliationBaseline(archive, companyId, accountKey) {
   if (
     typeof companyId !== 'string' ||
     companyId.length !== 36 ||
@@ -88,7 +88,24 @@ function buildReconciliationBaseline(archive, companyId) {
   ) {
     throw new Error('Provide the approved company UUID.');
   }
+  if (
+    typeof accountKey !== 'string' ||
+    !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(accountKey) ||
+    accountKey.trim() !== accountKey
+  ) {
+    throw new Error('Provide the approved Google address account key.');
+  }
   const address = readAddressSnapshot(archive);
+  // The verified archive reader orders the validated ASCII month and metric keys.
+  // The database uses the same ordering and includes a row for an empty account.
+  const counterLines = address.rows.map(({ month_key, metric, count }) =>
+    [accountKey, month_key, metric, count].join(':'),
+  );
+  const counterFingerprint = createHash('sha256')
+    .update(
+      counterLines.length ? counterLines.join('\n') : `${accountKey}:-:-:-`,
+    )
+    .digest('hex');
   const entries = readEntriesSnapshot(archive);
   const crew = readCrewSnapshot(archive);
   const communications = readCommunicationsSnapshot(archive);
@@ -100,6 +117,7 @@ function buildReconciliationBaseline(archive, companyId) {
     addresses: {
       accounts: 1,
       counterRows: address.rows.length,
+      counterFingerprint,
       importedAccounts: 1,
       importedCounterRows: address.rows.length,
     },
@@ -150,6 +168,7 @@ function main(args) {
     options: {
       backup: { type: 'string' },
       company: { type: 'string' },
+      account: { type: 'string' },
       output: { type: 'string' },
       'one-dedicated-address-account': { type: 'boolean' },
     },
@@ -157,14 +176,19 @@ function main(args) {
   if (
     !values.backup ||
     !values.company ||
+    !values.account ||
     !values.output ||
     !values['one-dedicated-address-account']
   ) {
     throw new Error(
-      'Provide --backup, --company, --output, and --one-dedicated-address-account.',
+      'Provide --backup, --company, --account, --output, and --one-dedicated-address-account.',
     );
   }
-  const baseline = buildReconciliationBaseline(values.backup, values.company);
+  const baseline = buildReconciliationBaseline(
+    values.backup,
+    values.company,
+    values.account,
+  );
   try {
     writeFileSync(values.output, JSON.stringify(baseline, null, 2) + '\n', {
       flag: 'wx',
