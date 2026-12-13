@@ -46,6 +46,22 @@ const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
 const emptyFingerprint = createHash('sha256').digest('hex');
+const importedClientDirectoryFingerprint = createHash('sha256')
+  .update(
+    [
+      createHash('sha256').update(clientEmail).digest('hex'),
+      clientEmail,
+      clientEmail,
+      'Synthetic',
+      'Client',
+      '1 Example St',
+      '',
+      clientEmail,
+    ]
+      .map((value) => Buffer.from(value).toString('hex'))
+      .join(':'),
+  )
+  .digest('hex');
 const importedRosterFingerprint = createHash('sha256')
   .update(
     ['worker', 'Test Worker', 'active', '22.5']
@@ -312,6 +328,7 @@ test('builds a reconciliation baseline only from verified backup data', async (t
     importedCounterRows: 1,
   });
   assert.equal(parsed.crew.totalHours, '1.25');
+  assert.doesNotMatch(saved, /Example St|Synthetic/);
   assert.equal(parsed.communications.heldDispatches, 1);
   assert.doesNotMatch(saved, /example\.test|clientEmail|recipients|checksum/);
   assert.equal(run(supported).status, 1);
@@ -1142,6 +1159,8 @@ test(
                   },
                   entries: {
                     clients: 1,
+                    clientDirectoryFingerprint:
+                      importedClientDirectoryFingerprint,
                     opportunities: 1,
                     openOpportunities: 0,
                     acceptedOpportunities: 1,
@@ -1192,6 +1211,7 @@ test(
                   },
                   entries: {
                     clients: 0,
+                    clientDirectoryFingerprint: emptyFingerprint,
                     opportunities: 0,
                     openOpportunities: 0,
                     acceptedOpportunities: 0,
@@ -1252,6 +1272,72 @@ test(
                     differences: [],
                   },
                 );
+                const {
+                  rows: [originalClient],
+                } = await admin.query(
+                  'SELECT contact, contact_match_override FROM crm_entries.clients WHERE company_id = $1 AND legacy_key = $2',
+                  [scope.companyId, clientEmail],
+                );
+                const setDirectoryContact = (contact, matchOverride) =>
+                  admin.query(
+                    'UPDATE crm_entries.clients SET contact = $3, contact_match_override = $4 WHERE company_id = $1 AND legacy_key = $2',
+                    [scope.companyId, clientEmail, contact, matchOverride],
+                  );
+                try {
+                  await setDirectoryContact(
+                    originalClient.contact,
+                    clientEmail,
+                  );
+                  const equivalent = await summary(ownerToken).expect(200);
+                  assert.equal(
+                    compareReconciliation(baseline, equivalent.body).status,
+                    'matched',
+                  );
+
+                  const { phone, ...contactWithoutPhone } =
+                    originalClient.contact;
+                  assert.equal(phone, '');
+                  for (const [contact, matchOverride] of [
+                    [
+                      { ...originalClient.contact, firstName: 'Clïent: test' },
+                      null,
+                    ],
+                    [{ ...originalClient.contact, lastName: 'Updated' }, null],
+                    [
+                      { ...originalClient.contact, address: '2 Example St' },
+                      null,
+                    ],
+                    [
+                      { ...originalClient.contact, phone: '+15550101000' },
+                      null,
+                    ],
+                    [
+                      {
+                        ...originalClient.contact,
+                        email: 'updated@example.test',
+                      },
+                      null,
+                    ],
+                    [contactWithoutPhone, null],
+                    [originalClient.contact, 'matching@example.test'],
+                  ]) {
+                    await setDirectoryContact(contact, matchOverride);
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: ['entries.clientDirectoryFingerprint'],
+                      },
+                    );
+                  }
+                } finally {
+                  await setDirectoryContact(
+                    originalClient.contact,
+                    originalClient.contact_match_override,
+                  );
+                }
+
                 const {
                   rows: [originalHistory],
                 } = await admin.query(

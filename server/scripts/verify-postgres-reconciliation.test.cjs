@@ -20,6 +20,7 @@ function fixture() {
     },
     entries: {
       clients: 1,
+      clientDirectoryFingerprint: 'f'.repeat(64),
       opportunities: 1,
       openOpportunities: 0,
       acceptedOpportunities: 1,

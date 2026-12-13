@@ -23,6 +23,7 @@ interface ReconciliationSummary {
   };
   entries: {
     clients: number;
+    clientDirectoryFingerprint: string;
     opportunities: number;
     openOpportunities: number;
     acceptedOpportunities: number;
@@ -96,6 +97,31 @@ export class PostgresReconciliationController {
             LEFT JOIN crm_usage.address_monthly AS usage
               ON usage.company_id = account.company_id AND usage.account_id = account.id
             WHERE account.company_id = $1
+          ), client_directory AS (
+            SELECT count(*) AS total,
+                   encode(sha256(convert_to(COALESCE(string_agg(
+                     concat_ws(':',
+                       encode(convert_to(id, 'UTF8'), 'hex'),
+                       encode(convert_to(legacy_key, 'UTF8'), 'hex'),
+                       encode(convert_to(COALESCE(contact_match_override, legacy_key), 'UTF8'), 'hex'),
+                       CASE WHEN jsonb_typeof(contact->'firstName') = 'string'
+                         THEN encode(convert_to(contact->>'firstName', 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       CASE WHEN jsonb_typeof(contact->'lastName') = 'string'
+                         THEN encode(convert_to(contact->>'lastName', 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       CASE WHEN jsonb_typeof(contact->'address') = 'string'
+                         THEN encode(convert_to(contact->>'address', 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       CASE WHEN jsonb_typeof(contact->'phone') = 'string'
+                         THEN encode(convert_to(contact->>'phone', 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       CASE WHEN jsonb_typeof(contact->'email') = 'string'
+                         THEN encode(convert_to(contact->>'email', 'UTF8'), 'hex')
+                         ELSE '-' END
+                     ), chr(10) ORDER BY id COLLATE "C"
+                   ), ''), 'UTF8')), 'hex') AS fingerprint
+            FROM crm_entries.clients WHERE company_id = $1
           ), sales AS (
             SELECT count(*) AS total,
                    count(*) FILTER (WHERE sales_status = 'open') AS open,
@@ -182,7 +208,8 @@ export class PostgresReconciliationController {
               )
             ),
             'entries', jsonb_build_object(
-              'clients', (SELECT count(*) FROM crm_entries.clients WHERE company_id = $1),
+              'clients', client_directory.total,
+              'clientDirectoryFingerprint', client_directory.fingerprint,
               'opportunities', sales.total,
               'openOpportunities', sales.open,
               'acceptedOpportunities', sales.accepted,
@@ -252,7 +279,7 @@ export class PostgresReconciliationController {
               FROM crm_communications.records
               WHERE company_id = $1 AND kind IN ('conversation', 'message', 'client_link', 'suppression')
             )
-          ) AS summary FROM address_counters CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN bookings CROSS JOIN crew_roster`,
+          ) AS summary FROM address_counters CROSS JOIN client_directory CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN bookings CROSS JOIN crew_roster`,
           [companyId],
         );
         return { companyId: companyId.toLowerCase(), ...rows[0].summary };
