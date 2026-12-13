@@ -46,6 +46,13 @@ const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
 const emptyFingerprint = createHash('sha256').digest('hex');
+const importedRosterFingerprint = createHash('sha256')
+  .update(
+    ['worker', 'Test Worker', 'active', '22.5']
+      .map((value) => Buffer.from(value).toString('hex'))
+      .join(':'),
+  )
+  .digest('hex');
 const importedHoursFingerprint = createHash('sha256')
   .update(
     [
@@ -1127,6 +1134,9 @@ test(
                   },
                   crew: {
                     roster: 1,
+                    activeRoster: 1,
+                    inactiveRoster: 0,
+                    rosterFingerprint: importedRosterFingerprint,
                     history: 1,
                     scheduledHistory: 1,
                     completedHistory: 0,
@@ -1173,6 +1183,9 @@ test(
                   },
                   crew: {
                     roster: 0,
+                    activeRoster: 0,
+                    inactiveRoster: 0,
+                    rosterFingerprint: emptyFingerprint,
                     history: 0,
                     scheduledHistory: 0,
                     completedHistory: 0,
@@ -1215,6 +1228,52 @@ test(
                     differences: [],
                   },
                 );
+                const setRoster = (rate, status, name) =>
+                  admin.query(
+                    `UPDATE crm_crew.roster SET hourly_rate = $2, status = $3,
+                       legacy_record = jsonb_set(legacy_record, '{fullName}', to_jsonb($4::text))
+                     WHERE company_id = $1 AND id = 'worker'`,
+                    [scope.companyId, rate, status, name],
+                  );
+                try {
+                  await setRoster('22.5000', 'active', 'Test Worker');
+                  const equivalent = await summary(ownerToken).expect(200);
+                  assert.equal(
+                    compareReconciliation(baseline, equivalent.body).status,
+                    'matched',
+                  );
+
+                  for (const [rate, name] of [
+                    ['22.500000000000000001', 'Test Worker'],
+                    ['22.5', 'Test: Workér'],
+                  ]) {
+                    await setRoster(rate, 'active', name);
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: ['crew.rosterFingerprint'],
+                      },
+                    );
+                  }
+                  await setRoster('22.5', 'inactive', 'Test Worker');
+                  const inactive = await summary(ownerToken).expect(200);
+                  assert.deepEqual(
+                    compareReconciliation(baseline, inactive.body),
+                    {
+                      status: 'mismatch',
+                      differences: [
+                        'crew.activeRoster',
+                        'crew.inactiveRoster',
+                        'crew.rosterFingerprint',
+                      ],
+                    },
+                  );
+                } finally {
+                  await setRoster('22.5', 'active', 'Test Worker');
+                }
+
                 const setHours = (hours, date, job) =>
                   admin.query(
                     "UPDATE crm_crew.hours SET hours = $2, work_date = $3, job_id = $4 WHERE company_id = $1 AND id = 'hours'",

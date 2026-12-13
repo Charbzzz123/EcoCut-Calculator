@@ -24,6 +24,9 @@ const fields = {
   },
   crew: {
     roster: 'count',
+    activeRoster: 'count',
+    inactiveRoster: 'count',
+    rosterFingerprint: 'sha256',
     history: 'count',
     scheduledHistory: 'count',
     completedHistory: 'count',

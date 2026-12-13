@@ -36,6 +36,9 @@ interface ReconciliationSummary {
   };
   crew: {
     roster: number;
+    activeRoster: number;
+    inactiveRoster: number;
+    rosterFingerprint: string;
     history: number;
     scheduledHistory: number;
     completedHistory: number;
@@ -121,6 +124,21 @@ export class PostgresReconciliationController {
                    ) FILTER (WHERE calendar IS NOT NULL), ''), 'UTF8')), 'hex') AS fingerprint,
                    count(*) AS total_jobs
             FROM crm_entries.jobs WHERE company_id = $1
+          ), crew_roster AS (
+            SELECT count(*) AS total,
+                   count(*) FILTER (WHERE status = 'active') AS active,
+                   count(*) FILTER (WHERE status = 'inactive') AS inactive,
+                   encode(sha256(convert_to(COALESCE(string_agg(
+                     concat_ws(':',
+                       encode(convert_to(id, 'UTF8'), 'hex'),
+                       CASE WHEN jsonb_typeof(legacy_record->'fullName') = 'string'
+                         THEN encode(convert_to(legacy_record->>'fullName', 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       encode(convert_to(status, 'UTF8'), 'hex'),
+                       encode(convert_to(trim_scale(hourly_rate)::text, 'UTF8'), 'hex')
+                     ), chr(10) ORDER BY id COLLATE "C"
+                   ), ''), 'UTF8')), 'hex') AS fingerprint
+            FROM crm_crew.roster WHERE company_id = $1
           ), history_counts AS (
             SELECT count(*) AS total,
                    count(*) FILTER (WHERE status = 'scheduled') AS scheduled,
@@ -153,7 +171,10 @@ export class PostgresReconciliationController {
             ),
             'crew', (
               SELECT jsonb_build_object(
-                'roster', (SELECT count(*) FROM crm_crew.roster WHERE company_id = $1),
+                'roster', crew_roster.total,
+                'activeRoster', crew_roster.active,
+                'inactiveRoster', crew_roster.inactive,
+                'rosterFingerprint', crew_roster.fingerprint,
                 'history', history_counts.total,
                 'scheduledHistory', history_counts.scheduled,
                 'completedHistory', history_counts.completed,
@@ -205,7 +226,7 @@ export class PostgresReconciliationController {
               FROM crm_communications.records
               WHERE company_id = $1 AND kind IN ('conversation', 'message', 'client_link', 'suppression')
             )
-          ) AS summary FROM address_counters CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN bookings`,
+          ) AS summary FROM address_counters CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN bookings CROSS JOIN crew_roster`,
           [companyId],
         );
         return { companyId: companyId.toLowerCase(), ...rows[0].summary };
