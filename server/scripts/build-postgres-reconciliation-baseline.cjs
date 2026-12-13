@@ -92,6 +92,24 @@ function orderById(rows) {
     .map(({ row }) => row);
 }
 
+function opportunityFingerprint(rows) {
+  // The verified archive has millisecond timestamps. PostgreSQL keeps any
+  // finer precision written after import, so compare both in microseconds.
+  const epochMicroseconds = (date) =>
+    date == null ? null : (BigInt(Date.parse(date)) * 1000n).toString();
+  return fingerprintRows(
+    orderById(rows).map((row) => [
+      row.id,
+      row.client_id,
+      row.sales_status,
+      epochMicroseconds(row.created_at),
+      epochMicroseconds(row.status_changed_at),
+      epochMicroseconds(row.accepted_at),
+      row.legacy_entry.form.jobValue,
+    ]),
+  );
+}
+
 function summarizeClients(rows) {
   return {
     clients: rows.length,
@@ -237,6 +255,7 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
         (row) => row.sales_status === 'not-proceeding',
       ).length,
       ...acceptedQuoteTotals(entries.opportunities),
+      opportunityFingerprint: opportunityFingerprint(entries.opportunities),
       jobs: entries.jobs.length,
       ...summarizeBookings(entries.jobs),
       importRecorded: true,

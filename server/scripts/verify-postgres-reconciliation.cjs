@@ -18,6 +18,7 @@ const fields = {
     acceptedQuoteCents: 'cents',
     acceptedQuotesNeedingReview: 'count',
     notProceedingOpportunities: 'count',
+    opportunityFingerprint: 'sha256',
     jobs: 'count',
     bookedJobs: 'count',
     bookingFingerprint: 'sha256',

@@ -30,6 +30,7 @@ interface ReconciliationSummary {
     acceptedQuoteCents: string;
     acceptedQuotesNeedingReview: number;
     notProceedingOpportunities: number;
+    opportunityFingerprint: string;
     jobs: number;
     bookedJobs: number;
     bookingFingerprint: string;
@@ -128,9 +129,22 @@ export class PostgresReconciliationController {
                    count(*) FILTER (WHERE sales_status = 'accepted') AS accepted,
                    count(*) FILTER (WHERE sales_status = 'not-proceeding') AS not_proceeding,
                    COALESCE(sum(quote_cents), 0)::text AS accepted_quote_cents,
-                   count(*) FILTER (WHERE sales_status = 'accepted' AND quote_cents IS NULL) AS accepted_quotes_needing_review
+                   count(*) FILTER (WHERE sales_status = 'accepted' AND quote_cents IS NULL) AS accepted_quotes_needing_review,
+                   encode(sha256(convert_to(COALESCE(string_agg(
+                     concat_ws(':',
+                       encode(convert_to(id, 'UTF8'), 'hex'),
+                       encode(convert_to(client_id, 'UTF8'), 'hex'),
+                       encode(convert_to(sales_status, 'UTF8'), 'hex'),
+                       encode(convert_to((extract(epoch FROM created_at) * 1000000)::numeric(30,0)::text, 'UTF8'), 'hex'),
+                       encode(convert_to((extract(epoch FROM status_changed_at) * 1000000)::numeric(30,0)::text, 'UTF8'), 'hex'),
+                       COALESCE(encode(convert_to((extract(epoch FROM accepted_at) * 1000000)::numeric(30,0)::text, 'UTF8'), 'hex'), '-'),
+                       CASE WHEN jsonb_typeof(legacy_entry #> '{form,jobValue}') = 'string'
+                         THEN encode(convert_to(legacy_entry #>> '{form,jobValue}', 'UTF8'), 'hex')
+                         ELSE '-' END
+                     ), chr(10) ORDER BY id COLLATE "C"
+                   ), ''), 'UTF8')), 'hex') AS fingerprint
             FROM (
-              SELECT sales_status, CASE
+              SELECT id, client_id, sales_status, created_at, status_changed_at, accepted_at, legacy_entry, CASE
                 WHEN sales_status = 'accepted'
                  AND jsonb_typeof(legacy_entry #> '{form,jobValue}') = 'string'
                  AND trim(legacy_entry #>> '{form,jobValue}') ~ '^[$]?[0-9]{1,18}([.][0-9]{1,2})?$'
@@ -216,6 +230,7 @@ export class PostgresReconciliationController {
               'acceptedQuoteCents', sales.accepted_quote_cents,
               'acceptedQuotesNeedingReview', sales.accepted_quotes_needing_review,
               'notProceedingOpportunities', sales.not_proceeding,
+              'opportunityFingerprint', sales.fingerprint,
               'jobs', bookings.total_jobs,
               'bookedJobs', bookings.booked_jobs,
               'bookingFingerprint', bookings.fingerprint,
