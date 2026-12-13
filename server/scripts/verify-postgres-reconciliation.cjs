@@ -35,6 +35,9 @@ const fields = {
   communications: {
     conversations: 'count',
     messages: 'count',
+    importedClientLinks: 'count',
+    importedClientLinkFingerprint: 'sha256',
+    runtimeClientLinks: 'count',
     importedSuppressions: 'count',
     runtimeSuppressions: 'count',
     heldDispatches: 'count',

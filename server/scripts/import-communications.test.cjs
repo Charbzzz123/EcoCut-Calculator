@@ -41,14 +41,22 @@ const company = {
   companyId: '00000000-0000-4000-8000-000000000001',
   sourceId: 'test-cut',
 };
+const clientEmail = 'client@example.test';
 const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
+const emptyFingerprint = createHash('sha256').digest('hex');
+const importedLinkFingerprint = createHash('sha256')
+  .update(
+    [clientEmail, clientEmail, 'contact']
+      .map((value) => Buffer.from(value).toString('hex'))
+      .join(':'),
+  )
+  .digest('hex');
 const originalCounterFingerprint = counterFingerprint(
   'google-test:2026-01:autocomplete_requests:7',
 );
 const archiveDate = '2026-01-04T10:00:00.000Z';
-const clientEmail = 'client@example.test';
 
 function seedWorkflowStore(db, name, booking) {
   db.exec(
@@ -1114,6 +1122,9 @@ test(
                   communications: {
                     conversations: 1,
                     messages: 1,
+                    importedClientLinks: 1,
+                    importedClientLinkFingerprint: importedLinkFingerprint,
+                    runtimeClientLinks: 0,
                     importedSuppressions: 1,
                     runtimeSuppressions: 0,
                     heldDispatches: 1,
@@ -1156,6 +1167,9 @@ test(
                   communications: {
                     conversations: 0,
                     messages: 0,
+                    importedClientLinks: 0,
+                    importedClientLinkFingerprint: emptyFingerprint,
+                    runtimeClientLinks: 0,
                     importedSuppressions: 0,
                     runtimeSuppressions: 0,
                     heldDispatches: 0,
@@ -1183,6 +1197,66 @@ test(
                     differences: [],
                   },
                 );
+                const updateImportedLink = (contactId) =>
+                  admin.query(
+                    `UPDATE crm_communications.records
+                     SET payload = jsonb_set(payload, '{quo_contact_id}', to_jsonb($2::text))
+                     WHERE company_id = $1 AND kind = 'client_link'`,
+                    [scope.companyId, contactId],
+                  );
+                try {
+                  await updateImportedLink('different:contact-é');
+                  const changed = await summary(ownerToken).expect(200);
+                  assert.deepEqual(
+                    compareReconciliation(baseline, changed.body),
+                    {
+                      status: 'mismatch',
+                      differences: [
+                        'communications.importedClientLinkFingerprint',
+                      ],
+                    },
+                  );
+                } finally {
+                  await updateImportedLink('contact');
+                }
+
+                // Replace the imported record with an equivalent new runtime link.
+                // The comparison must detect both changes even though the association is the same.
+                const removedLink = await admin.query(
+                  `DELETE FROM crm_communications.records WHERE company_id = $1 AND kind = 'client_link'
+                   RETURNING legacy_key, client_key, payload`,
+                  [scope.companyId],
+                );
+                const [{ legacy_key, client_key, payload }] = removedLink.rows;
+                try {
+                  await admin.query(
+                    `INSERT INTO crm_communications.chat_client_links (company_id, contact_id, client_id)
+                     SELECT company_id, $2, id FROM crm_entries.clients WHERE company_id = $1 AND legacy_key = $3`,
+                    [scope.companyId, payload.quo_contact_id, client_key],
+                  );
+                  const replaced = await summary(ownerToken).expect(200);
+                  assert.deepEqual(
+                    compareReconciliation(baseline, replaced.body),
+                    {
+                      status: 'mismatch',
+                      differences: [
+                        'communications.importedClientLinks',
+                        'communications.importedClientLinkFingerprint',
+                        'communications.runtimeClientLinks',
+                      ],
+                    },
+                  );
+                } finally {
+                  await admin.query(
+                    'DELETE FROM crm_communications.chat_client_links WHERE company_id = $1 AND contact_id = $2',
+                    [scope.companyId, payload.quo_contact_id],
+                  );
+                  await admin.query(
+                    "INSERT INTO crm_communications.records (company_id, kind, legacy_key, client_key, payload) VALUES ($1, 'client_link', $2, $3, $4)",
+                    [scope.companyId, legacy_key, client_key, payload],
+                  );
+                }
+
                 const wrongAccountBaseline = buildReconciliationBaseline(
                   archive,
                   scope.companyId,
