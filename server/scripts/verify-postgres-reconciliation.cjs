@@ -17,6 +17,8 @@ const fields = {
     acceptedQuotesNeedingReview: 'count',
     notProceedingOpportunities: 'count',
     jobs: 'count',
+    bookedJobs: 'count',
+    bookingFingerprint: 'sha256',
     importRecorded: 'boolean',
   },
   crew: {
@@ -70,6 +72,14 @@ function normalize(value, schema, path) {
       break;
     case 'count':
       if (Number.isSafeInteger(value) && value >= 0) return value;
+      break;
+    case 'sha256':
+      if (
+        typeof value === 'string' &&
+        value.length === 64 &&
+        /^[a-f0-9]+$/.test(value)
+      )
+        return value;
       break;
     case 'cents':
       if (

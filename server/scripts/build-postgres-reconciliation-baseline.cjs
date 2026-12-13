@@ -1,3 +1,4 @@
+const { createHash } = require('node:crypto');
 const { writeFileSync } = require('node:fs');
 const { parseArgs } = require('node:util');
 const { readAddressSnapshot } = require('./import-address-usage.cjs');
@@ -48,6 +49,37 @@ function acceptedQuoteTotals(opportunities) {
   };
 }
 
+function summarizeBookings(jobs) {
+  const booked = jobs
+    .filter((job) => job.calendar !== null)
+    .map(({ opportunity_id, calendar }) => ({
+      id: Buffer.from(opportunity_id, 'utf8'),
+      fields: [
+        opportunity_id,
+        calendar.start,
+        calendar.end,
+        calendar.timeZone,
+        calendar.eventId,
+      ],
+    }))
+    .sort((left, right) => Buffer.compare(left.id, right.id));
+  // The API sorts UTF-8 job IDs the same way. Hex encoding keeps separators
+  // unambiguous and distinguishes missing optional fields from empty strings.
+  const lines = booked.map(({ fields }) =>
+    fields
+      .map((value) =>
+        value == null ? '-' : Buffer.from(value, 'utf8').toString('hex'),
+      )
+      .join(':'),
+  );
+  return {
+    bookedJobs: booked.length,
+    bookingFingerprint: createHash('sha256')
+      .update(lines.join('\n'))
+      .digest('hex'),
+  };
+}
+
 function buildReconciliationBaseline(archive, companyId) {
   if (
     typeof companyId !== 'string' ||
@@ -85,6 +117,7 @@ function buildReconciliationBaseline(archive, companyId) {
       ).length,
       ...acceptedQuoteTotals(entries.opportunities),
       jobs: entries.jobs.length,
+      ...summarizeBookings(entries.jobs),
       importRecorded: true,
     },
     crew: {
@@ -151,4 +184,9 @@ if (require.main === module) {
   }
 }
 
-module.exports = { acceptedQuoteTotals, buildReconciliationBaseline, sumHours };
+module.exports = {
+  acceptedQuoteTotals,
+  buildReconciliationBaseline,
+  sumHours,
+  summarizeBookings,
+};

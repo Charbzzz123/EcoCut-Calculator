@@ -26,6 +26,9 @@ function fixture() {
       acceptedQuotesNeedingReview: 0,
       notProceedingOpportunities: 0,
       jobs: 1,
+      bookedJobs: 0,
+      bookingFingerprint:
+        'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
       importRecorded: true,
     },
     crew: {
