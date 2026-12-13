@@ -137,7 +137,7 @@ const importedOpportunityFingerprint = createHash('sha256')
   )
   .digest('hex');
 
-function seedWorkflowStore(db, name, booking) {
+function seedWorkflowStore(db, name, booking, execution) {
   db.exec(
     'CREATE TABLE ecocut_schema_migrations (namespace text, version integer)',
   );
@@ -151,6 +151,7 @@ function seedWorkflowStore(db, name, booking) {
         createdAt: archiveDate,
         hedges: {},
         ...(booking && { calendar: booking }),
+        ...(execution && { execution }),
         form: {
           firstName: 'Synthetic',
           lastName: 'Client',
@@ -214,7 +215,7 @@ function seedWorkflowStore(db, name, booking) {
   }
 }
 
-async function fixture(t, broken = false, booking) {
+async function fixture(t, broken = false, booking, execution) {
   const root = mkdtempSync(join(tmpdir(), 'ecogrand-communications-'));
   t.after(() => {
     assert.equal(dirname(root), tmpdir());
@@ -233,7 +234,7 @@ async function fixture(t, broken = false, booking) {
     const db = new Database(path);
     try {
       if (name !== 'communications') {
-        seedWorkflowStore(db, name, booking);
+        seedWorkflowStore(db, name, booking, execution);
         return { name, file, path };
       }
       db.exec(`
@@ -1187,6 +1188,8 @@ test(
                     notProceedingOpportunities: 0,
                     opportunityFingerprint: importedOpportunityFingerprint,
                     jobs: 1,
+                    jobsWithExecution: 0,
+                    executionFingerprint: emptyFingerprint,
                     bookedJobs: 0,
                     bookingFingerprint:
                       'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
@@ -1239,6 +1242,8 @@ test(
                     notProceedingOpportunities: 0,
                     opportunityFingerprint: emptyFingerprint,
                     jobs: 0,
+                    jobsWithExecution: 0,
+                    executionFingerprint: emptyFingerprint,
                     bookedJobs: 0,
                     bookingFingerprint:
                       'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
@@ -1633,6 +1638,97 @@ test(
                   }
                 } finally {
                   await setCounter('2026-01', 'autocomplete_requests', 7);
+                }
+
+                const originalExecution = {
+                  status: 'completed',
+                  startedAt: archiveDate,
+                  endedAt: '2026-01-04T11:15:00Z',
+                  completedByRole: 'owner',
+                  totalHours: 2.5,
+                  crew: [
+                    {
+                      employeeId: 'worker',
+                      fullName: 'Test Worker',
+                      hoursWorked: 1.25,
+                    },
+                    {
+                      employeeId: 'extra-worker',
+                      fullName: 'Extra Worker',
+                      hoursWorked: 1.25,
+                    },
+                  ],
+                  updatedAt: '2026-01-04T11:15:00Z',
+                };
+                const executionArchive = await fixture(
+                  workflow,
+                  false,
+                  undefined,
+                  originalExecution,
+                );
+                const executionBaseline = buildReconciliationBaseline(
+                  executionArchive,
+                  scope.companyId,
+                  mapping.accountKey,
+                );
+                const setExecution = (value) =>
+                  admin.query(
+                    "UPDATE crm_entries.jobs SET execution = $2 WHERE company_id = $1 AND opportunity_id = 'job'",
+                    [scope.companyId, value],
+                  );
+                try {
+                  await setExecution(originalExecution);
+                  const executed = await summary(ownerToken).expect(200);
+                  assert.equal(
+                    compareReconciliation(executionBaseline, executed.body)
+                      .status,
+                    'matched',
+                  );
+                  assert.deepEqual(
+                    compareReconciliation(baseline, executed.body),
+                    {
+                      status: 'mismatch',
+                      differences: [
+                        'entries.jobsWithExecution',
+                        'entries.executionFingerprint',
+                      ],
+                    },
+                  );
+
+                  for (const change of [
+                    { status: 'running', endedAt: null, completedByRole: null },
+                    { startedAt: '2026-01-04T10:05:00.000Z' },
+                    { endedAt: '2026-01-04T11:20:00Z' },
+                    { completedByRole: 'manager' },
+                    { totalHours: 2.75 },
+                    {
+                      crew: originalExecution.crew.map((member, index) => ({
+                        ...member,
+                        hoursWorked: index === 0 ? 1.5 : 1.0,
+                      })),
+                    },
+                    {
+                      crew: originalExecution.crew.map((member, index) => ({
+                        ...member,
+                        employeeId:
+                          index === 0
+                            ? 'replacement-worker'
+                            : member.employeeId,
+                      })),
+                    },
+                  ]) {
+                    await setExecution({ ...originalExecution, ...change });
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(executionBaseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: ['entries.executionFingerprint'],
+                      },
+                    );
+                  }
+                } finally {
+                  await setExecution(null);
                 }
 
                 const originalBooking = {
