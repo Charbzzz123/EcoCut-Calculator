@@ -92,6 +92,24 @@ function orderById(rows) {
     .map(({ row }) => row);
 }
 
+function summarizeClients(rows) {
+  return {
+    clients: rows.length,
+    clientDirectoryFingerprint: fingerprintRows(
+      orderById(rows).map(({ id, legacy_key, contact }) => [
+        id,
+        legacy_key,
+        legacy_key, // A fresh import uses the legacy key for current contact matching.
+        contact.firstName,
+        contact.lastName,
+        contact.address,
+        contact.phone,
+        contact.email,
+      ]),
+    ),
+  };
+}
+
 function summarizeCrewRoster(rows) {
   const active = rows.filter(({ status }) => status === 'active').length;
   return {
@@ -207,7 +225,7 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
       importedCounterRows: address.rows.length,
     },
     entries: {
-      clients: entries.clients.length,
+      ...summarizeClients(entries.clients),
       opportunities: entries.opportunities.length,
       openOpportunities: entries.opportunities.filter(
         (row) => row.sales_status === 'open',

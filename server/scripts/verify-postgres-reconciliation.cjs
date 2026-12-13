@@ -11,6 +11,7 @@ const fields = {
   },
   entries: {
     clients: 'count',
+    clientDirectoryFingerprint: 'sha256',
     opportunities: 'count',
     openOpportunities: 'count',
     acceptedOpportunities: 'count',
