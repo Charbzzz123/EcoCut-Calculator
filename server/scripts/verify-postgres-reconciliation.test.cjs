@@ -34,6 +34,9 @@ function fixture() {
     },
     crew: {
       roster: 1,
+      activeRoster: 1,
+      inactiveRoster: 0,
+      rosterFingerprint: 'd'.repeat(64),
       history: 1,
       scheduledHistory: 1,
       completedHistory: 0,

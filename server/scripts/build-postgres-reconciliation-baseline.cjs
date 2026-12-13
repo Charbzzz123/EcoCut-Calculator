@@ -6,13 +6,13 @@ const { readEntriesSnapshot } = require('./entries-snapshot.cjs');
 const { readCrewSnapshot } = require('./crew-snapshot.cjs');
 const { readCommunicationsSnapshot } = require('./communications-snapshot.cjs');
 
-function sumHours(rows) {
+function sumDecimals(values) {
   // Match the decimal representation the importer sends to PostgreSQL.
   // SQLite snapshot readers already validate that these are finite and nonnegative.
   let units = 0n;
   let scale = 0;
-  for (const { hours } of rows) {
-    const [mantissa, exponent = '0'] = String(hours).split('e');
+  for (const value of values) {
+    const [mantissa, exponent = '0'] = String(value).split('e');
     const [integer, fraction = ''] = mantissa.split('.');
     const places = fraction.length - Number(exponent);
     const nextScale = Math.max(scale, places);
@@ -26,6 +26,10 @@ function sumHours(rows) {
   const fraction = decimal.slice(-scale).replace(/0+$/, '');
   const integer = decimal.slice(0, -scale);
   return fraction ? integer + '.' + fraction : integer;
+}
+
+function sumHours(rows) {
+  return sumDecimals(rows.map(({ hours }) => hours));
 }
 
 function acceptedQuoteTotals(opportunities) {
@@ -81,15 +85,36 @@ function summarizeBookings(jobs) {
   };
 }
 
-function summarizeCrewHours(rows) {
-  const ordered = rows
+function orderById(rows) {
+  return rows
     .map((row) => ({ key: Buffer.from(row.id, 'utf8'), row }))
-    .sort((left, right) => Buffer.compare(left.key, right.key));
+    .sort((left, right) => Buffer.compare(left.key, right.key))
+    .map(({ row }) => row);
+}
+
+function summarizeCrewRoster(rows) {
+  const active = rows.filter(({ status }) => status === 'active').length;
+  return {
+    roster: rows.length,
+    activeRoster: active,
+    inactiveRoster: rows.length - active,
+    rosterFingerprint: fingerprintRows(
+      orderById(rows).map((row) => [
+        row.id,
+        row.legacy_record.fullName,
+        row.status,
+        sumDecimals([row.hourly_rate]),
+      ]),
+    ),
+  };
+}
+
+function summarizeCrewHours(rows) {
   return {
     hourEntries: rows.length,
     totalHours: sumHours(rows),
     hoursFingerprint: fingerprintRows(
-      ordered.map(({ row }) => [
+      orderById(rows).map((row) => [
         row.id,
         row.employee_id,
         row.job_id,
@@ -97,7 +122,7 @@ function summarizeCrewHours(rows) {
         row.history_id,
         row.work_date,
         row.source,
-        sumHours([row]),
+        sumDecimals([row.hours]),
       ]),
     ),
   };
@@ -171,7 +196,7 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
       importRecorded: true,
     },
     crew: {
-      roster: crew.roster.length,
+      ...summarizeCrewRoster(crew.roster),
       history: crew.history.length,
       scheduledHistory: crew.history.filter((row) => row.status === 'scheduled')
         .length,
