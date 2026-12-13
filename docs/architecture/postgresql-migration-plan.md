@@ -189,6 +189,8 @@ The Crew summary also splits the roster into active and inactive employees. Its 
 
 The Crew history fingerprint compares each record's employee, job, assignment, continuity and hours links, status, exact hours worked, and scheduled and actual start and end times. It detects changes even when the status totals stay the same. Times compare as stored text. The fingerprint excludes notes and site details.
 
+The Entries client-directory fingerprint covers stored client IDs, legacy link keys, effective contact-match keys, and the client name, address, phone, and email. It compares the stored fields and distinguishes an empty value from a missing one. A matching override equal to the legacy key is equivalent because it leaves the effective key the same. The response returns the fingerprint without the underlying contact details.
+
 ### Compare a company snapshot before cutover
 
 Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.
