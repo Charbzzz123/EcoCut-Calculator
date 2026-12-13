@@ -118,6 +118,24 @@ const originalCounterFingerprint = counterFingerprint(
   'google-test:2026-01:autocomplete_requests:7',
 );
 const archiveDate = '2026-01-04T10:00:00.000Z';
+const opportunityDate = String(Date.parse(archiveDate) * 1000);
+const importedOpportunityFingerprint = createHash('sha256')
+  .update(
+    [
+      'job',
+      createHash('sha256').update(clientEmail).digest('hex'),
+      'accepted',
+      opportunityDate,
+      opportunityDate,
+      null,
+      '125.50',
+    ]
+      .map((value) =>
+        value === null ? '-' : Buffer.from(value).toString('hex'),
+      )
+      .join(':'),
+  )
+  .digest('hex');
 
 function seedWorkflowStore(db, name, booking) {
   db.exec(
@@ -1167,6 +1185,7 @@ test(
                     acceptedQuoteCents: '12550',
                     acceptedQuotesNeedingReview: 0,
                     notProceedingOpportunities: 0,
+                    opportunityFingerprint: importedOpportunityFingerprint,
                     jobs: 1,
                     bookedJobs: 0,
                     bookingFingerprint:
@@ -1218,6 +1237,7 @@ test(
                     acceptedQuoteCents: '0',
                     acceptedQuotesNeedingReview: 0,
                     notProceedingOpportunities: 0,
+                    opportunityFingerprint: emptyFingerprint,
                     jobs: 0,
                     bookedJobs: 0,
                     bookingFingerprint:
@@ -1689,6 +1709,65 @@ test(
                   );
                 }
                 await summary(ownerToken).expect(200, own);
+                const originalOpportunity = entries.opportunities[0];
+                const setOpportunity = ({
+                  client_id,
+                  created_at,
+                  status_changed_at,
+                  accepted_at,
+                }) =>
+                  admin.query(
+                    `UPDATE crm_entries.opportunities SET client_id = $2, created_at = $3,
+                       status_changed_at = $4, accepted_at = $5 WHERE company_id = $1 AND id = 'job'`,
+                    [
+                      scope.companyId,
+                      client_id,
+                      created_at,
+                      status_changed_at,
+                      accepted_at,
+                    ],
+                  );
+                const secondClientId = 'b'.repeat(64);
+                await admin.query(
+                  "INSERT INTO crm_entries.clients (company_id, id, legacy_key, contact) VALUES ($1, $2, 'opportunity-reconciliation-client', '{}')",
+                  [scope.companyId, secondClientId],
+                );
+                try {
+                  const comparison = (await summary(ownerToken).expect(200))
+                    .body;
+                  await setOpportunity({
+                    ...originalOpportunity,
+                    created_at: '2026-01-04T05:00:00-05:00',
+                  });
+                  const equivalent = await summary(ownerToken).expect(200);
+                  assert.equal(
+                    compareReconciliation(comparison, equivalent.body).status,
+                    'matched',
+                  );
+
+                  for (const change of [
+                    { client_id: secondClientId },
+                    { created_at: '2026-01-04T10:00:00.000001Z' },
+                    { status_changed_at: '2026-01-04T10:01:00Z' },
+                    { accepted_at: '2026-01-04T10:01:00Z' },
+                  ]) {
+                    await setOpportunity({ ...originalOpportunity, ...change });
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(comparison, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: ['entries.opportunityFingerprint'],
+                      },
+                    );
+                  }
+                } finally {
+                  await setOpportunity(originalOpportunity);
+                  await admin.query(
+                    'DELETE FROM crm_entries.clients WHERE company_id = $1 AND id = $2',
+                    [scope.companyId, secondClientId],
+                  );
+                }
                 const changeQuote = (value) =>
                   admin.query(
                     `UPDATE crm_entries.opportunities
@@ -1729,8 +1808,12 @@ test(
                           ? [
                               'entries.acceptedQuoteCents',
                               'entries.acceptedQuotesNeedingReview',
+                              'entries.opportunityFingerprint',
                             ]
-                          : ['entries.acceptedQuoteCents'],
+                          : [
+                              'entries.acceptedQuoteCents',
+                              'entries.opportunityFingerprint',
+                            ],
                       },
                     );
                   }
@@ -1763,6 +1846,7 @@ test(
                         'entries.acceptedOpportunities',
                         'entries.acceptedQuoteCents',
                         'entries.notProceedingOpportunities',
+                        'entries.opportunityFingerprint',
                         'crew.scheduledHistory',
                         'crew.cancelledHistory',
                         'crew.historyFingerprint',
@@ -1775,6 +1859,7 @@ test(
                         'entries.openOpportunities',
                         'entries.acceptedOpportunities',
                         'entries.acceptedQuoteCents',
+                        'entries.opportunityFingerprint',
                         'crew.scheduledHistory',
                         'crew.completedHistory',
                         'crew.historyFingerprint',
@@ -1801,6 +1886,40 @@ test(
                   );
                 }
                 await summary(ownerToken).expect(200, own);
+                const quotePeer = 'opportunity-reconciliation-quote';
+                await admin.query(
+                  `INSERT INTO crm_entries.opportunities
+                     (company_id, id, client_id, sales_status, created_at, status_changed_at, accepted_at, legacy_entry)
+                   SELECT company_id, $2, client_id, sales_status, created_at, status_changed_at, accepted_at, legacy_entry
+                   FROM crm_entries.opportunities WHERE company_id = $1 AND id = 'job'`,
+                  [scope.companyId, quotePeer],
+                );
+                try {
+                  const before = await summary(ownerToken).expect(200);
+                  await admin.query(
+                    `UPDATE crm_entries.opportunities
+                     SET legacy_entry = jsonb_set(legacy_entry, '{form,jobValue}',
+                       to_jsonb(CASE id WHEN 'job' THEN '120.50' ELSE '130.50' END))
+                     WHERE company_id = $1 AND id IN ('job', $2)`,
+                    [scope.companyId, quotePeer],
+                  );
+                  const redistributed = await summary(ownerToken).expect(200);
+                  assert.deepEqual(
+                    compareReconciliation(before.body, redistributed.body),
+                    {
+                      status: 'mismatch',
+                      differences: ['entries.opportunityFingerprint'],
+                    },
+                  );
+                } finally {
+                  await changeQuote(
+                    originalOpportunity.legacy_entry.form.jobValue,
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_entries.opportunities WHERE company_id = $1 AND id = $2',
+                    [scope.companyId, quotePeer],
+                  );
+                }
                 for (const table of [
                   'crm_usage.address_imports',
                   'crm_entries.imports',

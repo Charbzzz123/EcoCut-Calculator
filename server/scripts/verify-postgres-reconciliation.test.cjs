@@ -27,6 +27,7 @@ function fixture() {
       acceptedQuoteCents: '12550',
       acceptedQuotesNeedingReview: 0,
       notProceedingOpportunities: 0,
+      opportunityFingerprint: '1'.repeat(64),
       jobs: 1,
       bookedJobs: 0,
       bookingFingerprint:
