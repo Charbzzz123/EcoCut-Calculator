@@ -193,6 +193,8 @@ The Entries client-directory fingerprint covers stored client IDs, legacy link k
 
 The Entries opportunity fingerprint covers each opportunity's client link, sales status, creation and status dates, acceptance date, and stored quote text. It detects redistributed quote amounts even when the accepted total is equal. Dates compare as instants at PostgreSQL precision, so equivalent offsets match. Quote text compares as stored, including values that need manual review. The summary excludes quote notes and calculator details.
 
+The Entries summary counts jobs with execution records and fingerprints their status, stored run times, completion role, total hours, and crew IDs and hours in stored order. It detects changes to individual crew hours even when the job total matches. The fingerprint excludes completion notes, crew names, and update timestamps.
+
 ### Compare a company snapshot before cutover
 
 Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.
