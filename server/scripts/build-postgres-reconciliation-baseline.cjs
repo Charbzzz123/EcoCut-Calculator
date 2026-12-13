@@ -109,6 +109,34 @@ function summarizeCrewRoster(rows) {
   };
 }
 
+function summarizeCrewHistory(rows) {
+  return {
+    history: rows.length,
+    scheduledHistory: rows.filter(({ status }) => status === 'scheduled')
+      .length,
+    completedHistory: rows.filter(({ status }) => status === 'completed')
+      .length,
+    cancelledHistory: rows.filter(({ status }) => status === 'cancelled')
+      .length,
+    historyFingerprint: fingerprintRows(
+      orderById(rows).map((row) => [
+        row.id,
+        row.employee_id,
+        row.job_id,
+        row.assignment_id,
+        row.continuity_id,
+        row.linked_hours_id,
+        row.status,
+        sumDecimals([row.hours_worked]),
+        row.legacy_record.scheduledStart,
+        row.legacy_record.scheduledEnd,
+        row.legacy_record.runStartedAt,
+        row.legacy_record.runEndedAt,
+      ]),
+    ),
+  };
+}
+
 function summarizeCrewHours(rows) {
   return {
     hourEntries: rows.length,
@@ -197,13 +225,7 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
     },
     crew: {
       ...summarizeCrewRoster(crew.roster),
-      history: crew.history.length,
-      scheduledHistory: crew.history.filter((row) => row.status === 'scheduled')
-        .length,
-      completedHistory: crew.history.filter((row) => row.status === 'completed')
-        .length,
-      cancelledHistory: crew.history.filter((row) => row.status === 'cancelled')
-        .length,
+      ...summarizeCrewHistory(crew.history),
       ...summarizeCrewHours(crew.hours),
       importRecorded: true,
     },

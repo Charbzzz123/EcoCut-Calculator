@@ -31,6 +31,7 @@ const fields = {
     scheduledHistory: 'count',
     completedHistory: 'count',
     cancelledHistory: 'count',
+    historyFingerprint: 'sha256',
     hourEntries: 'count',
     totalHours: 'decimal',
     hoursFingerprint: 'sha256',

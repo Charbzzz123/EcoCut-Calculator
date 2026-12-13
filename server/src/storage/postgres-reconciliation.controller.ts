@@ -43,6 +43,7 @@ interface ReconciliationSummary {
     scheduledHistory: number;
     completedHistory: number;
     cancelledHistory: number;
+    historyFingerprint: string;
     hourEntries: number;
     totalHours: string;
     hoursFingerprint: string;
@@ -143,7 +144,31 @@ export class PostgresReconciliationController {
             SELECT count(*) AS total,
                    count(*) FILTER (WHERE status = 'scheduled') AS scheduled,
                    count(*) FILTER (WHERE status = 'completed') AS completed,
-                   count(*) FILTER (WHERE status = 'cancelled') AS cancelled
+                   count(*) FILTER (WHERE status = 'cancelled') AS cancelled,
+                   encode(sha256(convert_to(COALESCE(string_agg(
+                     concat_ws(':',
+                       encode(convert_to(id, 'UTF8'), 'hex'),
+                       encode(convert_to(employee_id, 'UTF8'), 'hex'),
+                       COALESCE(encode(convert_to(job_id, 'UTF8'), 'hex'), '-'),
+                       COALESCE(encode(convert_to(assignment_id, 'UTF8'), 'hex'), '-'),
+                       COALESCE(encode(convert_to(continuity_id, 'UTF8'), 'hex'), '-'),
+                       COALESCE(encode(convert_to(linked_hours_id, 'UTF8'), 'hex'), '-'),
+                       encode(convert_to(status, 'UTF8'), 'hex'),
+                       encode(convert_to(trim_scale(hours_worked)::text, 'UTF8'), 'hex'),
+                       CASE WHEN jsonb_typeof(legacy_record->'scheduledStart') = 'string'
+                         THEN encode(convert_to(legacy_record->>'scheduledStart', 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       CASE WHEN jsonb_typeof(legacy_record->'scheduledEnd') = 'string'
+                         THEN encode(convert_to(legacy_record->>'scheduledEnd', 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       CASE WHEN jsonb_typeof(legacy_record->'runStartedAt') = 'string'
+                         THEN encode(convert_to(legacy_record->>'runStartedAt', 'UTF8'), 'hex')
+                         ELSE '-' END,
+                       CASE WHEN jsonb_typeof(legacy_record->'runEndedAt') = 'string'
+                         THEN encode(convert_to(legacy_record->>'runEndedAt', 'UTF8'), 'hex')
+                         ELSE '-' END
+                     ), chr(10) ORDER BY id COLLATE "C"
+                   ), ''), 'UTF8')), 'hex') AS fingerprint
             FROM crm_crew.history WHERE company_id = $1
           )
           SELECT jsonb_build_object(
@@ -179,6 +204,7 @@ export class PostgresReconciliationController {
                 'scheduledHistory', history_counts.scheduled,
                 'completedHistory', history_counts.completed,
                 'cancelledHistory', history_counts.cancelled,
+                'historyFingerprint', history_counts.fingerprint,
                 'hourEntries', count(*),
                 'totalHours', COALESCE(sum(hours), 0)::text,
                 'hoursFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
