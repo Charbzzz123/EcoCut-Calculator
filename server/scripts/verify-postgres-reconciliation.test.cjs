@@ -45,6 +45,9 @@ function fixture() {
     communications: {
       conversations: 1,
       messages: 1,
+      importedClientLinks: 1,
+      importedClientLinkFingerprint: 'b'.repeat(64),
+      runtimeClientLinks: 0,
       importedSuppressions: 1,
       runtimeSuppressions: 0,
       heldDispatches: 1,

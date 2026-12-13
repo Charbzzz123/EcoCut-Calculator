@@ -47,6 +47,9 @@ interface ReconciliationSummary {
   communications: {
     conversations: number;
     messages: number;
+    importedClientLinks: number;
+    importedClientLinkFingerprint: string;
+    runtimeClientLinks: number;
     importedSuppressions: number;
     runtimeSuppressions: number;
     heldDispatches: number;
@@ -164,6 +167,19 @@ export class PostgresReconciliationController {
               SELECT jsonb_build_object(
                 'conversations', count(*) FILTER (WHERE kind = 'conversation'),
                 'messages', count(*) FILTER (WHERE kind = 'message'),
+                'importedClientLinks', count(*) FILTER (WHERE kind = 'client_link'),
+                'importedClientLinkFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
+                  concat_ws(':',
+                    encode(convert_to(legacy_key, 'UTF8'), 'hex'),
+                    encode(convert_to(client_key, 'UTF8'), 'hex'),
+                    CASE WHEN jsonb_typeof(payload->'quo_contact_id') = 'string'
+                      THEN encode(convert_to(payload->>'quo_contact_id', 'UTF8'), 'hex')
+                      ELSE '-' END
+                  ), chr(10) ORDER BY legacy_key COLLATE "C"
+                ) FILTER (WHERE kind = 'client_link'), ''), 'UTF8')), 'hex'),
+                'runtimeClientLinks', (
+                  SELECT count(*) FROM crm_communications.chat_client_links WHERE company_id = $1
+                ),
                 'importedSuppressions', count(*) FILTER (WHERE kind = 'suppression'),
                 'runtimeSuppressions', (
                   SELECT count(*) FROM crm_communications.runtime_suppressions WHERE company_id = $1
@@ -174,7 +190,7 @@ export class PostgresReconciliationController {
                 )
               )
               FROM crm_communications.records
-              WHERE company_id = $1 AND kind IN ('conversation', 'message', 'suppression')
+              WHERE company_id = $1 AND kind IN ('conversation', 'message', 'client_link', 'suppression')
             )
           ) AS summary FROM address_counters CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN bookings`,
           [companyId],

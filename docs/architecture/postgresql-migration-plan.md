@@ -181,6 +181,8 @@ The Entries summary also reports `bookedJobs` and a `bookingFingerprint` derived
 
 The Address Usage summary reports a `counterFingerprint` covering the registered Google account keys and the exact stored count for each month and metric. It includes registered accounts with no counters and excludes update timestamps. It can detect a changed count or a counter moved to another month even when the number of rows is unchanged. This comparison does not retrieve Google usage or billing data.
 
+The Communications summary counts imported chat-to-client links and fingerprints the imported link keys, client keys, and Quo contact IDs. The fingerprint can detect a moved link when the count stays the same, without returning the underlying identifiers. New PostgreSQL chat-to-client links have a separate count. The archive baseline expects that count to be zero when runtime writes are paused for the initial comparison.
+
 ### Compare a company snapshot before cutover
 
 Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.

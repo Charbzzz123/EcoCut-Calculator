@@ -49,6 +49,18 @@ function acceptedQuoteTotals(opportunities) {
   };
 }
 
+// Hex encoding keeps separators unambiguous and distinguishes missing fields from empty strings.
+function fingerprintRows(rows) {
+  const lines = rows.map((fields) =>
+    fields
+      .map((value) =>
+        value == null ? '-' : Buffer.from(value, 'utf8').toString('hex'),
+      )
+      .join(':'),
+  );
+  return createHash('sha256').update(lines.join('\n')).digest('hex');
+}
+
 function summarizeBookings(jobs) {
   const booked = jobs
     .filter((job) => job.calendar !== null)
@@ -63,20 +75,9 @@ function summarizeBookings(jobs) {
       ],
     }))
     .sort((left, right) => Buffer.compare(left.id, right.id));
-  // The API sorts UTF-8 job IDs the same way. Hex encoding keeps separators
-  // unambiguous and distinguishes missing optional fields from empty strings.
-  const lines = booked.map(({ fields }) =>
-    fields
-      .map((value) =>
-        value == null ? '-' : Buffer.from(value, 'utf8').toString('hex'),
-      )
-      .join(':'),
-  );
   return {
     bookedJobs: booked.length,
-    bookingFingerprint: createHash('sha256')
-      .update(lines.join('\n'))
-      .digest('hex'),
+    bookingFingerprint: fingerprintRows(booked.map(({ fields }) => fields)),
   };
 }
 
@@ -111,6 +112,15 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
   const communications = readCommunicationsSnapshot(archive);
   const count = (kind) =>
     communications.records.filter((row) => row.kind === kind).length;
+
+  // The snapshot reader returns links in SQLite's binary client ID order.
+  const importedLinks = communications.records
+    .filter(({ kind }) => kind === 'client_link')
+    .map(({ legacy_key, client_key, payload }) => [
+      legacy_key,
+      client_key,
+      payload.quo_contact_id,
+    ]);
 
   return {
     companyId: companyId.toLowerCase(),
@@ -154,6 +164,9 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
     communications: {
       conversations: count('conversation'),
       messages: count('message'),
+      importedClientLinks: importedLinks.length,
+      importedClientLinkFingerprint: fingerprintRows(importedLinks),
+      runtimeClientLinks: 0,
       importedSuppressions: count('suppression'),
       runtimeSuppressions: 0,
       heldDispatches: communications.held.length,
