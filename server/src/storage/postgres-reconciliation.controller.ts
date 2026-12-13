@@ -25,6 +25,8 @@ interface ReconciliationSummary {
     opportunities: number;
     openOpportunities: number;
     acceptedOpportunities: number;
+    acceptedQuoteCents: string;
+    acceptedQuotesNeedingReview: number;
     notProceedingOpportunities: number;
     jobs: number;
     importRecorded: boolean;
@@ -74,8 +76,18 @@ export class PostgresReconciliationController {
             SELECT count(*) AS total,
                    count(*) FILTER (WHERE sales_status = 'open') AS open,
                    count(*) FILTER (WHERE sales_status = 'accepted') AS accepted,
-                   count(*) FILTER (WHERE sales_status = 'not-proceeding') AS not_proceeding
-            FROM crm_entries.opportunities WHERE company_id = $1
+                   count(*) FILTER (WHERE sales_status = 'not-proceeding') AS not_proceeding,
+                   COALESCE(sum(quote_cents), 0)::text AS accepted_quote_cents,
+                   count(*) FILTER (WHERE sales_status = 'accepted' AND quote_cents IS NULL) AS accepted_quotes_needing_review
+            FROM (
+              SELECT sales_status, CASE
+                WHEN sales_status = 'accepted'
+                 AND jsonb_typeof(legacy_entry #> '{form,jobValue}') = 'string'
+                 AND trim(legacy_entry #>> '{form,jobValue}') ~ '^[$]?[0-9]{1,18}([.][0-9]{1,2})?$'
+                THEN (ltrim(trim(legacy_entry #>> '{form,jobValue}'), '$')::numeric * 100)::numeric(20,0)
+              END AS quote_cents
+              FROM crm_entries.opportunities WHERE company_id = $1
+            ) AS opportunities
           ), history_counts AS (
             SELECT count(*) AS total,
                    count(*) FILTER (WHERE status = 'scheduled') AS scheduled,
@@ -97,6 +109,8 @@ export class PostgresReconciliationController {
               'opportunities', sales.total,
               'openOpportunities', sales.open,
               'acceptedOpportunities', sales.accepted,
+              'acceptedQuoteCents', sales.accepted_quote_cents,
+              'acceptedQuotesNeedingReview', sales.accepted_quotes_needing_review,
               'notProceedingOpportunities', sales.not_proceeding,
               'jobs', (SELECT count(*) FROM crm_entries.jobs WHERE company_id = $1),
               'importRecorded', EXISTS (SELECT 1 FROM crm_entries.imports WHERE company_id = $1)

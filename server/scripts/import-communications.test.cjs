@@ -27,6 +27,7 @@ const {
   compareReconciliation,
 } = require('./verify-postgres-reconciliation.cjs');
 const {
+  acceptedQuoteTotals,
   buildReconciliationBaseline,
   sumHours,
 } = require('./build-postgres-reconciliation-baseline.cjs');
@@ -268,6 +269,33 @@ test('sums imported hours using the exact written decimal values', () => {
   assert.equal(total(), '0');
   assert.equal(total(0.1, 0.2, 1e-7), '0.3000001');
   assert.equal(total(1e21, 0.1, 1e-7), '1000000000000000000000.1000001');
+});
+
+test('sums only exact accepted quote cents and counts ambiguous values', () => {
+  const values = [
+    ...[' $1.2 ', '0.03', '999999999999999999.99', '0'].map((value) => [
+      'accepted',
+      value,
+    ]),
+    ...['1,200.00', '3.001', '-1', '5e3', '12\n', '', 5].map((value) => [
+      'accepted',
+      value,
+    ]),
+    ['open', '250'],
+    ['not-proceeding', '250'],
+  ];
+  assert.deepEqual(
+    acceptedQuoteTotals(
+      values.map(([status, value]) => ({
+        sales_status: status,
+        legacy_entry: { form: { jobValue: value } },
+      })),
+    ),
+    {
+      acceptedQuoteCents: '100000000000000000122',
+      acceptedQuotesNeedingReview: 7,
+    },
+  );
 });
 
 const url = process.env.ECOGRAND_PG_DISPOSABLE_TEST_URL;
@@ -1019,6 +1047,8 @@ test(
                     opportunities: 1,
                     openOpportunities: 0,
                     acceptedOpportunities: 1,
+                    acceptedQuoteCents: '12550',
+                    acceptedQuotesNeedingReview: 0,
                     notProceedingOpportunities: 0,
                     jobs: 1,
                     importRecorded: true,
@@ -1055,6 +1085,8 @@ test(
                     opportunities: 0,
                     openOpportunities: 0,
                     acceptedOpportunities: 0,
+                    acceptedQuoteCents: '0',
+                    acceptedQuotesNeedingReview: 0,
                     notProceedingOpportunities: 0,
                     jobs: 0,
                     importRecorded: false,
@@ -1098,6 +1130,57 @@ test(
                     differences: [],
                   },
                 );
+                const changeQuote = (value) =>
+                  admin.query(
+                    `UPDATE crm_entries.opportunities
+                   SET legacy_entry = jsonb_set(legacy_entry, '{form,jobValue}', to_jsonb($2::text))
+                   WHERE company_id = $1 AND id = 'job'`,
+                    [scope.companyId, value],
+                  );
+                try {
+                  for (const value of [
+                    ' $125.51 ',
+                    '999999999999999999.99',
+                    '1,250.00',
+                    '125.501',
+                    '125.50\n',
+                  ]) {
+                    await changeQuote(value);
+                    const changed = await summary(ownerToken).expect(200);
+                    const projected = acceptedQuoteTotals([
+                      {
+                        sales_status: 'accepted',
+                        legacy_entry: { form: { jobValue: value } },
+                      },
+                    ]);
+                    assert.equal(changed.body.entries.acceptedOpportunities, 1);
+                    assert.equal(
+                      changed.body.entries.acceptedQuoteCents,
+                      projected.acceptedQuoteCents,
+                    );
+                    assert.equal(
+                      changed.body.entries.acceptedQuotesNeedingReview,
+                      projected.acceptedQuotesNeedingReview,
+                    );
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: projected.acceptedQuotesNeedingReview
+                          ? [
+                              'entries.acceptedQuoteCents',
+                              'entries.acceptedQuotesNeedingReview',
+                            ]
+                          : ['entries.acceptedQuoteCents'],
+                      },
+                    );
+                  }
+                } finally {
+                  await changeQuote(
+                    entries.opportunities[0].legacy_entry.form.jobValue,
+                  );
+                }
+                await summary(ownerToken).expect(200, own);
                 const changeStatuses = async (
                   salesStatus,
                   historyStatus,
@@ -1119,6 +1202,7 @@ test(
                       'cancelled',
                       [
                         'entries.acceptedOpportunities',
+                        'entries.acceptedQuoteCents',
                         'entries.notProceedingOpportunities',
                         'crew.scheduledHistory',
                         'crew.cancelledHistory',
@@ -1130,6 +1214,7 @@ test(
                       [
                         'entries.openOpportunities',
                         'entries.acceptedOpportunities',
+                        'entries.acceptedQuoteCents',
                         'crew.scheduledHistory',
                         'crew.completedHistory',
                       ],

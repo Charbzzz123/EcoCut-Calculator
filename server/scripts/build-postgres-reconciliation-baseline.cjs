@@ -27,6 +27,27 @@ function sumHours(rows) {
   return fraction ? integer + '.' + fraction : integer;
 }
 
+function acceptedQuoteTotals(opportunities) {
+  let cents = 0n;
+  let needsReview = 0;
+  for (const opportunity of opportunities) {
+    if (opportunity.sales_status !== 'accepted') continue;
+    const raw = opportunity.legacy_entry.form.jobValue;
+    const value = typeof raw === 'string' ? raw.replace(/^ +| +$/g, '') : '';
+    const match = /^[$]?([0-9]{1,18})(?:[.]([0-9]{1,2}))?$/.exec(value);
+    if (!match || match[0] !== value) {
+      needsReview += 1;
+      continue;
+    }
+    const [, whole, fraction = ''] = match;
+    cents += BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+  }
+  return {
+    acceptedQuoteCents: cents.toString(),
+    acceptedQuotesNeedingReview: needsReview,
+  };
+}
+
 function buildReconciliationBaseline(archive, companyId) {
   if (
     typeof companyId !== 'string' ||
@@ -62,6 +83,7 @@ function buildReconciliationBaseline(archive, companyId) {
       notProceedingOpportunities: entries.opportunities.filter(
         (row) => row.sales_status === 'not-proceeding',
       ).length,
+      ...acceptedQuoteTotals(entries.opportunities),
       jobs: entries.jobs.length,
       importRecorded: true,
     },
@@ -129,4 +151,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildReconciliationBaseline, sumHours };
+module.exports = { acceptedQuoteTotals, buildReconciliationBaseline, sumHours };

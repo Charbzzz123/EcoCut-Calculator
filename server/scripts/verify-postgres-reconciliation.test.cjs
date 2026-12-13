@@ -22,6 +22,8 @@ function fixture() {
       opportunities: 1,
       openOpportunities: 0,
       acceptedOpportunities: 1,
+      acceptedQuoteCents: '12550',
+      acceptedQuotesNeedingReview: 0,
       notProceedingOpportunities: 0,
       jobs: 1,
       importRecorded: true,
