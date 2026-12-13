@@ -185,6 +185,8 @@ The Communications summary counts imported chat-to-client links and fingerprints
 
 The Crew summary fingerprints each hours entry's ID, employee, work date, source, linked job, assignment and history IDs, and exact hours. It detects changes such as moving an entry to another date or redistributing hours between rows with the same total. Equivalent decimal scales compare equal. The summary excludes notes and returns the fingerprint without the underlying hours records.
 
+The Crew summary also splits the roster into active and inactive employees. Its roster fingerprint compares employee IDs, stored names, statuses, and exact hourly rates. Equivalent rates with different decimal scales compare equal. This check excludes last activity and returns counts and a fingerprint without the underlying profile fields.
+
 ### Compare a company snapshot before cutover
 
 Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.
