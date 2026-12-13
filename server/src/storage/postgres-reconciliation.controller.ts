@@ -42,6 +42,7 @@ interface ReconciliationSummary {
     cancelledHistory: number;
     hourEntries: number;
     totalHours: string;
+    hoursFingerprint: string;
     importRecorded: boolean;
   };
   communications: {
@@ -159,6 +160,18 @@ export class PostgresReconciliationController {
                 'cancelledHistory', history_counts.cancelled,
                 'hourEntries', count(*),
                 'totalHours', COALESCE(sum(hours), 0)::text,
+                'hoursFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
+                  concat_ws(':',
+                    encode(convert_to(id, 'UTF8'), 'hex'),
+                    encode(convert_to(employee_id, 'UTF8'), 'hex'),
+                    COALESCE(encode(convert_to(job_id, 'UTF8'), 'hex'), '-'),
+                    COALESCE(encode(convert_to(assignment_id, 'UTF8'), 'hex'), '-'),
+                    COALESCE(encode(convert_to(history_id, 'UTF8'), 'hex'), '-'),
+                    encode(convert_to(to_char(work_date, 'YYYY-MM-DD'), 'UTF8'), 'hex'),
+                    encode(convert_to(source, 'UTF8'), 'hex'),
+                    encode(convert_to(trim_scale(hours)::text, 'UTF8'), 'hex')
+                  ), chr(10) ORDER BY id COLLATE "C"
+                ), ''), 'UTF8')), 'hex'),
                 'importRecorded', EXISTS (SELECT 1 FROM crm_crew.imports WHERE company_id = $1)
               )
               FROM crm_crew.hours WHERE company_id = $1

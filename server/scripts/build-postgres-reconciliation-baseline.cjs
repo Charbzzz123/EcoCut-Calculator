@@ -81,6 +81,28 @@ function summarizeBookings(jobs) {
   };
 }
 
+function summarizeCrewHours(rows) {
+  const ordered = rows
+    .map((row) => ({ key: Buffer.from(row.id, 'utf8'), row }))
+    .sort((left, right) => Buffer.compare(left.key, right.key));
+  return {
+    hourEntries: rows.length,
+    totalHours: sumHours(rows),
+    hoursFingerprint: fingerprintRows(
+      ordered.map(({ row }) => [
+        row.id,
+        row.employee_id,
+        row.job_id,
+        row.assignment_id,
+        row.history_id,
+        row.work_date,
+        row.source,
+        sumHours([row]),
+      ]),
+    ),
+  };
+}
+
 function buildReconciliationBaseline(archive, companyId, accountKey) {
   if (
     typeof companyId !== 'string' ||
@@ -157,8 +179,7 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
         .length,
       cancelledHistory: crew.history.filter((row) => row.status === 'cancelled')
         .length,
-      hourEntries: crew.hours.length,
-      totalHours: sumHours(crew.hours),
+      ...summarizeCrewHours(crew.hours),
       importRecorded: true,
     },
     communications: {

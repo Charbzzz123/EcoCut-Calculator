@@ -30,6 +30,7 @@ const fields = {
     cancelledHistory: 'count',
     hourEntries: 'count',
     totalHours: 'decimal',
+    hoursFingerprint: 'sha256',
     importRecorded: 'boolean',
   },
   communications: {

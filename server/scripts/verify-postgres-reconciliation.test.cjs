@@ -40,6 +40,7 @@ function fixture() {
       cancelledHistory: 0,
       hourEntries: 1,
       totalHours: '1.25',
+      hoursFingerprint: 'c'.repeat(64),
       importRecorded: true,
     },
     communications: {
