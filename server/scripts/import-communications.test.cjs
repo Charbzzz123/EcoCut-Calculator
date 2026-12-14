@@ -46,6 +46,8 @@ const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
 const emptyFingerprint = createHash('sha256').digest('hex');
+const heldFingerprint = (id) =>
+  createHash('sha256').update(Buffer.from(id).toString('hex')).digest('hex');
 const suppressionValue = 'suppress@example.test';
 const importedSuppressionFingerprint = createHash('sha256')
   .update(
@@ -1228,6 +1230,7 @@ test(
                     importedSuppressionFingerprint,
                     runtimeSuppressions: 0,
                     heldDispatches: 1,
+                    heldDispatchFingerprint: heldFingerprint('campaign'),
                     importRecorded: true,
                   },
                 };
@@ -1283,6 +1286,7 @@ test(
                     importedSuppressionFingerprint: emptyFingerprint,
                     runtimeSuppressions: 0,
                     heldDispatches: 0,
+                    heldDispatchFingerprint: emptyFingerprint,
                     importRecorded: false,
                   },
                 };
@@ -1601,6 +1605,42 @@ test(
                   }
                 } finally {
                   await setSuppressionRecord(originalSuppression.record);
+                }
+
+                const {
+                  rows: [{ payload: originalDispatch }],
+                } = await admin.query(
+                  "SELECT payload FROM crm_communications.held_dispatches WHERE company_id = $1 AND campaign_id = 'campaign'",
+                  [scope.companyId],
+                );
+                const setHeldDispatch = (originalId, id, payload) =>
+                  admin.query(
+                    'UPDATE crm_communications.held_dispatches SET campaign_id = $3, payload = $4 WHERE company_id = $1 AND campaign_id = $2',
+                    [scope.companyId, originalId, id, payload],
+                  );
+                const renamedCampaign = 'replacement:campâign';
+                try {
+                  await setHeldDispatch('campaign', 'campaign', {});
+                  await summary(ownerToken).expect(200, own);
+
+                  await setHeldDispatch(
+                    'campaign',
+                    renamedCampaign,
+                    originalDispatch,
+                  );
+                  const changed = await summary(ownerToken).expect(200);
+                  assert.deepEqual(
+                    compareReconciliation(baseline, changed.body),
+                    {
+                      status: 'mismatch',
+                      differences: ['communications.heldDispatchFingerprint'],
+                    },
+                  );
+                } finally {
+                  await admin.query(
+                    "UPDATE crm_communications.held_dispatches SET campaign_id = 'campaign', payload = $3 WHERE company_id = $1 AND campaign_id IN ('campaign', $2)",
+                    [scope.companyId, renamedCampaign, originalDispatch],
+                  );
                 }
 
                 const updateImportedLink = (contactId) =>
@@ -2166,7 +2206,7 @@ test(
                     emptyImported,
                   );
                   await admin.query(
-                    "INSERT INTO crm_communications.held_dispatches VALUES ($1, 'campaign', '{}')",
+                    "INSERT INTO crm_communications.held_dispatches VALUES ($1, 'other-campaign', '{}')",
                     [otherCompanyId],
                   );
                   const record = await request(app.getHttpServer())
@@ -2196,6 +2236,8 @@ test(
                     communications: {
                       ...emptyImported.communications,
                       heldDispatches: 1,
+                      heldDispatchFingerprint:
+                        heldFingerprint('other-campaign'),
                     },
                   });
                   await admin.query(

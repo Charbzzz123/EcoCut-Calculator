@@ -51,6 +51,7 @@ const fields = {
     importedSuppressionFingerprint: 'sha256',
     runtimeSuppressions: 'count',
     heldDispatches: 'count',
+    heldDispatchFingerprint: 'sha256',
     importRecorded: 'boolean',
   },
 };
