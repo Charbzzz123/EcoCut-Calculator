@@ -206,6 +206,38 @@ function summarizeQuoContactIndex(records) {
   };
 }
 
+function summarizeBroadcastHistory(records) {
+  const campaigns = records.filter(({ kind }) => kind === 'campaign');
+  const audit = records.filter(({ kind }) => kind === 'campaign_audit');
+  const events = records.filter(({ kind }) => kind === 'campaign_event');
+  const fieldsByKind = {
+    campaign: ['campaignId', 'status', 'channel'],
+    campaign_audit: ['campaignId', 'action'],
+    campaign_event: ['campaignId', 'eventType', 'channel'],
+  };
+  const asText = (value) => (typeof value === 'string' ? value : null);
+  const rows = [campaigns, audit, events].flatMap((group) =>
+    orderById(
+      group.map(({ kind, legacy_key: id, payload }) => ({
+        kind,
+        id,
+        record: payload.record,
+      })),
+    ).map(({ kind, id, record }) => {
+      const [campaignId, state, channel] = fieldsByKind[kind].map((field) =>
+        asText(record[field]),
+      );
+      return [kind, id, campaignId, state, channel ?? null];
+    }),
+  );
+  return {
+    importedBroadcastCampaigns: campaigns.length,
+    importedBroadcastAuditRecords: audit.length,
+    importedBroadcastDeliveryEvents: events.length,
+    broadcastHistoryFingerprint: fingerprintRows(rows),
+  };
+}
+
 function summarizeClients(rows) {
   return {
     clients: rows.length,
@@ -413,6 +445,7 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
           communications.held.map(({ campaign_id: id }) => ({ id })),
         ).map(({ id }) => [id]),
       ),
+      ...summarizeBroadcastHistory(communications.records),
       quoUsageMonths: quoUsage.length,
       quoUsageFingerprint: fingerprintRows(
         orderById(
