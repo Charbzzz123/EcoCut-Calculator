@@ -183,6 +183,29 @@ function summarizeChatSync(records) {
   };
 }
 
+function summarizeQuoContactIndex(records) {
+  const contacts = records.filter(({ kind }) => kind === 'contact');
+  const phoneLookups = records.filter(({ kind }) => kind === 'phone_lookup');
+  const contactRows = orderById(
+    contacts.map(({ legacy_key: id, payload }) => ({
+      id,
+      status: payload.stale_at == null ? 'active' : 'stale',
+    })),
+  ).map(({ id, status }) => ['contact', id, status]);
+  const phoneRows = orderById(
+    phoneLookups.map(({ legacy_key: id, payload }) => ({
+      id,
+      contactId: payload.contact_id,
+    })),
+  ).map(({ id, contactId }) => ['phone_lookup', id, contactId]);
+
+  return {
+    importedQuoContacts: contacts.length,
+    importedQuoPhoneLookups: phoneLookups.length,
+    quoContactIndexFingerprint: fingerprintRows([...contactRows, ...phoneRows]),
+  };
+}
+
 function summarizeClients(rows) {
   return {
     clients: rows.length,
@@ -370,6 +393,7 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
       ),
       runtimeReadMarkers: 0,
       ...summarizeChatSync(communications.records),
+      ...summarizeQuoContactIndex(communications.records),
       importedClientLinks: importedLinks.length,
       importedClientLinkFingerprint: fingerprintRows(importedLinks),
       runtimeClientLinks: 0,

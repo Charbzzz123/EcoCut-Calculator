@@ -63,6 +63,9 @@ interface ReconciliationSummary {
     importedSyncCursors: number;
     importedWebhookEvents: number;
     chatSyncFingerprint: string;
+    importedQuoContacts: number;
+    importedQuoPhoneLookups: number;
+    quoContactIndexFingerprint: string;
     importedClientLinks: number;
     importedClientLinkFingerprint: string;
     runtimeClientLinks: number;
@@ -366,6 +369,21 @@ export class PostgresReconciliationController {
                       THEN encode(convert_to(payload->>'cursor_value', 'UTF8'), 'hex') ELSE '-' END
                   ), chr(10) ORDER BY kind COLLATE "C", legacy_key COLLATE "C"
                 ) FILTER (WHERE kind IN ('cursor', 'webhook_event')), ''), 'UTF8')), 'hex'),
+                'importedQuoContacts', count(*) FILTER (WHERE kind = 'contact'),
+                'importedQuoPhoneLookups', count(*) FILTER (WHERE kind = 'phone_lookup'),
+                'quoContactIndexFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
+                  concat_ws(':',
+                    encode(convert_to(kind, 'UTF8'), 'hex'),
+                    encode(convert_to(legacy_key, 'UTF8'), 'hex'),
+                    CASE
+                      WHEN kind = 'contact' THEN encode(convert_to(
+                        CASE WHEN payload->>'stale_at' IS NULL THEN 'active' ELSE 'stale' END, 'UTF8'), 'hex')
+                      WHEN kind = 'phone_lookup' AND jsonb_typeof(payload->'contact_id') = 'string'
+                        THEN encode(convert_to(payload->>'contact_id', 'UTF8'), 'hex')
+                      ELSE '-'
+                    END
+                  ), chr(10) ORDER BY kind COLLATE "C", legacy_key COLLATE "C"
+                ) FILTER (WHERE kind IN ('contact', 'phone_lookup')), ''), 'UTF8')), 'hex'),
                 'importedClientLinks', count(*) FILTER (WHERE kind = 'client_link'),
                 'importedClientLinkFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
                   concat_ws(':',
@@ -415,7 +433,7 @@ export class PostgresReconciliationController {
                 ) FILTER (WHERE kind = 'monthly_usage'), ''), 'UTF8')), 'hex')
               )
               FROM crm_communications.records
-              WHERE company_id = $1 AND kind IN ('conversation', 'message', 'read_marker', 'cursor', 'webhook_event', 'client_link', 'suppression', 'monthly_usage')
+              WHERE company_id = $1 AND kind IN ('conversation', 'message', 'read_marker', 'cursor', 'webhook_event', 'contact', 'phone_lookup', 'client_link', 'suppression', 'monthly_usage')
             )
           ) AS summary FROM address_counters CROSS JOIN client_directory CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN job_summary CROSS JOIN crew_roster CROSS JOIN held_dispatches`,
           [companyId],
