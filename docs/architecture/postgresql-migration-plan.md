@@ -203,6 +203,8 @@ The Communications summary compares imported Quo usage by month. It returns the 
 
 The Communications chat routing fingerprint compares stored message-to-conversation and conversation-to-Quo-contact links. It catches moved links even when conversation and message counts stay the same. Message content and other display fields fall outside this check. The response returns the fingerprint without the underlying IDs.
 
+The Communications summary fingerprints imported read markers by conversation key, stored conversation ID, and exact last-read text. It detects a changed read position even when marker counts match. PostgreSQL runtime markers have a separate count, expected to be zero for a fresh import. The response contains counts and a fingerprint without individual read positions.
+
 ### Compare a company snapshot before cutover
 
 Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.

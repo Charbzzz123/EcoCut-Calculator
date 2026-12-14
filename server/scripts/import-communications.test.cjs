@@ -46,6 +46,13 @@ const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
 const emptyFingerprint = createHash('sha256').digest('hex');
+const importedReadMarkerFingerprint = createHash('sha256')
+  .update(
+    ['thread', 'thread', '2026-01-03T10:00:00Z']
+      .map((value) => Buffer.from(value).toString('hex'))
+      .join(':'),
+  )
+  .digest('hex');
 const importedChatRoutingFingerprint = createHash('sha256')
   .update(
     [
@@ -1243,6 +1250,9 @@ test(
                     conversations: 1,
                     messages: 1,
                     chatRoutingFingerprint: importedChatRoutingFingerprint,
+                    importedReadMarkers: 1,
+                    importedReadMarkerFingerprint,
+                    runtimeReadMarkers: 0,
                     importedClientLinks: 1,
                     importedClientLinkFingerprint: importedLinkFingerprint,
                     runtimeClientLinks: 0,
@@ -1302,6 +1312,9 @@ test(
                     conversations: 0,
                     messages: 0,
                     chatRoutingFingerprint: emptyFingerprint,
+                    importedReadMarkers: 0,
+                    importedReadMarkerFingerprint: emptyFingerprint,
+                    runtimeReadMarkers: 0,
                     importedClientLinks: 0,
                     importedClientLinkFingerprint: emptyFingerprint,
                     runtimeClientLinks: 0,
@@ -1770,6 +1783,69 @@ test(
                 } finally {
                   await setChatRecord(message);
                   await setChatRecord(conversation);
+                }
+
+                const markerKey = 'thread';
+                const {
+                  rows: [{ payload: originalReadMarker }],
+                } = await admin.query(
+                  "SELECT payload FROM crm_communications.records WHERE company_id = $1 AND kind = 'read_marker' AND legacy_key = $2",
+                  [scope.companyId, markerKey],
+                );
+                const setReadMarker = (payload) =>
+                  admin.query(
+                    "UPDATE crm_communications.records SET payload = $3 WHERE company_id = $1 AND kind = 'read_marker' AND legacy_key = $2",
+                    [scope.companyId, markerKey, payload],
+                  );
+                try {
+                  for (const change of [
+                    { last_read_at: '2026-01-03T11:00:00Z' },
+                    { last_read_at: null },
+                    { conversation_id: 'different:thréad' },
+                  ]) {
+                    await setReadMarker({ ...originalReadMarker, ...change });
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: [
+                          'communications.importedReadMarkerFingerprint',
+                        ],
+                      },
+                    );
+                  }
+                } finally {
+                  await setReadMarker(originalReadMarker);
+                }
+
+                try {
+                  for (let attempt = 0; attempt < 2; attempt += 1) {
+                    await request(app.getHttpServer())
+                      .put(
+                        `/communications/postgres/companies/${scope.companyId}/chats/conversations/${markerKey}/read`,
+                      )
+                      .auth(ownerToken, { type: 'bearer' })
+                      .send({ messageId: 'message' })
+                      .expect(204);
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.equal(
+                      changed.body.communications.runtimeReadMarkers,
+                      1,
+                    );
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: ['communications.runtimeReadMarkers'],
+                      },
+                    );
+                  }
+                } finally {
+                  await admin.query(
+                    'DELETE FROM crm_communications.chat_read_markers WHERE company_id = $1 AND conversation_id = $2',
+                    [scope.companyId, markerKey],
+                  );
                 }
 
                 const updateImportedLink = (contactId) =>

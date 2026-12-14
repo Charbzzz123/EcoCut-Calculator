@@ -273,6 +273,9 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
   const entries = readEntriesSnapshot(archive);
   const crew = readCrewSnapshot(archive);
   const communications = readCommunicationsSnapshot(archive);
+  const importedReadMarkers = communications.records.filter(
+    ({ kind }) => kind === 'read_marker',
+  );
   const importedSuppressions = communications.records.filter(
     ({ kind }) => kind === 'suppression',
   );
@@ -329,6 +332,22 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
       conversations: count('conversation'),
       messages: count('message'),
       chatRoutingFingerprint: chatRoutingFingerprint(communications.records),
+      importedReadMarkers: importedReadMarkers.length,
+      importedReadMarkerFingerprint: fingerprintRows(
+        orderById(
+          importedReadMarkers.map(({ legacy_key: id, payload }) => ({
+            id,
+            payload,
+          })),
+        ).map(({ id, payload }) => [
+          id,
+          payload.conversation_id,
+          typeof payload.last_read_at === 'string'
+            ? payload.last_read_at
+            : null,
+        ]),
+      ),
+      runtimeReadMarkers: 0,
       importedClientLinks: importedLinks.length,
       importedClientLinkFingerprint: fingerprintRows(importedLinks),
       runtimeClientLinks: 0,
