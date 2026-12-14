@@ -322,6 +322,11 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
       ),
       runtimeSuppressions: 0,
       heldDispatches: communications.held.length,
+      heldDispatchFingerprint: fingerprintRows(
+        orderById(
+          communications.held.map(({ campaign_id: id }) => ({ id })),
+        ).map(({ id }) => [id]),
+      ),
       importRecorded: true,
     },
   };

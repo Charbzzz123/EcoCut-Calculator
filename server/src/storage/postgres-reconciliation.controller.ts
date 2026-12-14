@@ -63,6 +63,7 @@ interface ReconciliationSummary {
     importedSuppressionFingerprint: string;
     runtimeSuppressions: number;
     heldDispatches: number;
+    heldDispatchFingerprint: string;
     importRecorded: boolean;
   };
 }
@@ -101,6 +102,13 @@ export class PostgresReconciliationController {
             LEFT JOIN crm_usage.address_monthly AS usage
               ON usage.company_id = account.company_id AND usage.account_id = account.id
             WHERE account.company_id = $1
+          ), held_dispatches AS (
+            SELECT count(campaign_id) AS total,
+                   encode(sha256(convert_to(COALESCE(string_agg(
+                     encode(convert_to(campaign_id, 'UTF8'), 'hex'),
+                     chr(10) ORDER BY campaign_id COLLATE "C"
+                   ), ''), 'UTF8')), 'hex') AS fingerprint
+            FROM crm_communications.held_dispatches WHERE company_id = $1
           ), client_directory AS (
             SELECT count(*) AS total,
                    encode(sha256(convert_to(COALESCE(string_agg(
@@ -342,14 +350,13 @@ export class PostgresReconciliationController {
                   SELECT count(*) FROM crm_communications.runtime_suppressions WHERE company_id = $1
                 ),
                 'importRecorded', EXISTS (SELECT 1 FROM crm_communications.imports WHERE company_id = $1),
-                'heldDispatches', (
-                  SELECT count(campaign_id) FROM crm_communications.held_dispatches WHERE company_id = $1
-                )
+                'heldDispatches', held_dispatches.total,
+                'heldDispatchFingerprint', held_dispatches.fingerprint
               )
               FROM crm_communications.records
               WHERE company_id = $1 AND kind IN ('conversation', 'message', 'client_link', 'suppression')
             )
-          ) AS summary FROM address_counters CROSS JOIN client_directory CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN job_summary CROSS JOIN crew_roster`,
+          ) AS summary FROM address_counters CROSS JOIN client_directory CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN job_summary CROSS JOIN crew_roster CROSS JOIN held_dispatches`,
           [companyId],
         );
         return { companyId: companyId.toLowerCase(), ...rows[0].summary };

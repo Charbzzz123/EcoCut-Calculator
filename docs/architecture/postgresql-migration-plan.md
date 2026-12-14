@@ -197,6 +197,8 @@ The Entries summary counts jobs with execution records and fingerprints their st
 
 The Communications summary also fingerprints imported opt-out identities using the source record key, stored channel, and stored recipient value. It detects a changed channel or recipient even when the imported count stays the same. The response returns the fingerprint without the individual opt-out values. Reasons and timestamps fall outside this identity check. Runtime opt-outs still have a separate count.
 
+The held Broadcast dispatch fingerprint compares archived campaign IDs by company. It detects a replacement even when the held count stays the same. The owner summary reads only the company and campaign ID columns. The import verification remains the check for held payload contents.
+
 ### Compare a company snapshot before cutover
 
 Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.
