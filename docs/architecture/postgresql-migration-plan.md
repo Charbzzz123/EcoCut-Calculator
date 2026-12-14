@@ -211,6 +211,8 @@ The Communications summary counts imported Quo contacts and phone lookups. The c
 
 The Communications summary also counts imported Broadcast campaigns, audit records, and delivery events. Its Broadcast history fingerprint covers campaign links, campaign status and channel, audit actions, and delivery event type and channel. It detects changed history when record counts match. The comparison covers operational fields and excludes recipients, audit details, and delivery reasons.
 
+Apply [031_read_crew_assignment_reconciliation.sql](../../server/postgres/migrations/031_read_crew_assignment_reconciliation.sql) before using the current summary. The Crew assignment fingerprint covers stored assignment IDs and their linked job IDs, including standalone assignments. It catches changed job links when the count stays the same. The runtime read policy limits the three assignment columns to owners within the selected company.
+
 ### Compare a company snapshot before cutover
 
 Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.
