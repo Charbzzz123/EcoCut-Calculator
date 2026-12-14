@@ -207,6 +207,8 @@ The Communications summary fingerprints imported read markers by conversation ke
 
 The Communications summary counts imported sync cursors and webhook event IDs separately. Its sync fingerprint compares cursor keys and exact stored checkpoint values, along with webhook event IDs used for deduplication. It excludes event bodies and provider calls. The comparison can detect a changed checkpoint or event ID when the counts match.
 
+The Communications summary counts imported Quo contacts and phone lookups. The contact index fingerprint compares contact IDs and active or stale status, together with each stored phone lookup and its target contact ID. It can detect changed lookup targets or status when the counts match. The response contains counts and a fingerprint. The check covers index entries and excludes contact profiles and last-seen timestamps.
+
 ### Compare a company snapshot before cutover
 
 Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.
