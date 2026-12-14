@@ -259,6 +259,9 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
   const importedSuppressions = communications.records.filter(
     ({ kind }) => kind === 'suppression',
   );
+  const quoUsage = communications.records.filter(
+    ({ kind }) => kind === 'monthly_usage',
+  );
   const count = (kind) =>
     communications.records.filter((row) => row.kind === kind).length;
 
@@ -326,6 +329,19 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
         orderById(
           communications.held.map(({ campaign_id: id }) => ({ id })),
         ).map(({ id }) => [id]),
+      ),
+      quoUsageMonths: quoUsage.length,
+      quoUsageFingerprint: fingerprintRows(
+        orderById(
+          quoUsage.map(({ legacy_key: id, payload }) => ({ id, payload })),
+        ).map(({ id, payload }) => [
+          id,
+          payload.month,
+          String(payload.requests),
+          String(payload.successes),
+          String(payload.failures),
+          String(payload.rate_limited),
+        ]),
       ),
       importRecorded: true,
     },

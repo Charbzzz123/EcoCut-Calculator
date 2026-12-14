@@ -199,6 +199,8 @@ The Communications summary also fingerprints imported opt-out identities using t
 
 The held Broadcast dispatch fingerprint compares archived campaign IDs by company. It detects a replacement even when the held count stays the same. The owner summary reads only the company and campaign ID columns. The import verification remains the check for held payload contents.
 
+The Communications summary compares imported Quo usage by month. It returns the number of monthly records and a fingerprint covering month keys and the stored request, success, failure, and rate-limit counts. This check detects changes that preserve the month count or overall request total. It uses the verified archive and PostgreSQL records without calling Quo.
+
 ### Compare a company snapshot before cutover
 
 Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.

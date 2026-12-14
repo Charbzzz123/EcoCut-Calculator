@@ -46,6 +46,13 @@ const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
 const emptyFingerprint = createHash('sha256').digest('hex');
+const importedQuoUsageFingerprint = createHash('sha256')
+  .update(
+    ['2026-01', '2026-01', '3', '2', '1', '0']
+      .map((value) => Buffer.from(value).toString('hex'))
+      .join(':'),
+  )
+  .digest('hex');
 const heldFingerprint = (id) =>
   createHash('sha256').update(Buffer.from(id).toString('hex')).digest('hex');
 const suppressionValue = 'suppress@example.test';
@@ -1231,6 +1238,8 @@ test(
                     runtimeSuppressions: 0,
                     heldDispatches: 1,
                     heldDispatchFingerprint: heldFingerprint('campaign'),
+                    quoUsageMonths: 1,
+                    quoUsageFingerprint: importedQuoUsageFingerprint,
                     importRecorded: true,
                   },
                 };
@@ -1287,6 +1296,8 @@ test(
                     runtimeSuppressions: 0,
                     heldDispatches: 0,
                     heldDispatchFingerprint: emptyFingerprint,
+                    quoUsageMonths: 0,
+                    quoUsageFingerprint: emptyFingerprint,
                     importRecorded: false,
                   },
                 };
@@ -1641,6 +1652,39 @@ test(
                     "UPDATE crm_communications.held_dispatches SET campaign_id = 'campaign', payload = $3 WHERE company_id = $1 AND campaign_id IN ('campaign', $2)",
                     [scope.companyId, renamedCampaign, originalDispatch],
                   );
+                }
+
+                const {
+                  rows: [{ payload: originalQuoUsage }],
+                } = await admin.query(
+                  "SELECT payload FROM crm_communications.records WHERE company_id = $1 AND kind = 'monthly_usage' AND legacy_key = '2026-01'",
+                  [scope.companyId],
+                );
+                const setQuoUsage = (payload) =>
+                  admin.query(
+                    "UPDATE crm_communications.records SET payload = $2 WHERE company_id = $1 AND kind = 'monthly_usage' AND legacy_key = '2026-01'",
+                    [scope.companyId, payload],
+                  );
+                try {
+                  for (const change of [
+                    { month: '2026-02' },
+                    { requests: Number.MAX_SAFE_INTEGER },
+                    { successes: 1, failures: 2 },
+                    { rate_limited: 1 },
+                    { requests: '3' },
+                  ]) {
+                    await setQuoUsage({ ...originalQuoUsage, ...change });
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: ['communications.quoUsageFingerprint'],
+                      },
+                    );
+                  }
+                } finally {
+                  await setQuoUsage(originalQuoUsage);
                 }
 
                 const updateImportedLink = (contactId) =>

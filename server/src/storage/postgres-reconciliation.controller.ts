@@ -64,6 +64,8 @@ interface ReconciliationSummary {
     runtimeSuppressions: number;
     heldDispatches: number;
     heldDispatchFingerprint: string;
+    quoUsageMonths: number;
+    quoUsageFingerprint: string;
     importRecorded: boolean;
   };
 }
@@ -351,10 +353,26 @@ export class PostgresReconciliationController {
                 ),
                 'importRecorded', EXISTS (SELECT 1 FROM crm_communications.imports WHERE company_id = $1),
                 'heldDispatches', held_dispatches.total,
-                'heldDispatchFingerprint', held_dispatches.fingerprint
+                'heldDispatchFingerprint', held_dispatches.fingerprint,
+                'quoUsageMonths', count(*) FILTER (WHERE kind = 'monthly_usage'),
+                'quoUsageFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
+                  concat_ws(':',
+                    encode(convert_to(legacy_key, 'UTF8'), 'hex'),
+                    CASE WHEN jsonb_typeof(payload->'month') = 'string'
+                      THEN encode(convert_to(payload->>'month', 'UTF8'), 'hex') ELSE '-' END,
+                    CASE WHEN jsonb_typeof(payload->'requests') = 'number'
+                      THEN encode(convert_to(trim_scale((payload->>'requests')::numeric)::text, 'UTF8'), 'hex') ELSE '-' END,
+                    CASE WHEN jsonb_typeof(payload->'successes') = 'number'
+                      THEN encode(convert_to(trim_scale((payload->>'successes')::numeric)::text, 'UTF8'), 'hex') ELSE '-' END,
+                    CASE WHEN jsonb_typeof(payload->'failures') = 'number'
+                      THEN encode(convert_to(trim_scale((payload->>'failures')::numeric)::text, 'UTF8'), 'hex') ELSE '-' END,
+                    CASE WHEN jsonb_typeof(payload->'rate_limited') = 'number'
+                      THEN encode(convert_to(trim_scale((payload->>'rate_limited')::numeric)::text, 'UTF8'), 'hex') ELSE '-' END
+                  ), chr(10) ORDER BY legacy_key COLLATE "C"
+                ) FILTER (WHERE kind = 'monthly_usage'), ''), 'UTF8')), 'hex')
               )
               FROM crm_communications.records
-              WHERE company_id = $1 AND kind IN ('conversation', 'message', 'client_link', 'suppression')
+              WHERE company_id = $1 AND kind IN ('conversation', 'message', 'client_link', 'suppression', 'monthly_usage')
             )
           ) AS summary FROM address_counters CROSS JOIN client_directory CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN job_summary CROSS JOIN crew_roster CROSS JOIN held_dispatches`,
           [companyId],
