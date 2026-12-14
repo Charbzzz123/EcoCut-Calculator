@@ -48,6 +48,7 @@ const fields = {
     importedClientLinkFingerprint: 'sha256',
     runtimeClientLinks: 'count',
     importedSuppressions: 'count',
+    importedSuppressionFingerprint: 'sha256',
     runtimeSuppressions: 'count',
     heldDispatches: 'count',
     importRecorded: 'boolean',
