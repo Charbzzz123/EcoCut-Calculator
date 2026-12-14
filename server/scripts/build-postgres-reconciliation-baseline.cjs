@@ -162,6 +162,27 @@ function chatRoutingFingerprint(records) {
   return fingerprintRows(rows);
 }
 
+function summarizeChatSync(records) {
+  const cursors = records.filter(({ kind }) => kind === 'cursor');
+  const webhookEvents = records.filter(({ kind }) => kind === 'webhook_event');
+  const rows = [cursors, webhookEvents].flatMap((group) =>
+    orderById(
+      group.map(({ kind, legacy_key: id, payload }) => ({ kind, id, payload })),
+    ).map(({ kind, id, payload }) => [
+      kind,
+      id,
+      kind === 'cursor' && typeof payload.cursor_value === 'string'
+        ? payload.cursor_value
+        : null,
+    ]),
+  );
+  return {
+    importedSyncCursors: cursors.length,
+    importedWebhookEvents: webhookEvents.length,
+    chatSyncFingerprint: fingerprintRows(rows),
+  };
+}
+
 function summarizeClients(rows) {
   return {
     clients: rows.length,
@@ -348,6 +369,7 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
         ]),
       ),
       runtimeReadMarkers: 0,
+      ...summarizeChatSync(communications.records),
       importedClientLinks: importedLinks.length,
       importedClientLinkFingerprint: fingerprintRows(importedLinks),
       runtimeClientLinks: 0,
