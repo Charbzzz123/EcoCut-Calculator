@@ -55,6 +55,7 @@ function fixture() {
     communications: {
       conversations: 1,
       messages: 1,
+      chatRoutingFingerprint: '5'.repeat(64),
       importedClientLinks: 1,
       importedClientLinkFingerprint: 'b'.repeat(64),
       runtimeClientLinks: 0,

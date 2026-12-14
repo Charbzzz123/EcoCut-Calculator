@@ -145,6 +145,23 @@ function opportunityFingerprint(rows) {
   );
 }
 
+function chatRoutingFingerprint(records) {
+  const rows = ['conversation', 'message'].flatMap((kind) =>
+    orderById(
+      records
+        .filter((record) => record.kind === kind)
+        .map(({ legacy_key: id, payload }) => ({ id, payload })),
+    ).map(({ id, payload }) => {
+      const target =
+        kind === 'conversation'
+          ? payload.payload.contactId
+          : payload.conversation_id;
+      return [kind, id, typeof target === 'string' ? target : null];
+    }),
+  );
+  return fingerprintRows(rows);
+}
+
 function summarizeClients(rows) {
   return {
     clients: rows.length,
@@ -311,6 +328,7 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
     communications: {
       conversations: count('conversation'),
       messages: count('message'),
+      chatRoutingFingerprint: chatRoutingFingerprint(communications.records),
       importedClientLinks: importedLinks.length,
       importedClientLinkFingerprint: fingerprintRows(importedLinks),
       runtimeClientLinks: 0,

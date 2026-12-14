@@ -56,6 +56,7 @@ interface ReconciliationSummary {
   communications: {
     conversations: number;
     messages: number;
+    chatRoutingFingerprint: string;
     importedClientLinks: number;
     importedClientLinkFingerprint: string;
     runtimeClientLinks: number;
@@ -323,6 +324,19 @@ export class PostgresReconciliationController {
               SELECT jsonb_build_object(
                 'conversations', count(*) FILTER (WHERE kind = 'conversation'),
                 'messages', count(*) FILTER (WHERE kind = 'message'),
+                'chatRoutingFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
+                  concat_ws(':',
+                    encode(convert_to(kind, 'UTF8'), 'hex'),
+                    encode(convert_to(legacy_key, 'UTF8'), 'hex'),
+                    CASE
+                      WHEN kind = 'conversation' AND jsonb_typeof(payload #> '{payload,contactId}') = 'string'
+                        THEN encode(convert_to(payload #>> '{payload,contactId}', 'UTF8'), 'hex')
+                      WHEN kind = 'message' AND jsonb_typeof(payload->'conversation_id') = 'string'
+                        THEN encode(convert_to(payload->>'conversation_id', 'UTF8'), 'hex')
+                      ELSE '-'
+                    END
+                  ), chr(10) ORDER BY kind COLLATE "C", legacy_key COLLATE "C"
+                ) FILTER (WHERE kind IN ('conversation', 'message')), ''), 'UTF8')), 'hex'),
                 'importedClientLinks', count(*) FILTER (WHERE kind = 'client_link'),
                 'importedClientLinkFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
                   concat_ws(':',

@@ -46,6 +46,18 @@ const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
 const emptyFingerprint = createHash('sha256').digest('hex');
+const importedChatRoutingFingerprint = createHash('sha256')
+  .update(
+    [
+      ['conversation', 'thread', 'contact'],
+      ['message', 'message', 'thread'],
+    ]
+      .map((row) =>
+        row.map((field) => Buffer.from(field).toString('hex')).join(':'),
+      )
+      .join('\n'),
+  )
+  .digest('hex');
 const importedQuoUsageFingerprint = createHash('sha256')
   .update(
     ['2026-01', '2026-01', '3', '2', '1', '0']
@@ -1230,6 +1242,7 @@ test(
                   communications: {
                     conversations: 1,
                     messages: 1,
+                    chatRoutingFingerprint: importedChatRoutingFingerprint,
                     importedClientLinks: 1,
                     importedClientLinkFingerprint: importedLinkFingerprint,
                     runtimeClientLinks: 0,
@@ -1288,6 +1301,7 @@ test(
                   communications: {
                     conversations: 0,
                     messages: 0,
+                    chatRoutingFingerprint: emptyFingerprint,
                     importedClientLinks: 0,
                     importedClientLinkFingerprint: emptyFingerprint,
                     runtimeClientLinks: 0,
@@ -1685,6 +1699,77 @@ test(
                   }
                 } finally {
                   await setQuoUsage(originalQuoUsage);
+                }
+
+                const { rows: chatRows } = await admin.query(
+                  "SELECT kind, legacy_key, payload FROM crm_communications.records WHERE company_id = $1 AND kind IN ('conversation', 'message')",
+                  [scope.companyId],
+                );
+                const conversation = chatRows.find(
+                  ({ kind }) => kind === 'conversation',
+                );
+                const message = chatRows.find(({ kind }) => kind === 'message');
+                const setChatRecord = ({ kind, legacy_key, payload }) =>
+                  admin.query(
+                    'UPDATE crm_communications.records SET payload = $4 WHERE company_id = $1 AND kind = $2 AND legacy_key = $3',
+                    [scope.companyId, kind, legacy_key, payload],
+                  );
+                try {
+                  await setChatRecord({
+                    ...message,
+                    payload: {
+                      ...message.payload,
+                      payload: {
+                        ...message.payload.payload,
+                        content: 'Changed content',
+                      },
+                    },
+                  });
+                  await summary(ownerToken).expect(200, own);
+
+                  for (const [original, payload] of [
+                    [
+                      message,
+                      {
+                        ...message.payload,
+                        conversation_id: 'different:thréad',
+                      },
+                    ],
+                    [
+                      conversation,
+                      {
+                        ...conversation.payload,
+                        payload: {
+                          ...conversation.payload.payload,
+                          contactId: 'different-contact',
+                        },
+                      },
+                    ],
+                    [
+                      conversation,
+                      {
+                        ...conversation.payload,
+                        payload: {
+                          ...conversation.payload.payload,
+                          contactId: null,
+                        },
+                      },
+                    ],
+                  ]) {
+                    await setChatRecord({ ...original, payload });
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: ['communications.chatRoutingFingerprint'],
+                      },
+                    );
+                    await setChatRecord(original);
+                  }
+                } finally {
+                  await setChatRecord(message);
+                  await setChatRecord(conversation);
                 }
 
                 const updateImportedLink = (contactId) =>
