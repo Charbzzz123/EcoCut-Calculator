@@ -44,6 +44,7 @@ const fields = {
   communications: {
     conversations: 'count',
     messages: 'count',
+    chatRoutingFingerprint: 'sha256',
     importedClientLinks: 'count',
     importedClientLinkFingerprint: 'sha256',
     runtimeClientLinks: 'count',
