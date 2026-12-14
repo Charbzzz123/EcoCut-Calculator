@@ -201,6 +201,8 @@ The held Broadcast dispatch fingerprint compares archived campaign IDs by compan
 
 The Communications summary compares imported Quo usage by month. It returns the number of monthly records and a fingerprint covering month keys and the stored request, success, failure, and rate-limit counts. This check detects changes that preserve the month count or overall request total. It uses the verified archive and PostgreSQL records without calling Quo.
 
+The Communications chat routing fingerprint compares stored message-to-conversation and conversation-to-Quo-contact links. It catches moved links even when conversation and message counts stay the same. Message content and other display fields fall outside this check. The response returns the fingerprint without the underlying IDs.
+
 ### Compare a company snapshot before cutover
 
 Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.
