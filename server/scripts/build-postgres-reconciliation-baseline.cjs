@@ -256,6 +256,9 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
   const entries = readEntriesSnapshot(archive);
   const crew = readCrewSnapshot(archive);
   const communications = readCommunicationsSnapshot(archive);
+  const importedSuppressions = communications.records.filter(
+    ({ kind }) => kind === 'suppression',
+  );
   const count = (kind) =>
     communications.records.filter((row) => row.kind === kind).length;
 
@@ -308,7 +311,15 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
       importedClientLinks: importedLinks.length,
       importedClientLinkFingerprint: fingerprintRows(importedLinks),
       runtimeClientLinks: 0,
-      importedSuppressions: count('suppression'),
+      importedSuppressions: importedSuppressions.length,
+      importedSuppressionFingerprint: fingerprintRows(
+        orderById(
+          importedSuppressions.map(({ legacy_key, payload }) => ({
+            id: legacy_key,
+            record: payload.record,
+          })),
+        ).map(({ id, record }) => [id, record.channel, record.value]),
+      ),
       runtimeSuppressions: 0,
       heldDispatches: communications.held.length,
       importRecorded: true,

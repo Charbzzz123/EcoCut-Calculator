@@ -46,6 +46,14 @@ const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
 const emptyFingerprint = createHash('sha256').digest('hex');
+const suppressionValue = 'suppress@example.test';
+const importedSuppressionFingerprint = createHash('sha256')
+  .update(
+    [JSON.stringify(['email', suppressionValue]), 'email', suppressionValue]
+      .map((value) => Buffer.from(value).toString('hex'))
+      .join(':'),
+  )
+  .digest('hex');
 const importedClientDirectoryFingerprint = createHash('sha256')
   .update(
     [
@@ -1217,6 +1225,7 @@ test(
                     importedClientLinkFingerprint: importedLinkFingerprint,
                     runtimeClientLinks: 0,
                     importedSuppressions: 1,
+                    importedSuppressionFingerprint,
                     runtimeSuppressions: 0,
                     heldDispatches: 1,
                     importRecorded: true,
@@ -1271,6 +1280,7 @@ test(
                     importedClientLinkFingerprint: emptyFingerprint,
                     runtimeClientLinks: 0,
                     importedSuppressions: 0,
+                    importedSuppressionFingerprint: emptyFingerprint,
                     runtimeSuppressions: 0,
                     heldDispatches: 0,
                     importRecorded: false,
@@ -1539,6 +1549,60 @@ test(
                   );
                   await setHours('1.25', '2026-01-04', 'job');
                 }
+                const suppressionKey = JSON.stringify([
+                  'email',
+                  suppressionValue,
+                ]);
+                const {
+                  rows: [{ payload: originalSuppression }],
+                } = await admin.query(
+                  "SELECT payload FROM crm_communications.records WHERE company_id = $1 AND kind = 'suppression' AND legacy_key = $2",
+                  [scope.companyId, suppressionKey],
+                );
+                const setSuppressionRecord = (record) =>
+                  admin.query(
+                    "UPDATE crm_communications.records SET payload = $3 WHERE company_id = $1 AND kind = 'suppression' AND legacy_key = $2",
+                    [
+                      scope.companyId,
+                      suppressionKey,
+                      { ...originalSuppression, record },
+                    ],
+                  );
+                try {
+                  await setSuppressionRecord({
+                    ...originalSuppression.record,
+                    reason: 'updated reason',
+                  });
+                  const reasonChanged = await summary(ownerToken).expect(200);
+                  assert.equal(
+                    compareReconciliation(baseline, reasonChanged.body).status,
+                    'matched',
+                  );
+
+                  for (const change of [
+                    { channel: 'sms' },
+                    { value: 'replacement@example.test' },
+                    { value: null },
+                  ]) {
+                    await setSuppressionRecord({
+                      ...originalSuppression.record,
+                      ...change,
+                    });
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: [
+                          'communications.importedSuppressionFingerprint',
+                        ],
+                      },
+                    );
+                  }
+                } finally {
+                  await setSuppressionRecord(originalSuppression.record);
+                }
+
                 const updateImportedLink = (contactId) =>
                   admin.query(
                     `UPDATE crm_communications.records

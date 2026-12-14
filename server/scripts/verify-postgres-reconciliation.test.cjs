@@ -59,6 +59,7 @@ function fixture() {
       importedClientLinkFingerprint: 'b'.repeat(64),
       runtimeClientLinks: 0,
       importedSuppressions: 1,
+      importedSuppressionFingerprint: '2'.repeat(64),
       runtimeSuppressions: 0,
       heldDispatches: 1,
       importRecorded: true,

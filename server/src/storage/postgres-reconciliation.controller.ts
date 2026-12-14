@@ -60,6 +60,7 @@ interface ReconciliationSummary {
     importedClientLinkFingerprint: string;
     runtimeClientLinks: number;
     importedSuppressions: number;
+    importedSuppressionFingerprint: string;
     runtimeSuppressions: number;
     heldDispatches: number;
     importRecorded: boolean;
@@ -326,6 +327,17 @@ export class PostgresReconciliationController {
                   SELECT count(*) FROM crm_communications.chat_client_links WHERE company_id = $1
                 ),
                 'importedSuppressions', count(*) FILTER (WHERE kind = 'suppression'),
+                'importedSuppressionFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
+                  concat_ws(':',
+                    encode(convert_to(legacy_key, 'UTF8'), 'hex'),
+                    CASE WHEN jsonb_typeof(payload #> '{record,channel}') = 'string'
+                      THEN encode(convert_to(payload #>> '{record,channel}', 'UTF8'), 'hex')
+                      ELSE '-' END,
+                    CASE WHEN jsonb_typeof(payload #> '{record,value}') = 'string'
+                      THEN encode(convert_to(payload #>> '{record,value}', 'UTF8'), 'hex')
+                      ELSE '-' END
+                  ), chr(10) ORDER BY legacy_key COLLATE "C"
+                ) FILTER (WHERE kind = 'suppression'), ''), 'UTF8')), 'hex'),
                 'runtimeSuppressions', (
                   SELECT count(*) FROM crm_communications.runtime_suppressions WHERE company_id = $1
                 ),
