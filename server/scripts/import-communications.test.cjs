@@ -46,6 +46,13 @@ const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
 const emptyFingerprint = createHash('sha256').digest('hex');
+const importedAssignmentFingerprint = createHash('sha256')
+  .update(
+    ['assignment', 'job']
+      .map((value) => Buffer.from(value).toString('hex'))
+      .join(':'),
+  )
+  .digest('hex');
 const importedBroadcastHistoryFingerprint = createHash('sha256')
   .update(
     [
@@ -816,6 +823,18 @@ test(
           'utf8',
         ),
       );
+      await admin.query(
+        readFileSync(
+          join(
+            __dirname,
+            '..',
+            'postgres',
+            'migrations',
+            '031_read_crew_assignment_reconciliation.sql',
+          ),
+          'utf8',
+        ),
+      );
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -1030,6 +1049,7 @@ test(
                     'crm_entries.jobs',
                     'crm_entries.imports',
                     'crm_crew.roster',
+                    'crm_crew.assignments',
                     'crm_crew.history',
                     'crm_crew.hours',
                     'crm_crew.imports',
@@ -1286,6 +1306,8 @@ test(
                     completedHistory: 0,
                     cancelledHistory: 0,
                     historyFingerprint: importedHistoryFingerprint,
+                    assignments: 1,
+                    assignmentFingerprint: importedAssignmentFingerprint,
                     hourEntries: 1,
                     totalHours: '1.25',
                     hoursFingerprint: importedHoursFingerprint,
@@ -1360,6 +1382,8 @@ test(
                     completedHistory: 0,
                     cancelledHistory: 0,
                     historyFingerprint: emptyFingerprint,
+                    assignments: 0,
+                    assignmentFingerprint: emptyFingerprint,
                     hourEntries: 0,
                     totalHours: '0',
                     hoursFingerprint: emptyFingerprint,
@@ -1548,6 +1572,51 @@ test(
                   }
                 } finally {
                   await setHistory(originalHistory);
+                }
+
+                const outsideScope = await pool.query(
+                  'SELECT id FROM crm_crew.assignments',
+                );
+                assert.deepEqual(outsideScope.rows, []);
+
+                const setAssignmentJob = (jobId) =>
+                  admin.query(
+                    "UPDATE crm_crew.assignments SET job_id = $2 WHERE company_id = $1 AND id = 'assignment'",
+                    [scope.companyId, jobId],
+                  );
+                try {
+                  await setAssignmentJob(null);
+                  const unlink = await summary(ownerToken).expect(200);
+                  assert.deepEqual(
+                    compareReconciliation(baseline, unlink.body),
+                    {
+                      status: 'mismatch',
+                      differences: ['crew.assignmentFingerprint'],
+                    },
+                  );
+
+                  await setAssignmentJob('job');
+                  await admin.query(
+                    "INSERT INTO crm_crew.assignments (company_id, id, job_id) VALUES ($1, 'standalone:é', NULL)",
+                    [scope.companyId],
+                  );
+                  const added = await summary(ownerToken).expect(200);
+                  assert.deepEqual(
+                    compareReconciliation(baseline, added.body),
+                    {
+                      status: 'mismatch',
+                      differences: [
+                        'crew.assignments',
+                        'crew.assignmentFingerprint',
+                      ],
+                    },
+                  );
+                } finally {
+                  await setAssignmentJob('job');
+                  await admin.query(
+                    "DELETE FROM crm_crew.assignments WHERE company_id = $1 AND id = 'standalone:é'",
+                    [scope.companyId],
+                  );
                 }
 
                 const setRoster = (rate, status, name) =>

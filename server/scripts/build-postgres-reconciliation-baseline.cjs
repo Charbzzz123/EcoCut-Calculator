@@ -401,6 +401,10 @@ function buildReconciliationBaseline(archive, companyId, accountKey) {
     crew: {
       ...summarizeCrewRoster(crew.roster),
       ...summarizeCrewHistory(crew.history),
+      assignments: crew.assignments.length,
+      assignmentFingerprint: fingerprintRows(
+        orderById(crew.assignments).map(({ id, job_id }) => [id, job_id]),
+      ),
       ...summarizeCrewHours(crew.hours),
       importRecorded: true,
     },
