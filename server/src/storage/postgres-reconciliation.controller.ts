@@ -57,6 +57,9 @@ interface ReconciliationSummary {
     conversations: number;
     messages: number;
     chatRoutingFingerprint: string;
+    importedReadMarkers: number;
+    importedReadMarkerFingerprint: string;
+    runtimeReadMarkers: number;
     importedClientLinks: number;
     importedClientLinkFingerprint: string;
     runtimeClientLinks: number;
@@ -337,6 +340,19 @@ export class PostgresReconciliationController {
                     END
                   ), chr(10) ORDER BY kind COLLATE "C", legacy_key COLLATE "C"
                 ) FILTER (WHERE kind IN ('conversation', 'message')), ''), 'UTF8')), 'hex'),
+                'importedReadMarkers', count(*) FILTER (WHERE kind = 'read_marker'),
+                'importedReadMarkerFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
+                  concat_ws(':',
+                    encode(convert_to(legacy_key, 'UTF8'), 'hex'),
+                    CASE WHEN jsonb_typeof(payload->'conversation_id') = 'string'
+                      THEN encode(convert_to(payload->>'conversation_id', 'UTF8'), 'hex') ELSE '-' END,
+                    CASE WHEN jsonb_typeof(payload->'last_read_at') = 'string'
+                      THEN encode(convert_to(payload->>'last_read_at', 'UTF8'), 'hex') ELSE '-' END
+                  ), chr(10) ORDER BY legacy_key COLLATE "C"
+                ) FILTER (WHERE kind = 'read_marker'), ''), 'UTF8')), 'hex'),
+                'runtimeReadMarkers', (
+                  SELECT count(*) FROM crm_communications.chat_read_markers WHERE company_id = $1
+                ),
                 'importedClientLinks', count(*) FILTER (WHERE kind = 'client_link'),
                 'importedClientLinkFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
                   concat_ws(':',
@@ -386,7 +402,7 @@ export class PostgresReconciliationController {
                 ) FILTER (WHERE kind = 'monthly_usage'), ''), 'UTF8')), 'hex')
               )
               FROM crm_communications.records
-              WHERE company_id = $1 AND kind IN ('conversation', 'message', 'client_link', 'suppression', 'monthly_usage')
+              WHERE company_id = $1 AND kind IN ('conversation', 'message', 'read_marker', 'client_link', 'suppression', 'monthly_usage')
             )
           ) AS summary FROM address_counters CROSS JOIN client_directory CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN job_summary CROSS JOIN crew_roster CROSS JOIN held_dispatches`,
           [companyId],
