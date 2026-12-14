@@ -46,6 +46,23 @@ const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
 const emptyFingerprint = createHash('sha256').digest('hex');
+const importedBroadcastHistoryFingerprint = createHash('sha256')
+  .update(
+    [
+      ['campaign', 'campaign', 'campaign', 'scheduled', 'both'],
+      ['campaign_audit', '1', 'campaign', 'scheduled', null],
+      ['campaign_event', '1', 'campaign', 'queued', null],
+    ]
+      .map((row) =>
+        row
+          .map((value) =>
+            value === null ? '-' : Buffer.from(value).toString('hex'),
+          )
+          .join(':'),
+      )
+      .join('\n'),
+  )
+  .digest('hex');
 const importedQuoContactIndexFingerprint = createHash('sha256')
   .update(
     [
@@ -1296,6 +1313,11 @@ test(
                     runtimeSuppressions: 0,
                     heldDispatches: 1,
                     heldDispatchFingerprint: heldFingerprint('campaign'),
+                    importedBroadcastCampaigns: 1,
+                    importedBroadcastAuditRecords: 1,
+                    importedBroadcastDeliveryEvents: 1,
+                    broadcastHistoryFingerprint:
+                      importedBroadcastHistoryFingerprint,
                     quoUsageMonths: 1,
                     quoUsageFingerprint: importedQuoUsageFingerprint,
                     importRecorded: true,
@@ -1364,6 +1386,10 @@ test(
                     runtimeSuppressions: 0,
                     heldDispatches: 0,
                     heldDispatchFingerprint: emptyFingerprint,
+                    importedBroadcastCampaigns: 0,
+                    importedBroadcastAuditRecords: 0,
+                    importedBroadcastDeliveryEvents: 0,
+                    broadcastHistoryFingerprint: emptyFingerprint,
                     quoUsageMonths: 0,
                     quoUsageFingerprint: emptyFingerprint,
                     importRecorded: false,
@@ -2007,6 +2033,65 @@ test(
                   for (const record of contactIndex) {
                     await setIndexPayload(record, record.payload);
                   }
+                }
+
+                const { rows: broadcastHistory } = await admin.query(
+                  "SELECT kind, legacy_key, payload FROM crm_communications.records WHERE company_id = $1 AND kind IN ('campaign', 'campaign_audit', 'campaign_event')",
+                  [scope.companyId],
+                );
+                const setBroadcastRecord = (
+                  { kind, legacy_key, payload },
+                  changes,
+                ) =>
+                  admin.query(
+                    'UPDATE crm_communications.records SET payload = $4 WHERE company_id = $1 AND kind = $2 AND legacy_key = $3',
+                    [
+                      scope.companyId,
+                      kind,
+                      legacy_key,
+                      { ...payload, record: { ...payload.record, ...changes } },
+                    ],
+                  );
+                const campaign = broadcastHistory.find(
+                  ({ kind }) => kind === 'campaign',
+                );
+                const auditRecord = broadcastHistory.find(
+                  ({ kind }) => kind === 'campaign_audit',
+                );
+                const deliveryEvent = broadcastHistory.find(
+                  ({ kind }) => kind === 'campaign_event',
+                );
+                try {
+                  await setBroadcastRecord(deliveryEvent, {
+                    recipient: 'synthetic@example.test',
+                    reason: 'changed detail',
+                  });
+                  await summary(ownerToken).expect(200, own);
+
+                  for (const [record, changes] of [
+                    [campaign, { status: 'cancelled' }],
+                    [campaign, { channel: 'sms' }],
+                    [auditRecord, { action: 'approved' }],
+                    [deliveryEvent, { eventType: 'delivered' }],
+                    [deliveryEvent, { channel: 'email' }],
+                    [deliveryEvent, { campaignId: 'different-campaign' }],
+                  ]) {
+                    await setBroadcastRecord(record, changes);
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: [
+                          'communications.broadcastHistoryFingerprint',
+                        ],
+                      },
+                    );
+                    await setBroadcastRecord(record);
+                  }
+                } finally {
+                  for (const record of broadcastHistory)
+                    await setBroadcastRecord(record);
                 }
 
                 const updateImportedLink = (contactId) =>

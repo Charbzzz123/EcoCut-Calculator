@@ -74,6 +74,10 @@ interface ReconciliationSummary {
     runtimeSuppressions: number;
     heldDispatches: number;
     heldDispatchFingerprint: string;
+    importedBroadcastCampaigns: number;
+    importedBroadcastAuditRecords: number;
+    importedBroadcastDeliveryEvents: number;
+    broadcastHistoryFingerprint: string;
     quoUsageMonths: number;
     quoUsageFingerprint: string;
     importRecorded: boolean;
@@ -415,6 +419,29 @@ export class PostgresReconciliationController {
                 'importRecorded', EXISTS (SELECT 1 FROM crm_communications.imports WHERE company_id = $1),
                 'heldDispatches', held_dispatches.total,
                 'heldDispatchFingerprint', held_dispatches.fingerprint,
+                'importedBroadcastCampaigns', count(*) FILTER (WHERE kind = 'campaign'),
+                'importedBroadcastAuditRecords', count(*) FILTER (WHERE kind = 'campaign_audit'),
+                'importedBroadcastDeliveryEvents', count(*) FILTER (WHERE kind = 'campaign_event'),
+                'broadcastHistoryFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
+                  concat_ws(':',
+                    encode(convert_to(kind, 'UTF8'), 'hex'),
+                    encode(convert_to(legacy_key, 'UTF8'), 'hex'),
+                    CASE WHEN jsonb_typeof(payload #> '{record,campaignId}') = 'string'
+                      THEN encode(convert_to(payload #>> '{record,campaignId}', 'UTF8'), 'hex') ELSE '-' END,
+                    CASE
+                      WHEN kind = 'campaign' AND jsonb_typeof(payload #> '{record,status}') = 'string'
+                        THEN encode(convert_to(payload #>> '{record,status}', 'UTF8'), 'hex')
+                      WHEN kind = 'campaign_audit' AND jsonb_typeof(payload #> '{record,action}') = 'string'
+                        THEN encode(convert_to(payload #>> '{record,action}', 'UTF8'), 'hex')
+                      WHEN kind = 'campaign_event' AND jsonb_typeof(payload #> '{record,eventType}') = 'string'
+                        THEN encode(convert_to(payload #>> '{record,eventType}', 'UTF8'), 'hex')
+                      ELSE '-'
+                    END,
+                    CASE WHEN kind IN ('campaign', 'campaign_event')
+                        AND jsonb_typeof(payload #> '{record,channel}') = 'string'
+                      THEN encode(convert_to(payload #>> '{record,channel}', 'UTF8'), 'hex') ELSE '-' END
+                  ), chr(10) ORDER BY kind COLLATE "C", legacy_key COLLATE "C"
+                ) FILTER (WHERE kind IN ('campaign', 'campaign_audit', 'campaign_event')), ''), 'UTF8')), 'hex'),
                 'quoUsageMonths', count(*) FILTER (WHERE kind = 'monthly_usage'),
                 'quoUsageFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
                   concat_ws(':',
@@ -433,7 +460,7 @@ export class PostgresReconciliationController {
                 ) FILTER (WHERE kind = 'monthly_usage'), ''), 'UTF8')), 'hex')
               )
               FROM crm_communications.records
-              WHERE company_id = $1 AND kind IN ('conversation', 'message', 'read_marker', 'cursor', 'webhook_event', 'contact', 'phone_lookup', 'client_link', 'suppression', 'monthly_usage')
+              WHERE company_id = $1 AND kind IN ('conversation', 'message', 'read_marker', 'cursor', 'webhook_event', 'contact', 'phone_lookup', 'client_link', 'suppression', 'campaign', 'campaign_audit', 'campaign_event', 'monthly_usage')
             )
           ) AS summary FROM address_counters CROSS JOIN client_directory CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN job_summary CROSS JOIN crew_roster CROSS JOIN held_dispatches`,
           [companyId],
