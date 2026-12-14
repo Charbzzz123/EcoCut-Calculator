@@ -52,6 +52,8 @@ const fields = {
     runtimeSuppressions: 'count',
     heldDispatches: 'count',
     heldDispatchFingerprint: 'sha256',
+    quoUsageMonths: 'count',
+    quoUsageFingerprint: 'sha256',
     importRecorded: 'boolean',
   },
 };

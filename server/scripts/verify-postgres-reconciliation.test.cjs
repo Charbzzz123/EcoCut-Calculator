@@ -62,6 +62,8 @@ function fixture() {
       importedSuppressionFingerprint: '2'.repeat(64),
       runtimeSuppressions: 0,
       heldDispatches: 1,
+      quoUsageMonths: 1,
+      quoUsageFingerprint: '4'.repeat(64),
       heldDispatchFingerprint: '3'.repeat(64),
       importRecorded: true,
     },
