@@ -60,6 +60,9 @@ interface ReconciliationSummary {
     importedReadMarkers: number;
     importedReadMarkerFingerprint: string;
     runtimeReadMarkers: number;
+    importedSyncCursors: number;
+    importedWebhookEvents: number;
+    chatSyncFingerprint: string;
     importedClientLinks: number;
     importedClientLinkFingerprint: string;
     runtimeClientLinks: number;
@@ -353,6 +356,16 @@ export class PostgresReconciliationController {
                 'runtimeReadMarkers', (
                   SELECT count(*) FROM crm_communications.chat_read_markers WHERE company_id = $1
                 ),
+                'importedSyncCursors', count(*) FILTER (WHERE kind = 'cursor'),
+                'importedWebhookEvents', count(*) FILTER (WHERE kind = 'webhook_event'),
+                'chatSyncFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
+                  concat_ws(':',
+                    encode(convert_to(kind, 'UTF8'), 'hex'),
+                    encode(convert_to(legacy_key, 'UTF8'), 'hex'),
+                    CASE WHEN kind = 'cursor' AND jsonb_typeof(payload->'cursor_value') = 'string'
+                      THEN encode(convert_to(payload->>'cursor_value', 'UTF8'), 'hex') ELSE '-' END
+                  ), chr(10) ORDER BY kind COLLATE "C", legacy_key COLLATE "C"
+                ) FILTER (WHERE kind IN ('cursor', 'webhook_event')), ''), 'UTF8')), 'hex'),
                 'importedClientLinks', count(*) FILTER (WHERE kind = 'client_link'),
                 'importedClientLinkFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
                   concat_ws(':',
@@ -402,7 +415,7 @@ export class PostgresReconciliationController {
                 ) FILTER (WHERE kind = 'monthly_usage'), ''), 'UTF8')), 'hex')
               )
               FROM crm_communications.records
-              WHERE company_id = $1 AND kind IN ('conversation', 'message', 'read_marker', 'client_link', 'suppression', 'monthly_usage')
+              WHERE company_id = $1 AND kind IN ('conversation', 'message', 'read_marker', 'cursor', 'webhook_event', 'client_link', 'suppression', 'monthly_usage')
             )
           ) AS summary FROM address_counters CROSS JOIN client_directory CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN job_summary CROSS JOIN crew_roster CROSS JOIN held_dispatches`,
           [companyId],

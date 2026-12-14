@@ -205,6 +205,8 @@ The Communications chat routing fingerprint compares stored message-to-conversat
 
 The Communications summary fingerprints imported read markers by conversation key, stored conversation ID, and exact last-read text. It detects a changed read position even when marker counts match. PostgreSQL runtime markers have a separate count, expected to be zero for a fresh import. The response contains counts and a fingerprint without individual read positions.
 
+The Communications summary counts imported sync cursors and webhook event IDs separately. Its sync fingerprint compares cursor keys and exact stored checkpoint values, along with webhook event IDs used for deduplication. It excludes event bodies and provider calls. The comparison can detect a changed checkpoint or event ID when the counts match.
+
 ### Compare a company snapshot before cutover
 
 Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.

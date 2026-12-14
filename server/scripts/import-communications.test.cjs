@@ -46,6 +46,22 @@ const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
 const emptyFingerprint = createHash('sha256').digest('hex');
+const importedChatSyncFingerprint = createHash('sha256')
+  .update(
+    [
+      ['cursor', 'messages', 'cursor-position'],
+      ['webhook_event', 'event-one', null],
+    ]
+      .map((row) =>
+        row
+          .map((value) =>
+            value === null ? '-' : Buffer.from(value).toString('hex'),
+          )
+          .join(':'),
+      )
+      .join('\n'),
+  )
+  .digest('hex');
 const importedReadMarkerFingerprint = createHash('sha256')
   .update(
     ['thread', 'thread', '2026-01-03T10:00:00Z']
@@ -1253,6 +1269,9 @@ test(
                     importedReadMarkers: 1,
                     importedReadMarkerFingerprint,
                     runtimeReadMarkers: 0,
+                    importedSyncCursors: 1,
+                    importedWebhookEvents: 1,
+                    chatSyncFingerprint: importedChatSyncFingerprint,
                     importedClientLinks: 1,
                     importedClientLinkFingerprint: importedLinkFingerprint,
                     runtimeClientLinks: 0,
@@ -1315,6 +1334,9 @@ test(
                     importedReadMarkers: 0,
                     importedReadMarkerFingerprint: emptyFingerprint,
                     runtimeReadMarkers: 0,
+                    importedSyncCursors: 0,
+                    importedWebhookEvents: 0,
+                    chatSyncFingerprint: emptyFingerprint,
                     importedClientLinks: 0,
                     importedClientLinkFingerprint: emptyFingerprint,
                     runtimeClientLinks: 0,
@@ -1845,6 +1867,77 @@ test(
                   await admin.query(
                     'DELETE FROM crm_communications.chat_read_markers WHERE company_id = $1 AND conversation_id = $2',
                     [scope.companyId, markerKey],
+                  );
+                }
+
+                const {
+                  rows: [{ payload: originalCursor }],
+                } = await admin.query(
+                  "SELECT payload FROM crm_communications.records WHERE company_id = $1 AND kind = 'cursor' AND legacy_key = 'messages'",
+                  [scope.companyId],
+                );
+                const setCursor = (value) =>
+                  admin.query(
+                    "UPDATE crm_communications.records SET payload = $2 WHERE company_id = $1 AND kind = 'cursor' AND legacy_key = 'messages'",
+                    [
+                      scope.companyId,
+                      { ...originalCursor, cursor_value: value },
+                    ],
+                  );
+                const assertSyncDrift = async () => {
+                  const changed = await summary(ownerToken).expect(200);
+                  assert.deepEqual(
+                    compareReconciliation(baseline, changed.body),
+                    {
+                      status: 'mismatch',
+                      differences: ['communications.chatSyncFingerprint'],
+                    },
+                  );
+                };
+                try {
+                  for (const cursor of ['replacement:chëckpoint', '', null]) {
+                    await setCursor(cursor);
+                    await assertSyncDrift();
+                  }
+                } finally {
+                  await setCursor(originalCursor.cursor_value);
+                }
+
+                const eventKey = 'event-one';
+                const replacementEventKey = 'replacement:evënt';
+                const {
+                  rows: [{ payload: originalEvent }],
+                } = await admin.query(
+                  "SELECT payload FROM crm_communications.records WHERE company_id = $1 AND kind = 'webhook_event' AND legacy_key = $2",
+                  [scope.companyId, eventKey],
+                );
+                try {
+                  await admin.query(
+                    "UPDATE crm_communications.records SET payload = $3 WHERE company_id = $1 AND kind = 'webhook_event' AND legacy_key = $2",
+                    [
+                      scope.companyId,
+                      eventKey,
+                      {
+                        ...originalEvent,
+                        payload: { synthetic: 'changed content' },
+                      },
+                    ],
+                  );
+                  await summary(ownerToken).expect(200, own);
+                  await admin.query(
+                    "UPDATE crm_communications.records SET legacy_key = $3 WHERE company_id = $1 AND kind = 'webhook_event' AND legacy_key = $2",
+                    [scope.companyId, eventKey, replacementEventKey],
+                  );
+                  await assertSyncDrift();
+                } finally {
+                  await admin.query(
+                    "UPDATE crm_communications.records SET legacy_key = $2, payload = $4 WHERE company_id = $1 AND kind = 'webhook_event' AND legacy_key IN ($2, $3)",
+                    [
+                      scope.companyId,
+                      eventKey,
+                      replacementEventKey,
+                      originalEvent,
+                    ],
                   );
                 }
 
