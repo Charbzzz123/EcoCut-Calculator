@@ -46,6 +46,18 @@ const addressAccountKey = 'google-test';
 const counterFingerprint = (lines) =>
   createHash('sha256').update(lines).digest('hex');
 const emptyFingerprint = createHash('sha256').digest('hex');
+const importedQuoContactIndexFingerprint = createHash('sha256')
+  .update(
+    [
+      ['contact', 'contact', 'active'],
+      ['phone_lookup', '+15550101000', 'contact'],
+    ]
+      .map((row) =>
+        row.map((value) => Buffer.from(value).toString('hex')).join(':'),
+      )
+      .join('\n'),
+  )
+  .digest('hex');
 const importedChatSyncFingerprint = createHash('sha256')
   .update(
     [
@@ -1272,6 +1284,10 @@ test(
                     importedSyncCursors: 1,
                     importedWebhookEvents: 1,
                     chatSyncFingerprint: importedChatSyncFingerprint,
+                    importedQuoContacts: 1,
+                    importedQuoPhoneLookups: 1,
+                    quoContactIndexFingerprint:
+                      importedQuoContactIndexFingerprint,
                     importedClientLinks: 1,
                     importedClientLinkFingerprint: importedLinkFingerprint,
                     runtimeClientLinks: 0,
@@ -1337,6 +1353,9 @@ test(
                     importedSyncCursors: 0,
                     importedWebhookEvents: 0,
                     chatSyncFingerprint: emptyFingerprint,
+                    importedQuoContacts: 0,
+                    importedQuoPhoneLookups: 0,
+                    quoContactIndexFingerprint: emptyFingerprint,
                     importedClientLinks: 0,
                     importedClientLinkFingerprint: emptyFingerprint,
                     runtimeClientLinks: 0,
@@ -1939,6 +1958,55 @@ test(
                       originalEvent,
                     ],
                   );
+                }
+
+                const { rows: contactIndex } = await admin.query(
+                  "SELECT kind, legacy_key, payload FROM crm_communications.records WHERE company_id = $1 AND kind IN ('contact', 'phone_lookup')",
+                  [scope.companyId],
+                );
+                const indexedContact = contactIndex.find(
+                  ({ kind }) => kind === 'contact',
+                );
+                const phoneLookup = contactIndex.find(
+                  ({ kind }) => kind === 'phone_lookup',
+                );
+                const setIndexPayload = ({ kind, legacy_key }, payload) =>
+                  admin.query(
+                    'UPDATE crm_communications.records SET payload = $4 WHERE company_id = $1 AND kind = $2 AND legacy_key = $3',
+                    [scope.companyId, kind, legacy_key, payload],
+                  );
+                try {
+                  await setIndexPayload(indexedContact, {
+                    ...indexedContact.payload,
+                    last_seen_at: archiveDate,
+                  });
+                  await summary(ownerToken).expect(200, own);
+
+                  for (const [record, change] of [
+                    [indexedContact, { stale_at: archiveDate }],
+                    [phoneLookup, { contact_id: 'replacement:contáct' }],
+                    [phoneLookup, { contact_id: null }],
+                  ]) {
+                    await setIndexPayload(record, {
+                      ...record.payload,
+                      ...change,
+                    });
+                    const changed = await summary(ownerToken).expect(200);
+                    assert.deepEqual(
+                      compareReconciliation(baseline, changed.body),
+                      {
+                        status: 'mismatch',
+                        differences: [
+                          'communications.quoContactIndexFingerprint',
+                        ],
+                      },
+                    );
+                    await setIndexPayload(record, record.payload);
+                  }
+                } finally {
+                  for (const record of contactIndex) {
+                    await setIndexPayload(record, record.payload);
+                  }
                 }
 
                 const updateImportedLink = (contactId) =>
