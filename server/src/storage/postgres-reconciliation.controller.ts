@@ -48,6 +48,8 @@ interface ReconciliationSummary {
     completedHistory: number;
     cancelledHistory: number;
     historyFingerprint: string;
+    assignments: number;
+    assignmentFingerprint: string;
     hourEntries: number;
     totalHours: string;
     hoursFingerprint: string;
@@ -246,6 +248,15 @@ export class PostgresReconciliationController {
                      ), chr(10) ORDER BY id COLLATE "C"
                    ), ''), 'UTF8')), 'hex') AS fingerprint
             FROM crm_crew.roster WHERE company_id = $1
+          ), crew_assignments AS (
+            SELECT count(id) AS total,
+                   encode(sha256(convert_to(COALESCE(string_agg(
+                     concat_ws(':',
+                       encode(convert_to(id, 'UTF8'), 'hex'),
+                       COALESCE(encode(convert_to(job_id, 'UTF8'), 'hex'), '-')
+                     ), chr(10) ORDER BY id COLLATE "C"
+                   ), ''), 'UTF8')), 'hex') AS fingerprint
+            FROM crm_crew.assignments WHERE company_id = $1
           ), history_counts AS (
             SELECT count(*) AS total,
                    count(*) FILTER (WHERE status = 'scheduled') AS scheduled,
@@ -315,6 +326,8 @@ export class PostgresReconciliationController {
                 'completedHistory', history_counts.completed,
                 'cancelledHistory', history_counts.cancelled,
                 'historyFingerprint', history_counts.fingerprint,
+                'assignments', crew_assignments.total,
+                'assignmentFingerprint', crew_assignments.fingerprint,
                 'hourEntries', count(*),
                 'totalHours', COALESCE(sum(hours), 0)::text,
                 'hoursFingerprint', encode(sha256(convert_to(COALESCE(string_agg(
@@ -462,7 +475,7 @@ export class PostgresReconciliationController {
               FROM crm_communications.records
               WHERE company_id = $1 AND kind IN ('conversation', 'message', 'read_marker', 'cursor', 'webhook_event', 'contact', 'phone_lookup', 'client_link', 'suppression', 'campaign', 'campaign_audit', 'campaign_event', 'monthly_usage')
             )
-          ) AS summary FROM address_counters CROSS JOIN client_directory CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN job_summary CROSS JOIN crew_roster CROSS JOIN held_dispatches`,
+          ) AS summary FROM address_counters CROSS JOIN client_directory CROSS JOIN sales CROSS JOIN history_counts CROSS JOIN job_summary CROSS JOIN crew_roster CROSS JOIN crew_assignments CROSS JOIN held_dispatches`,
           [companyId],
         );
         return { companyId: companyId.toLowerCase(), ...rows[0].summary };

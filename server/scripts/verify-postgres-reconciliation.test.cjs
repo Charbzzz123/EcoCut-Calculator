@@ -46,6 +46,8 @@ function fixture() {
       scheduledHistory: 1,
       completedHistory: 0,
       cancelledHistory: 0,
+      assignments: 1,
+      assignmentFingerprint: 'a'.repeat(64),
       historyFingerprint: 'e'.repeat(64),
       hourEntries: 1,
       totalHours: '1.25',
