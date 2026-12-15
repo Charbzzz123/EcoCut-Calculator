@@ -213,6 +213,8 @@ The Communications summary also counts imported Broadcast campaigns, audit recor
 
 Apply [031_read_crew_assignment_reconciliation.sql](../../server/postgres/migrations/031_read_crew_assignment_reconciliation.sql) before using the current summary. The Crew assignment fingerprint covers stored assignment IDs and their linked job IDs, including standalone assignments. It catches changed job links when the count stays the same. The runtime read policy limits the three assignment columns to owners within the selected company.
 
+Use the development route `/communications/chats/postgres/<company UUID>` to rehearse the existing Chats inbox, search and thread views against the synthetic PostgreSQL API. Sign in through `/auth/test` first with the owner account for the chosen company. The rehearsal is read-only and omits provider controls and legacy client lookups.
+
 ### Compare a company snapshot before cutover
 
 Generate `expected.json` from a verified four-store SQLite backup for one company with one dedicated Google address account. Pass the company UUID and Google address account key from the approved source mapping. The command derives counts, lifecycle breakdowns and exact crew hours from the backup, expects the import ledgers to be present, and sets new PostgreSQL opt-outs to zero. Generate a new baseline from the original verified archive if an earlier baseline lacks the new comparison fields. Use it before enabling runtime writes. Prepare a separate approved baseline for shared accounts, multiple accounts, or intentional target changes.
