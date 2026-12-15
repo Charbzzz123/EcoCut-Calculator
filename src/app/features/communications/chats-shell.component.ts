@@ -1,4 +1,4 @@
-﻿import { CommonModule } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import {
   AfterViewChecked,
   ChangeDetectionStrategy,
@@ -7,6 +7,7 @@ import {
   OnInit,
   ViewChild,
   inject,
+  input,
 } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -30,12 +31,18 @@ import { ChatsFacade } from './chats.facade.js';
 export class ChatsShellComponent implements OnInit, AfterViewChecked {
   @ViewChild('threadMessages') private threadMessages?: ElementRef<HTMLElement>;
 
+  readonly postgresCompanyId = input<string | null>(null);
   protected readonly facade = inject(ChatsFacade);
   protected readonly headingId = 'chats-heading';
   private lastThreadScrollKey = '';
 
   ngOnInit(): void {
-    void this.facade.init();
+    const companyId = this.postgresCompanyId();
+    if (companyId === null) {
+      void this.facade.init();
+    } else {
+      void this.facade.initPostgres(companyId);
+    }
   }
 
   ngAfterViewChecked(): void {

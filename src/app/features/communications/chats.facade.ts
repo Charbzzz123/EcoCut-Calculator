@@ -1,6 +1,8 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, Injector, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FormControl } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AuthProofService } from '../auth/auth-proof.service.js';
 import type {
   ChatConversationSummary,
   ChatMessageView,
@@ -22,6 +24,9 @@ export class ChatsFacade {
   private readonly api = inject(ChatsApiService);
   private readonly entries = inject(EntryRepositoryService);
   private readonly route = inject(ActivatedRoute);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  private postgresCompanyId: string | null = null;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly searchControl = new FormControl('', { nonNullable: true });
@@ -108,9 +113,19 @@ export class ChatsFacade {
   /* c8 ignore stop */
 
   async init(): Promise<void> {
-    this.searchControl.valueChanges.subscribe((query) => this.scheduleSearch(query));
+    this.searchControl.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((query) => this.scheduleSearch(query));
+    this.destroyRef.onDestroy(() => {
+      if (this.searchTimer) clearTimeout(this.searchTimer);
+    });
     await Promise.all([this.refreshHealth(), this.loadConversations()]);
     await this.openRequestedClientThread();
+  }
+
+  async initPostgres(companyId: string): Promise<void> {
+    this.postgresCompanyId = companyId;
+    await this.init();
   }
 
   async refresh(): Promise<void> {
@@ -118,7 +133,7 @@ export class ChatsFacade {
   }
 
   async syncChats(): Promise<void> {
-    if (this.syncStateSignal() === 'syncing') {
+    if (this.postgresCompanyId !== null || this.syncStateSignal() === 'syncing') {
       return;
     }
 
@@ -150,9 +165,7 @@ export class ChatsFacade {
     const offset = this.conversationsSignal().length;
     const query = this.searchControl.value.trim();
     try {
-      const result = query
-        ? await this.api.searchConversations({ query, limit: CONVERSATION_LIMIT, offset })
-        : await this.api.listConversations({ limit: CONVERSATION_LIMIT, offset });
+      const result = await this.readInbox(query, offset);
       this.conversationsSignal.update((items) => [...items, ...result.items]);
       this.conversationTotalSignal.set(result.total);
       this.conversationsStateSignal.set('ready');
@@ -165,6 +178,7 @@ export class ChatsFacade {
   }
 
   async refreshHealth(): Promise<void> {
+    if (this.postgresCompanyId !== null) return;
     try {
       this.healthSignal.set(await this.api.getHealth());
     } catch {
@@ -176,9 +190,7 @@ export class ChatsFacade {
     this.conversationsStateSignal.set('loading');
     this.errorSignal.set(null);
     try {
-      const result = query.trim()
-        ? await this.api.searchConversations({ query: query.trim(), limit: CONVERSATION_LIMIT })
-        : await this.api.listConversations({ limit: CONVERSATION_LIMIT });
+      const result = await this.readInbox(query.trim());
       this.conversationsSignal.set(result.items);
       this.conversationTotalSignal.set(result.total);
       this.conversationsStateSignal.set('ready');
@@ -196,6 +208,18 @@ export class ChatsFacade {
     }
   }
 
+  private readInbox(query: string, offset?: number) {
+    const options = { limit: CONVERSATION_LIMIT, ...(offset === undefined ? {} : { offset }) };
+    if (this.postgresCompanyId !== null) {
+      return this.injector
+        .get(AuthProofService)
+        .listChatConversations(this.postgresCompanyId, { ...options, query });
+    }
+    return query
+      ? this.api.searchConversations({ ...options, query })
+      : this.api.listConversations(options);
+  }
+
   async selectConversation(conversationId: string): Promise<void> {
     this.selectedConversationIdSignal.set(conversationId);
     this.threadStateSignal.set('loading');
@@ -203,11 +227,21 @@ export class ChatsFacade {
     const selectedConversation = this.conversationsSignal().find(
       (conversation) => conversation.conversationId === conversationId,
     );
-    await this.loadSelectedClientContext(selectedConversation?.linkedClientId ?? null);
+    if (this.postgresCompanyId === null) {
+      await this.loadSelectedClientContext(selectedConversation?.linkedClientId ?? null);
+    }
     try {
-      const result = await this.api.listMessages(conversationId, { limit: MESSAGE_LIMIT });
+      const result =
+        this.postgresCompanyId === null
+          ? await this.api.listMessages(conversationId, { limit: MESSAGE_LIMIT })
+          : await this.injector
+              .get(AuthProofService)
+              .listChatMessages(this.postgresCompanyId, conversationId, MESSAGE_LIMIT);
+      if (this.destroyRef.destroyed || this.selectedConversationIdSignal() !== conversationId)
+        return;
       this.messagesSignal.set(this.sortMessagesAscending(result.items));
       this.threadStateSignal.set('ready');
+      if (this.postgresCompanyId !== null) return;
       await this.api.markConversationRead(conversationId);
       this.conversationsSignal.update((conversations) =>
         conversations.map((conversation) =>
@@ -264,6 +298,7 @@ export class ChatsFacade {
   }
 
   private async openRequestedClientThread(): Promise<void> {
+    if (this.postgresCompanyId !== null) return;
     const clientId = this.route.snapshot.queryParamMap.get('clientId')?.trim();
     if (!clientId) {
       return;

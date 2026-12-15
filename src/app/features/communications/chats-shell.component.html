@@ -1,4 +1,4 @@
-﻿<section class="chats-shell" [attr.aria-labelledby]="headingId">
+<section class="chats-shell" [attr.aria-labelledby]="headingId">
   <article class="chats-hero">
     <app-brand-banner></app-brand-banner>
 
@@ -6,84 +6,94 @@
       <div class="hero-copy">
         <p class="eyebrow">Client conversations</p>
         <h1 [id]="headingId">Chats</h1>
-        <p class="subtitle">
-          Read mirrored Quo conversations in EcoCut. Broadcast is the only place to send customer
-          SMS.
-        </p>
+        @if (postgresCompanyId() !== null) {
+          <p class="subtitle">
+            Read-only PostgreSQL rehearsal using synthetic company chat history.
+          </p>
+          <a routerLink="/auth/test">Sign in with Entra</a>
+        } @else {
+          <p class="subtitle">
+            Read mirrored Quo conversations in EcoCut. Broadcast is the only place to send customer
+            SMS.
+          </p>
+        }
       </div>
       <app-back-chip routerLink="/home" label="Back to dashboard"></app-back-chip>
     </header>
   </article>
 
-  <section class="chats-summary" aria-label="Chats status">
-    <article class="summary-card">
-      <p class="summary-card__label">Provider</p>
-      <p class="summary-card__value">
-        @if (facade.health()?.connected) {
-          Connected
-        } @else if (facade.health()?.configured) {
-          Needs attention
-        } @else {
-          Not configured
-        }
-      </p>
-      <p class="summary-card__hint">
-        {{ facade.health()?.details ?? 'Checking Quo provider status...' }}
-      </p>
-    </article>
-    <article class="summary-card">
-      <p class="summary-card__label">Conversations</p>
-      <p class="summary-card__value">{{ facade.conversationTotal() }}</p>
-      <p class="summary-card__hint">{{ facade.unreadTotal() }} unread message(s).</p>
-    </article>
-    <article class="summary-card">
-      <p class="summary-card__label">Mirror</p>
-      <p class="summary-card__value">{{ facade.health()?.mirror?.messages ?? 0 }}</p>
-      <p class="summary-card__hint">Mirrored message records available for the inbox.</p>
-    </article>
-    <article class="summary-card" aria-label="Quo API usage">
-      <p class="summary-card__label">Quo API requests this month</p>
-      @if (facade.health()?.apiUsage; as usage) {
+  @if (postgresCompanyId() === null) {
+    <section class="chats-summary" aria-label="Chats status">
+      <article class="summary-card">
+        <p class="summary-card__label">Provider</p>
         <p class="summary-card__value">
-          {{ usage.requests | number }}
-          @if (usage.monthlyLimit !== null) {
-            <span class="summary-card__limit">/ {{ usage.monthlyLimit | number }}</span>
+          @if (facade.health()?.connected) {
+            Connected
+          } @else if (facade.health()?.configured) {
+            Needs attention
+          } @else {
+            Not configured
           }
         </p>
         <p class="summary-card__hint">
-          {{ usage.month }} UTC ·
-          {{ facade.health()?.applicationRateLimitPerSecond }} requests/second app limit.
+          {{ facade.health()?.details ?? 'Checking Quo provider status...' }}
         </p>
-      } @else {
-        <p class="summary-card__value">--</p>
-        <p class="summary-card__hint">Usage unavailable.</p>
-      }
-    </article>
-  </section>
+      </article>
+      <article class="summary-card">
+        <p class="summary-card__label">Conversations</p>
+        <p class="summary-card__value">{{ facade.conversationTotal() }}</p>
+        <p class="summary-card__hint">{{ facade.unreadTotal() }} unread message(s).</p>
+      </article>
+      <article class="summary-card">
+        <p class="summary-card__label">Mirror</p>
+        <p class="summary-card__value">{{ facade.health()?.mirror?.messages ?? 0 }}</p>
+        <p class="summary-card__hint">Mirrored message records available for the inbox.</p>
+      </article>
+      <article class="summary-card" aria-label="Quo API usage">
+        <p class="summary-card__label">Quo API requests this month</p>
+        @if (facade.health()?.apiUsage; as usage) {
+          <p class="summary-card__value">
+            {{ usage.requests | number }}
+            @if (usage.monthlyLimit !== null) {
+              <span class="summary-card__limit">/ {{ usage.monthlyLimit | number }}</span>
+            }
+          </p>
+          <p class="summary-card__hint">
+            {{ usage.month }} UTC ·
+            {{ facade.health()?.applicationRateLimitPerSecond }} requests/second app limit.
+          </p>
+        } @else {
+          <p class="summary-card__value">--</p>
+          <p class="summary-card__hint">Usage unavailable.</p>
+        }
+      </article>
+    </section>
 
-  @if (facade.health()?.apiUsage; as usage) {
-    <p class="summary-card__hint">
-      This counter tracks API requests, not money. Quo API SMS credits are used only by Broadcast.
-    </p>
-    @if (usage.paused) {
-      <p class="state-banner state-banner--warning" role="alert">
-        Quo API calls are paused at the monthly request cap. Cached chat history is still available.
+    @if (facade.health()?.apiUsage; as usage) {
+      <p class="summary-card__hint">
+        This counter tracks API requests, not money. Quo API SMS credits are used only by Broadcast.
       </p>
-    } @else if (usage.configurationError) {
-      <p class="state-banner state-banner--error" role="alert">{{ usage.configurationError }}</p>
-    } @else if (usage.warningLevel === 'limit-reached') {
-      <p class="state-banner state-banner--warning" role="status">
-        Monthly request cap reached. Calls continue because automatic pause is off.
-      </p>
-    } @else if (usage.warningLevel === 'near-limit' || usage.warningLevel === 'approaching') {
-      <p class="state-banner state-banner--warning" role="status">
-        Quo API usage reached {{ usage.percentUsed }}% of this month’s configured request cap.
-      </p>
-    } @else if (usage.warningLevel === 'unconfigured') {
-      <p class="state-banner state-banner--info" role="status">
-        Requests are counted. Set QUO_API_MONTHLY_REQUEST_LIMIT to enable cap warnings and optional
-        automatic pause.
-      </p>
+      @if (usage.paused) {
+        <p class="state-banner state-banner--warning" role="alert">
+          Quo API calls are paused at the monthly request cap. Cached chat history is still
+          available.
+        </p>
+      } @else if (usage.configurationError) {
+        <p class="state-banner state-banner--error" role="alert">{{ usage.configurationError }}</p>
+      } @else if (usage.warningLevel === 'limit-reached') {
+        <p class="state-banner state-banner--warning" role="status">
+          Monthly request cap reached. Calls continue because automatic pause is off.
+        </p>
+      } @else if (usage.warningLevel === 'near-limit' || usage.warningLevel === 'approaching') {
+        <p class="state-banner state-banner--warning" role="status">
+          Quo API usage reached {{ usage.percentUsed }}% of this month’s configured request cap.
+        </p>
+      } @else if (usage.warningLevel === 'unconfigured') {
+        <p class="state-banner state-banner--info" role="status">
+          Requests are counted. Set QUO_API_MONTHLY_REQUEST_LIMIT to enable cap warnings and
+          optional automatic pause.
+        </p>
+      }
     }
   }
 
@@ -106,18 +116,20 @@
           <h2>Conversations</h2>
         </div>
         <div class="panel-actions">
-          <button
-            type="button"
-            class="refresh-btn refresh-btn--primary"
-            [disabled]="facade.syncState() === 'syncing'"
-            (click)="syncChats()"
-          >
-            @if (facade.syncState() === 'syncing') {
-              Syncing...
-            } @else {
-              Sync Quo chats
-            }
-          </button>
+          @if (postgresCompanyId() === null) {
+            <button
+              type="button"
+              class="refresh-btn refresh-btn--primary"
+              [disabled]="facade.syncState() === 'syncing'"
+              (click)="syncChats()"
+            >
+              @if (facade.syncState() === 'syncing') {
+                Syncing...
+              } @else {
+                Sync Quo chats
+              }
+            </button>
+          }
           <button type="button" class="refresh-btn" (click)="facade.refresh()">Refresh</button>
         </div>
       </header>
@@ -148,15 +160,17 @@
       } @else if (!facade.conversations().length) {
         <div class="empty-state empty-state--actionable">
           <p>No mirrored Quo conversations yet.</p>
-          <p>Run a sync to import existing Quo conversation history into EcoCut.</p>
-          <button
-            type="button"
-            class="refresh-btn refresh-btn--primary"
-            [disabled]="facade.syncState() === 'syncing'"
-            (click)="syncChats()"
-          >
-            Sync Quo chats
-          </button>
+          @if (postgresCompanyId() === null) {
+            <p>Run a sync to import existing Quo conversation history into EcoCut.</p>
+            <button
+              type="button"
+              class="refresh-btn refresh-btn--primary"
+              [disabled]="facade.syncState() === 'syncing'"
+              (click)="syncChats()"
+            >
+              Sync Quo chats
+            </button>
+          }
         </div>
       } @else {
         <div class="conversation-list__items">
