@@ -231,7 +231,7 @@ $expected = Join-Path (Get-Location) 'expected.json'
 npm.cmd run baseline:reconciliation --prefix server -- --backup $backup --company '<approved company UUID>' --account '<approved Google account key>' --one-dedicated-address-account --output $expected
 ```
 
-Review the generated values against the source mapping and import reports. The command refuses to overwrite an existing baseline file. Capture the owner API response as `actual.json` for the same company while writes and provider work are paused.
+Review the generated values against the source mapping and import reports. The command refuses to overwrite an existing baseline file. Capture the owner API response for the same company while writes and provider work are paused. In a development build, sign in as the test owner at `/auth/test` and open `/storage/postgres/<company UUID>/reconciliation` against the synthetic PostgreSQL API. Review the displayed import evidence and totals, then choose **Download report (JSON)** to save the full response, including exact decimal strings and fingerprints. Move the downloaded file to a private location and use its path as `$actual` below.
 
 From the repository root, run:
 
