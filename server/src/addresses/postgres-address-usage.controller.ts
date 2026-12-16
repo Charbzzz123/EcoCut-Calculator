@@ -1,10 +1,16 @@
 import {
+  BadRequestException,
+  Body,
   Controller,
   Get,
+  Header,
   Headers,
+  HttpCode,
   Inject,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
+  Post,
   Query,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -13,6 +19,11 @@ import { EntraTokenVerifier } from '../auth/entra-token-verifier.js';
 import { withOwnerCompanyTransaction } from '../postgres/company-transaction';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import { parseUtcMonthQuery } from '../postgres/utc-month-query';
+import { readAddressUsageCaps } from './address-usage-caps';
+import {
+  findPostgresAddressAccount,
+  reservePostgresAddressRequest,
+} from './postgres-addresses.repository';
 
 @Controller('addresses/postgres/companies/:companyId')
 export class PostgresAddressUsageController {
@@ -20,6 +31,71 @@ export class PostgresAddressUsageController {
     private readonly verifier: EntraTokenVerifier,
     @Inject(SYNTHETIC_POSTGRES_POOL) private readonly pool: Pool | null,
   ) {}
+
+  @Post('accounts/:accountKey/reservations')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async reserve(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('accountKey') accountKey: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(accountKey)) {
+      throw new BadRequestException(
+        'Provide a registered address account key.',
+      );
+    }
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      Array.isArray(body) ||
+      Object.keys(body).length !== 1 ||
+      !('metric' in body)
+    ) {
+      throw new BadRequestException('Provide only the address usage metric.');
+    }
+    const { metric } = body;
+    if (
+      metric !== 'autocomplete_requests' &&
+      metric !== 'place_details_requests'
+    ) {
+      throw new BadRequestException(
+        'Provide a supported address usage metric.',
+      );
+    }
+
+    const caps = readAddressUsageCaps();
+    const cap =
+      metric === 'autocomplete_requests'
+        ? caps.autocompleteRequests
+        : caps.placeDetailsRequests;
+    return withOwnerCompanyTransaction(
+      this.pool,
+      { ...identity, companyId },
+      'write',
+      async (db) => {
+        const accountId = await findPostgresAddressAccount(
+          db,
+          companyId,
+          accountKey,
+        );
+        if (!accountId)
+          throw new NotFoundException('Address usage account unavailable.');
+        const monthKey = parseUtcMonthQuery(undefined);
+        const reserved = await reservePostgresAddressRequest(
+          db,
+          accountId,
+          monthKey,
+          metric,
+          cap,
+        );
+        return { monthKey, metric, reserved };
+      },
+    );
+  }
 
   @Get('usage')
   async usage(

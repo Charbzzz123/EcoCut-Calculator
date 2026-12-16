@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { safeErrorCode } from '../logging/safe-error-code';
+import { readAddressUsageCaps } from './address-usage-caps';
 import {
   AddressesUsageRepository,
   type AddressUsageStore,
@@ -7,7 +8,6 @@ import {
 import type {
   AddressSuggestResponse,
   AddressSuggestion,
-  AddressUsageCaps,
   AddressUsageCounts,
   AddressUsageSnapshot,
   AddressValidateRequest,
@@ -363,17 +363,13 @@ export class AddressesService {
   ): Promise<AddressUsageSnapshot> {
     const countsByMetric =
       await this.usageRepository.getMonthlyCounts(monthKey);
-    const capsByMetricName = this.readMetricCapsByMetricName();
 
     const counts: AddressUsageCounts = {
       autocompleteRequests: countsByMetric.autocomplete_requests,
       placeDetailsRequests: countsByMetric.place_details_requests,
     };
 
-    const caps: AddressUsageCaps = {
-      autocompleteRequests: capsByMetricName.autocompleteRequests.cap,
-      placeDetailsRequests: capsByMetricName.placeDetailsRequests.cap,
-    };
+    const caps = readAddressUsageCaps();
 
     const percentages = [
       this.computePercentage(
@@ -405,40 +401,6 @@ export class AddressesService {
       return 100;
     }
     return Math.min(100, (used / cap) * 100);
-  }
-
-  private readMetricCapsByMetricName(): {
-    readonly autocompleteRequests: {
-      readonly metric: 'autocomplete_requests';
-      readonly cap: number;
-    };
-    readonly placeDetailsRequests: {
-      readonly metric: 'place_details_requests';
-      readonly cap: number;
-    };
-  } {
-    return {
-      autocompleteRequests: {
-        metric: 'autocomplete_requests',
-        cap: this.readPositiveIntEnv('ADDRESS_AUTOCOMPLETE_CAP_MONTHLY', 1000),
-      },
-      placeDetailsRequests: {
-        metric: 'place_details_requests',
-        cap: this.readPositiveIntEnv('ADDRESS_DETAILS_CAP_MONTHLY', 1000),
-      },
-    };
-  }
-
-  private readPositiveIntEnv(name: string, fallback: number): number {
-    const raw = process.env[name]?.trim();
-    if (!raw) {
-      return fallback;
-    }
-    const parsed = Number.parseInt(raw, 10);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      return fallback;
-    }
-    return parsed;
   }
 
   private currentMonthKey(): string {
