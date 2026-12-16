@@ -192,6 +192,32 @@ export function findPostgresClientMatch(
   });
 }
 
+async function readClientSummary(
+  client: PoolClient,
+  companyId: string,
+  clientId: string,
+) {
+  const { rows } = await client.query<ClientRow>(
+    `SELECT client.id, client.contact, totals.*
+     FROM crm_entries.clients AS client
+     ${clientRollup}
+     WHERE client.company_id = $1 AND client.id = $2`,
+    [companyId, clientId],
+  );
+  if (!rows[0]) throw new NotFoundException();
+  return toClientSummary(rows[0]);
+}
+
+export function readPostgresClientSummary(
+  pool: Pool,
+  scope: CompanyScope,
+  clientId: string,
+) {
+  return withOwnerCompanyTransaction(pool, scope, 'read', (client) =>
+    readClientSummary(client, scope.companyId, clientId),
+  );
+}
+
 export function readPostgresClient(
   pool: Pool,
   scope: CompanyScope,
@@ -199,22 +225,14 @@ export function readPostgresClient(
   page: PageQuery,
 ) {
   return withOwnerCompanyTransaction(pool, scope, 'read', async (client) => {
-    const summary = await client.query<ClientRow>(
-      `SELECT client.id, client.contact, totals.*
-       FROM crm_entries.clients AS client
-       ${clientRollup}
-       WHERE client.company_id = $1 AND client.id = $2`,
-      [scope.companyId, clientId],
-    );
-    if (!summary.rows[0]) throw new NotFoundException();
-
+    const summary = await readClientSummary(client, scope.companyId, clientId);
     const history = await readClientHistory(
       client,
       scope.companyId,
       clientId,
       page,
     );
-    return { ...toClientSummary(summary.rows[0]), ...history };
+    return { ...summary, ...history };
   });
 }
 

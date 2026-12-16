@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Headers,
   HttpCode,
   Inject,
@@ -27,6 +28,7 @@ import {
   findPostgresClientMatch,
   listPostgresClients,
   readPostgresClient,
+  readPostgresClientSummary,
 } from './postgres-clients';
 
 const clientIdPattern = /^[a-f0-9]{64}$/;
@@ -96,6 +98,25 @@ export class PostgresClientsController {
       { ...identity, companyId },
       clientId,
       parseClientContactPatch(body),
+    );
+  }
+
+  @Get(':clientId/summary')
+  @Header('Cache-Control', 'no-store')
+  async summary(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('clientId') clientId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    if (!clientIdPattern.test(clientId)) {
+      throw new BadRequestException('Invalid client ID.');
+    }
+    return readPostgresClientSummary(
+      this.pool,
+      { ...identity, companyId },
+      clientId,
     );
   }
 

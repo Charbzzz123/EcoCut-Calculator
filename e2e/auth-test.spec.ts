@@ -71,9 +71,35 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
   const legacyRequests: string[] = [];
   const readRequests: unknown[] = [];
   let readSaved = false;
+  let clientSummaryAvailable = true;
+  const clientId = 'a'.repeat(64);
   await page.route('**/api/communications/chats/**', async (route) => {
     legacyRequests.push(route.request().url());
     await route.abort();
+  });
+  await page.route('**/api/entries/clients/**', async (route) => {
+    legacyRequests.push(route.request().url());
+    await route.abort();
+  });
+  await page.route('**/api/clients/postgres/companies/*/*/summary', async (route) => {
+    expect(route.request().headers()['authorization']).toBe('Bearer synthetic-playwright-token');
+    expect(new URL(route.request().url()).pathname).toBe(
+      `/api/clients/postgres/companies/${companyId}/${clientId}/summary`,
+    );
+    if (!clientSummaryAvailable) {
+      await route.fulfill({ status: 404, json: {} });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        clientId,
+        fullName: 'Synthetic Linked Client',
+        address: 'Example Site',
+        jobsCount: 2,
+        lastJobDate: '2026-01-02T12:00:00Z',
+        nextJobDate: null,
+      },
+    });
   });
   await page.route('**/api/communications/postgres/companies/*/chats/**', async (route) => {
     const request = route.request();
@@ -128,7 +154,7 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
         : [
             {
               conversationId,
-              linkedClientId: 'postgres-client',
+              linkedClientId: clientId,
               displayName: 'PostgreSQL fixture',
               participantPhone: null,
               lastMessageAt: null,
@@ -148,6 +174,10 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
   await page.getByRole('button', { name: /PostgreSQL fixture/ }).click();
   await expect(page.getByText('Synthetic PostgreSQL message')).toBeVisible();
   expect(readRequests).toEqual([]);
+  await expect(page.getByRole('region', { name: 'Linked client context' })).toContainText(
+    'Synthetic Linked Client',
+  );
+  await expect(page.getByRole('link', { name: 'Open client book' })).toHaveCount(0);
   const markRead = page.getByRole('button', { name: 'Mark viewed messages as read' });
   const thread = page.getByRole('button', { name: /PostgreSQL fixture/ });
   await expect(thread.locator('.unread-pill')).toHaveText('2');
@@ -164,6 +194,12 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
   await expect(page.getByText('Synthetic PostgreSQL message')).toHaveCount(0);
   await search.fill('PostgreSQL');
   await expect(page.getByRole('button', { name: /PostgreSQL fixture/ })).toBeVisible();
+
+  clientSummaryAvailable = false;
+  await thread.click();
+  await expect(page.getByText('Linked client details are unavailable.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Linked client context' })).toHaveCount(0);
+  await expect(page.getByText('Synthetic PostgreSQL message')).toBeVisible();
 
   await page.goto(`/communications/chats/postgres/${deniedCompanyId}`);
   await expect(page.getByRole('alert')).toContainText('Unable to load chat conversations');

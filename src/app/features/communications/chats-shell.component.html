@@ -258,8 +258,14 @@
                 </dd>
               </div>
             </dl>
-            <a class="client-context__link" routerLink="/clients">Open client book</a>
+            @if (postgresCompanyId() === null) {
+              <a class="client-context__link" routerLink="/clients">Open client book</a>
+            }
           </section>
+        } @else if (facade.clientContextUnavailable()) {
+          <p class="state-banner state-banner--warning" role="status">
+            Linked client details are unavailable.
+          </p>
         }
 
         @if (facade.threadState() === 'loading') {
