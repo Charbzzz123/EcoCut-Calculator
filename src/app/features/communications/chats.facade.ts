@@ -10,7 +10,7 @@ import type {
   SyncChatsResult,
 } from '@shared/domain/communications/chats-api.service.js';
 import { ChatsApiService } from '@shared/domain/communications/chats-api.service.js';
-import type { ClientDetail } from '@shared/domain/entry/entry-repository.service.js';
+import type { ClientSummary } from '@shared/domain/entry/entry-repository.service.js';
 import { EntryRepositoryService } from '@shared/domain/entry/entry-repository.service.js';
 
 export type ChatsLoadState = 'idle' | 'loading' | 'ready' | 'error';
@@ -27,6 +27,7 @@ export class ChatsFacade {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private postgresCompanyId: string | null = null;
+  private threadRequest = 0;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly searchControl = new FormControl('', { nonNullable: true });
@@ -40,7 +41,8 @@ export class ChatsFacade {
   private readonly conversationsStateSignal = signal<ChatsLoadState>('idle');
   private readonly threadStateSignal = signal<ChatsLoadState>('idle');
   private readonly syncStateSignal = signal<ChatSyncState>('idle');
-  private readonly selectedClientContextSignal = signal<ClientDetail | null>(null);
+  private readonly selectedClientContextSignal = signal<ClientSummary | null>(null);
+  private readonly clientContextUnavailableSignal = signal(false);
   private readonly loadingMoreConversationsSignal = signal(false);
   private readonly lastSyncResultSignal = signal<SyncChatsResult | null>(null);
   private readonly errorSignal = signal<string | null>(null);
@@ -57,6 +59,7 @@ export class ChatsFacade {
   readonly threadState = this.threadStateSignal.asReadonly();
   readonly syncState = this.syncStateSignal.asReadonly();
   readonly selectedClientContext = this.selectedClientContextSignal.asReadonly();
+  readonly clientContextUnavailable = this.clientContextUnavailableSignal.asReadonly();
   readonly loadingMoreConversations = this.loadingMoreConversationsSignal.asReadonly();
   readonly lastSyncResult = this.lastSyncResultSignal.asReadonly();
   readonly error = this.errorSignal.asReadonly();
@@ -234,16 +237,21 @@ export class ChatsFacade {
   }
 
   async selectConversation(conversationId: string): Promise<void> {
+    const request = ++this.threadRequest;
     this.selectedConversationIdSignal.set(conversationId);
+    this.selectedClientContextSignal.set(null);
+    this.clientContextUnavailableSignal.set(false);
     this.readMarkerErrorSignal.set(null);
     this.threadStateSignal.set('loading');
     this.errorSignal.set(null);
     const selectedConversation = this.conversationsSignal().find(
       (conversation) => conversation.conversationId === conversationId,
     );
-    if (this.postgresCompanyId === null) {
-      await this.loadSelectedClientContext(selectedConversation?.linkedClientId ?? null);
-    }
+    const clientContext = this.loadSelectedClientContext(
+      selectedConversation?.linkedClientId ?? null,
+      request,
+    );
+    if (this.postgresCompanyId === null) await clientContext;
     try {
       const result =
         this.postgresCompanyId === null
@@ -251,8 +259,7 @@ export class ChatsFacade {
           : await this.injector
               .get(AuthProofService)
               .listChatMessages(this.postgresCompanyId, conversationId, MESSAGE_LIMIT);
-      if (this.destroyRef.destroyed || this.selectedConversationIdSignal() !== conversationId)
-        return;
+      if (!this.isCurrentThread(request)) return;
       this.messagesSignal.set(this.sortMessagesAscending(result.items));
       this.threadStateSignal.set('ready');
       if (this.postgresCompanyId !== null) return;
@@ -265,6 +272,7 @@ export class ChatsFacade {
         ),
       );
     } catch {
+      if (!this.isCurrentThread(request)) return;
       this.threadStateSignal.set('error');
       this.errorSignal.set('Unable to load this conversation right now.');
     }
@@ -320,6 +328,8 @@ export class ChatsFacade {
   }
 
   clearThread(): void {
+    this.threadRequest += 1;
+    this.clientContextUnavailableSignal.set(false);
     this.selectedConversationIdSignal.set(null);
     this.messagesSignal.set([]);
     this.selectedClientContextSignal.set(null);
@@ -391,16 +401,24 @@ export class ChatsFacade {
     }
   }
 
-  private async loadSelectedClientContext(clientId: string | null): Promise<void> {
-    if (!clientId) {
-      this.selectedClientContextSignal.set(null);
-      return;
-    }
+  private isCurrentThread(request: number): boolean {
+    return !this.destroyRef.destroyed && this.threadRequest === request;
+  }
 
+  private async loadSelectedClientContext(clientId: string | null, request: number): Promise<void> {
+    if (!clientId) return;
+
+    const companyId = this.postgresCompanyId;
     try {
-      this.selectedClientContextSignal.set(await this.entries.getClientDetail(clientId));
+      const client =
+        companyId === null
+          ? await this.entries.getClientDetail(clientId)
+          : await this.injector.get(AuthProofService).getChatClientSummary(companyId, clientId);
+      if (this.isCurrentThread(request)) this.selectedClientContextSignal.set(client);
     } catch {
-      this.selectedClientContextSignal.set(null);
+      if (companyId !== null && this.isCurrentThread(request)) {
+        this.clientContextUnavailableSignal.set(true);
+      }
     }
   }
 }

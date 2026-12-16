@@ -3505,6 +3505,23 @@ test(
               'SELECT id FROM crm_entries.clients WHERE company_id = $1 AND legacy_key = $2',
               [scope.companyId, clientEmail],
             );
+            const linkedClientId = conversations.body.items[0].linkedClientId;
+            const linkedSummary = (token, companyId = scope.companyId) => {
+              const call = request(app.getHttpServer()).get(
+                `/clients/postgres/companies/${companyId}/${linkedClientId}/summary`,
+              );
+              return token ? call.auth(token, { type: 'bearer' }) : call;
+            };
+            const context = await linkedSummary(ownerToken)
+              .expect('Cache-Control', 'no-store')
+              .expect(200);
+            assert.equal(context.body.clientId, importedClient.rows[0].id);
+            assert.equal(context.body.fullName, 'Synthetic Client');
+            assert.equal(context.body.jobsCount, 1);
+            assert.equal(Object.hasOwn(context.body, 'history'), false);
+            await linkedSummary().expect(401);
+            await linkedSummary(ownerToken, otherCompanyId).expect(403);
+
             assert.deepEqual(conversations.body, {
               items: [
                 {

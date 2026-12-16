@@ -6,6 +6,7 @@ import type {
   ChatConversationListResult,
   ChatMessageListResult,
 } from '@shared/domain/communications/chats-api.service.js';
+import type { ClientSummary } from '@shared/domain/entry/entry-repository.service.js';
 import { environment } from '../../../environments/environment';
 
 export interface AuthProofResult {
@@ -70,6 +71,14 @@ export class AuthProofService {
       this.authorizedGet<ChatMessageListResult>(
         `/communications/postgres/companies/${encodeURIComponent(companyId)}/chats/conversations/${encodeURIComponent(conversationId)}/messages`,
         new HttpParams().set('limit', limit),
+      ),
+    );
+  }
+
+  getChatClientSummary(companyId: string, clientId: string): Promise<ClientSummary> {
+    return firstValueFrom(
+      this.authorizedGet<ClientSummary>(
+        `/clients/postgres/companies/${encodeURIComponent(companyId)}/${encodeURIComponent(clientId)}/summary`,
       ),
     );
   }
