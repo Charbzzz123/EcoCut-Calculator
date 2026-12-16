@@ -3118,6 +3118,207 @@ test(
               },
             );
             await workflow.test(
+              'reserves address attempts through verified company ownership',
+              async (fixture) => {
+                const cutKey = 'google-reserve-cut';
+                const airKey = 'google-reserve-air';
+                const groupKey = 'reserve-shared-http';
+                const metric = 'autocomplete_requests';
+                const reserve = (
+                  token,
+                  companyId = scope.companyId,
+                  accountKey = cutKey,
+                ) => {
+                  const call = request(app.getHttpServer())
+                    .post(
+                      `/addresses/postgres/companies/${companyId}/accounts/${encodeURIComponent(accountKey)}/reservations`,
+                    )
+                    .set('x-operator-role', 'owner');
+                  return token ? call.auth(token, { type: 'bearer' }) : call;
+                };
+                const usage = (companyId) =>
+                  request(app.getHttpServer())
+                    .get(`/addresses/postgres/companies/${companyId}/usage`)
+                    .auth(ownerToken, { type: 'bearer' });
+                const provider = fixture.mock.method(
+                  global,
+                  'fetch',
+                  async () => {
+                    throw new Error(
+                      'The reservation rehearsal must never call a provider.',
+                    );
+                  },
+                );
+                for (const [name, value] of Object.entries({
+                  ADDRESS_AUTOCOMPLETE_CAP_MONTHLY: '100',
+                  ADDRESS_DETAILS_CAP_MONTHLY: '1',
+                })) {
+                  const previous = process.env[name];
+                  process.env[name] = value;
+                  fixture.after(() => {
+                    if (previous === undefined) delete process.env[name];
+                    else process.env[name] = previous;
+                  });
+                }
+                try {
+                  await admin.query(
+                    'INSERT INTO crm_usage.address_quota_groups VALUES ($1, 3, 5)',
+                    [groupKey],
+                  );
+                  await admin.query(
+                    `INSERT INTO crm_usage.address_accounts (company_id, provider, account_key, quota_group_key)
+                     VALUES ($1, 'google', $2, $5), ($3, 'google', $4, $5)`,
+                    [scope.companyId, cutKey, otherCompanyId, airKey, groupKey],
+                  );
+                  await reserve().send({ metric }).expect(401);
+                  await reserve(wrongAudienceToken)
+                    .send({ metric })
+                    .expect(401);
+                  await reserve(unknownToken).send({ metric }).expect(403);
+                  await reserve(ownerToken, otherCompanyId, airKey)
+                    .send({ metric })
+                    .expect(403);
+                  await reserve(ownerToken, scope.companyId, airKey)
+                    .send({ metric })
+                    .expect(404);
+                  await reserve(ownerToken, scope.companyId, 'bogus')
+                    .send({ metric })
+                    .expect(404);
+                  await reserve(ownerToken, scope.companyId, 'bad key')
+                    .send({ metric })
+                    .expect(400);
+                  for (const bad of [
+                    {},
+                    [],
+                    { metric: 'other' },
+                    { metric, cap: 999 },
+                    { metric, month: '2026-01' },
+                  ]) {
+                    await reserve(ownerToken).send(bad).expect(400);
+                  }
+                  await admin.query(
+                    "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'employee')",
+                    [otherCompanyId, ownerId],
+                  );
+                  await reserve(ownerToken, otherCompanyId, airKey)
+                    .send({ metric })
+                    .expect(403);
+                  await admin.query(
+                    "UPDATE crm_access.memberships SET role = 'owner' WHERE company_id = $1 AND user_id = $2",
+                    [otherCompanyId, ownerId],
+                  );
+
+                  const first = await reserve(ownerToken)
+                    .send({ metric })
+                    .expect('Cache-Control', 'no-store')
+                    .expect(200);
+                  const { monthKey } = first.body;
+                  assert.match(monthKey, /^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/);
+                  assert.deepEqual(first.body, {
+                    monthKey,
+                    metric,
+                    reserved: true,
+                  });
+                  await reserve(ownerToken, otherCompanyId, airKey)
+                    .send({ metric })
+                    .expect(200, { monthKey, metric, reserved: true });
+                  const outcomes = await Promise.all(
+                    Array.from({ length: 8 }, (_, index) =>
+                      (index % 2 === 0
+                        ? reserve(ownerToken)
+                        : reserve(ownerToken, otherCompanyId, airKey)
+                      )
+                        .send({ metric })
+                        .expect(200),
+                    ),
+                  );
+                  assert.equal(
+                    outcomes.filter(({ body }) => body.reserved === true)
+                      .length,
+                    1,
+                  );
+                  assert.ok(
+                    outcomes.every(
+                      ({ body }) =>
+                        body.monthKey === monthKey && body.metric === metric,
+                    ),
+                  );
+                  await reserve(ownerToken)
+                    .send({ metric: 'place_details_requests' })
+                    .expect(200, {
+                      monthKey,
+                      metric: 'place_details_requests',
+                      reserved: true,
+                    });
+                  await reserve(ownerToken)
+                    .send({ metric: 'place_details_requests' })
+                    .expect(200, {
+                      monthKey,
+                      metric: 'place_details_requests',
+                      reserved: false,
+                    });
+
+                  const cut = await usage(scope.companyId)
+                    .query({ month: monthKey })
+                    .expect(200);
+                  const air = await usage(otherCompanyId)
+                    .query({ month: monthKey })
+                    .expect(200);
+                  const cutCounts = cut.body.accounts.find(
+                    ({ accountKey }) => accountKey === cutKey,
+                  ).counts;
+                  const airCounts = air.body.accounts.find(
+                    ({ accountKey }) => accountKey === airKey,
+                  ).counts;
+                  assert.equal(
+                    cutCounts.autocompleteRequests +
+                      airCounts.autocompleteRequests,
+                    3,
+                  );
+                  assert.equal(cutCounts.placeDetailsRequests, 1);
+                  assert.equal(airCounts.placeDetailsRequests, 0);
+                  assert.ok(
+                    cut.body.accounts.every(
+                      ({ accountKey }) => accountKey !== airKey,
+                    ),
+                  );
+                  assert.ok(
+                    air.body.accounts.every(
+                      ({ accountKey }) => accountKey !== cutKey,
+                    ),
+                  );
+
+                  await admin.query(
+                    'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                  await reserve(ownerToken, otherCompanyId, airKey)
+                    .send({ metric: 'place_details_requests' })
+                    .expect(403);
+                  assert.equal(provider.mock.callCount(), 0);
+                } finally {
+                  await admin.query(
+                    `DELETE FROM crm_usage.address_monthly AS usage USING crm_usage.address_accounts AS account
+                     WHERE (usage.company_id, usage.account_id) = (account.company_id, account.id)
+                       AND account.quota_group_key = $1`,
+                    [groupKey],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_usage.address_accounts WHERE quota_group_key = $1',
+                    [groupKey],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_usage.address_quota_groups WHERE group_key = $1',
+                    [groupKey],
+                  );
+                  await admin.query(
+                    'DELETE FROM crm_access.memberships WHERE company_id = $1 AND user_id = $2',
+                    [otherCompanyId, ownerId],
+                  );
+                }
+              },
+            );
+            await workflow.test(
               'reconciles imported suppressions through the owner API',
               async () => {
                 const list = (token, companyId = scope.companyId) => {

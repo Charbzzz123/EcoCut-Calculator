@@ -11,13 +11,42 @@ interface AddressScope {
   accountKey: string;
 }
 
+export async function findPostgresAddressAccount(
+  db: PoolClient,
+  companyId: string,
+  accountKey: string,
+): Promise<string | undefined> {
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT id FROM crm_usage.address_accounts
+     WHERE company_id = $1 AND provider = 'google' AND account_key = $2`,
+    [companyId, accountKey],
+  );
+  return rows[0]?.id;
+}
+
+export async function reservePostgresAddressRequest(
+  db: PoolClient,
+  accountId: string,
+  monthKey: string,
+  metric: AddressUsageMetric,
+  cap: number,
+): Promise<boolean> {
+  if (!Number.isSafeInteger(cap) || cap < 1) {
+    throw new Error(`Invalid monthly cap for ${metric}.`);
+  }
+  const { rows } = await db.query<{ reserved: boolean }>(
+    'SELECT crm_usage.reserve_address_request($1, $2, $3, $4) AS reserved',
+    [accountId, monthKey, metric, cap],
+  );
+  return rows[0].reserved;
+}
+
 export class PostgresAddressesUsageRepository
   implements AddressUsageStore, OnModuleDestroy
 {
   private readonly pool: Pool;
 
-  // This fixed scope is for the local synthetic rehearsal. The authenticated
-  // runtime will obtain the scope from verified company membership per request.
+  // Fixed identity for the legacy address route's local provider rehearsal.
   constructor(
     connectionString: string,
     private readonly scope: AddressScope,
@@ -52,16 +81,9 @@ export class PostgresAddressesUsageRepository
     metric: AddressUsageMetric,
     cap: number,
   ): Promise<boolean> {
-    if (!Number.isSafeInteger(cap) || cap < 1) {
-      throw new Error(`Invalid monthly cap for ${metric}.`);
-    }
-    return this.withAccount(async (client, accountId) => {
-      const { rows } = await client.query<{ reserved: boolean }>(
-        'SELECT crm_usage.reserve_address_request($1, $2, $3, $4) AS reserved',
-        [accountId, monthKey, metric, cap],
-      );
-      return rows[0].reserved;
-    });
+    return this.withAccount((client, accountId) =>
+      reservePostgresAddressRequest(client, accountId, monthKey, metric, cap),
+    );
   }
 
   private async withAccount<T>(
@@ -79,13 +101,13 @@ export class PostgresAddressesUsageRepository
                 set_config('crm.identity_subject', $3, true)`,
         [companyId, issuer, subject],
       );
-      const { rows } = await client.query<{ id: string }>(
-        `SELECT id FROM crm_usage.address_accounts
-         WHERE company_id = $1 AND provider = 'google' AND account_key = $2`,
-        [companyId, accountKey],
+      const accountId = await findPostgresAddressAccount(
+        client,
+        companyId,
+        accountKey,
       );
-      if (!rows[0]) throw new Error('Address usage account unavailable.');
-      const result = await run(client, rows[0].id);
+      if (!accountId) throw new Error('Address usage account unavailable.');
+      const result = await run(client, accountId);
       await client.query('COMMIT');
       return result;
     } catch (error) {
