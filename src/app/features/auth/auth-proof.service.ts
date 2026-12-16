@@ -2,6 +2,10 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { MsalService } from '@azure/msal-angular';
 import { defer, firstValueFrom, switchMap } from 'rxjs';
+import type {
+  ChatConversationListResult,
+  ChatMessageListResult,
+} from '@shared/domain/communications/chats-api.service.js';
 import { environment } from '../../../environments/environment';
 
 export interface AuthProofResult {
@@ -42,12 +46,41 @@ export class AuthProofService {
     );
   }
 
+  listChatConversations(
+    companyId: string,
+    options: { query: string; limit: number; offset?: number },
+  ) {
+    const params = new HttpParams({
+      fromObject: {
+        query: options.query,
+        limit: options.limit,
+        offset: options.offset ?? 0,
+      },
+    });
+    return firstValueFrom(
+      this.authorizedGet<ChatConversationListResult>(
+        `/communications/postgres/companies/${encodeURIComponent(companyId)}/chats/conversations`,
+        params,
+      ),
+    );
+  }
+
+  listChatMessages(companyId: string, conversationId: string, limit: number) {
+    return firstValueFrom(
+      this.authorizedGet<ChatMessageListResult>(
+        `/communications/postgres/companies/${encodeURIComponent(companyId)}/chats/conversations/${encodeURIComponent(conversationId)}/messages`,
+        new HttpParams().set('limit', limit),
+      ),
+    );
+  }
+
   private authorizedGet<T>(path: string, params?: HttpParams) {
-    return defer(() => {
+    return defer(async () => {
       const config = environment.entra;
+      await this.msal.instance.initialize();
       const account = this.msal.instance.getActiveAccount();
       if (!config.enabled || !account) throw new Error('Sign in is required.');
-      return this.msal.acquireTokenSilent({ account, scopes: [config.apiScope] });
+      return firstValueFrom(this.msal.acquireTokenSilent({ account, scopes: [config.apiScope] }));
     }).pipe(
       switchMap(({ accessToken }) =>
         this.http.get<T>(`${environment.apiBaseUrl}${path}`, {

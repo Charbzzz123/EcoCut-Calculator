@@ -62,6 +62,90 @@ async function useSyntheticSession(page: Page) {
   });
 }
 
+test('PostgreSQL Chats uses the selected company for inbox, search and thread reads', async ({
+  page,
+}) => {
+  await useSyntheticSession(page);
+  const companyId = '7244c269-4809-437a-a98f-0cabf53de48e';
+  const deniedCompanyId = '0fb6b461-229f-4b72-ab5a-66db22f39de0';
+  const legacyRequests: string[] = [];
+  await page.route('**/api/communications/chats/**', async (route) => {
+    legacyRequests.push(route.request().url());
+    await route.abort();
+  });
+  await page.route('**/api/communications/postgres/companies/*/chats/**', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    expect(request.headers()['authorization']).toBe('Bearer synthetic-playwright-token');
+    expect(request.method()).toBe('GET');
+    if (url.pathname.includes(deniedCompanyId)) {
+      await route.fulfill({ status: 403, json: {} });
+      return;
+    }
+    expect(url.pathname).toContain(companyId);
+    const conversationId = 'fixture-thread';
+    if (url.pathname.endsWith('/messages')) {
+      expect(url.pathname).toContain(conversationId);
+      await route.fulfill({
+        json: {
+          conversationId,
+          total: 1,
+          limit: 80,
+          offset: 0,
+          items: [
+            {
+              messageId: 'message',
+              conversationId,
+              direction: 'inbound',
+              content: 'Synthetic PostgreSQL message',
+              from: null,
+              to: null,
+              createdAt: null,
+            },
+          ],
+        },
+      });
+      return;
+    }
+    const query = url.searchParams.get('query');
+    const items =
+      query === 'no match'
+        ? []
+        : [
+            {
+              conversationId,
+              linkedClientId: 'postgres-client',
+              displayName: 'PostgreSQL fixture',
+              participantPhone: null,
+              lastMessageAt: null,
+              lastMessagePreview: null,
+              lastMessageDirection: 'inbound',
+              unreadCount: 1,
+            },
+          ];
+    await route.fulfill({ json: { items, total: items.length, limit: 40, offset: 0 } });
+  });
+
+  await page.goto('/auth/test');
+  await expect(page.getByRole('heading', { name: 'Test company bookings' })).toBeVisible();
+  await page.goto(`/communications/chats/postgres/${companyId}`);
+  await expect(page.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sync Quo chats' })).toHaveCount(0);
+  await page.getByRole('button', { name: /PostgreSQL fixture/ }).click();
+  await expect(page.getByText('Synthetic PostgreSQL message')).toBeVisible();
+  const search = page.getByRole('searchbox', { name: 'Search chats' });
+  await search.fill('no match');
+  await expect(page.getByRole('button', { name: /PostgreSQL fixture/ })).toHaveCount(0);
+  await expect(page.getByText('Synthetic PostgreSQL message')).toHaveCount(0);
+  await search.fill('PostgreSQL');
+  await expect(page.getByRole('button', { name: /PostgreSQL fixture/ })).toBeVisible();
+
+  await page.goto(`/communications/chats/postgres/${deniedCompanyId}`);
+  await expect(page.getByRole('alert')).toContainText('Unable to load chat conversations');
+  await expect(page.getByRole('button', { name: /PostgreSQL fixture/ })).toHaveCount(0);
+  expect(legacyRequests).toEqual([]);
+});
+
 test('local Entra sign-in check is clear and limited to the proof endpoint', async ({ page }) => {
   await page.goto('/auth/test');
 

@@ -1,10 +1,7 @@
 import type { Routes } from '@angular/router';
 import { importProvidersFrom } from '@angular/core';
 import { MsalModule } from '@azure/msal-angular';
-import {
-  InteractionType,
-  PublicClientApplication,
-} from '@azure/msal-browser';
+import { InteractionType, PublicClientApplication } from '@azure/msal-browser';
 import { environment } from './environment.development';
 import { AuthProofService } from '../app/features/auth/auth-proof.service';
 
@@ -37,6 +34,19 @@ const authRouteProviders = environment.entra.enabled
   : [];
 
 export const demoRoutes: Routes = [
+  ...(environment.entra.enabled
+    ? [
+        {
+          path: 'communications/chats/postgres/:companyId',
+          providers: authRouteProviders,
+          loadComponent: () =>
+            import('../app/features/communications/postgres-chats-route.component.js').then(
+              (m) => m.PostgresChatsRouteComponent,
+            ),
+          title: 'EcoGrand CRM | PostgreSQL Chats rehearsal',
+        },
+      ]
+    : []),
   {
     path: 'auth/callback',
     redirectTo: 'auth/test',
@@ -45,9 +55,7 @@ export const demoRoutes: Routes = [
     path: 'auth/test',
     providers: authRouteProviders,
     loadComponent: () =>
-      import('../app/features/auth/auth-test.component.js').then(
-        (m) => m.AuthTestComponent,
-      ),
+      import('../app/features/auth/auth-test.component.js').then((m) => m.AuthTestComponent),
     title: 'EcoGrand CRM | Sign-in test',
   },
   {

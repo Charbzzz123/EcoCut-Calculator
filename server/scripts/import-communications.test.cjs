@@ -3498,7 +3498,9 @@ test(
             await chatRequest(wrongAudienceToken).expect(401);
             await chatRequest(unknownToken).expect(403);
             await chatRequest(ownerToken, otherCompanyId).expect(403);
-            const conversations = await chatRequest(ownerToken).expect(200);
+            const conversations = await chatRequest(ownerToken)
+              .expect('Cache-Control', 'no-store')
+              .expect(200);
             const importedClient = await admin.query(
               'SELECT id FROM crm_entries.clients WHERE company_id = $1 AND legacy_key = $2',
               [scope.companyId, clientEmail],
@@ -3924,9 +3926,9 @@ test(
               );
               return token ? call.auth(token, { type: 'bearer' }) : call;
             };
-            await messagesRequest(ownerToken, scope.companyId, 'thread').expect(
-              200,
-              {
+            await messagesRequest(ownerToken, scope.companyId, 'thread')
+              .expect('Cache-Control', 'no-store')
+              .expect(200, {
                 conversationId: 'thread',
                 items: [
                   {
@@ -3942,8 +3944,7 @@ test(
                 total: 1,
                 limit: 30,
                 offset: 0,
-              },
-            );
+              });
             await messagesRequest(
               ownerToken,
               scope.companyId,

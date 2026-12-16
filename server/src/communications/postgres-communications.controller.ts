@@ -82,6 +82,7 @@ export class PostgresCommunicationsController {
   }
 
   @Get('conversations')
+  @Header('Cache-Control', 'no-store')
   async listConversations(
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
@@ -189,6 +190,7 @@ export class PostgresCommunicationsController {
   }
 
   @Get('conversations/:conversationId/messages')
+  @Header('Cache-Control', 'no-store')
   async listMessages(
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
