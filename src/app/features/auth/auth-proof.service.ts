@@ -1,7 +1,7 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { MsalService } from '@azure/msal-angular';
-import { defer, firstValueFrom, switchMap } from 'rxjs';
+import { defer, firstValueFrom, type Observable, switchMap } from 'rxjs';
 import type {
   ChatConversationListResult,
   ChatMessageListResult,
@@ -74,7 +74,22 @@ export class AuthProofService {
     );
   }
 
+  markChatRead(companyId: string, conversationId: string, messageId: string): Promise<void> {
+    const path = `/communications/postgres/companies/${encodeURIComponent(companyId)}/chats/conversations/${encodeURIComponent(conversationId)}/read`;
+    return firstValueFrom(
+      this.authorizedRequest((headers) =>
+        this.http.put<void>(`${environment.apiBaseUrl}${path}`, { messageId }, { headers }),
+      ),
+    );
+  }
+
   private authorizedGet<T>(path: string, params?: HttpParams) {
+    return this.authorizedRequest((headers) =>
+      this.http.get<T>(`${environment.apiBaseUrl}${path}`, { params, headers }),
+    );
+  }
+
+  private authorizedRequest<T>(request: (headers: HttpHeaders) => Observable<T>) {
     return defer(async () => {
       const config = environment.entra;
       await this.msal.instance.initialize();
@@ -83,10 +98,7 @@ export class AuthProofService {
       return firstValueFrom(this.msal.acquireTokenSilent({ account, scopes: [config.apiScope] }));
     }).pipe(
       switchMap(({ accessToken }) =>
-        this.http.get<T>(`${environment.apiBaseUrl}${path}`, {
-          params,
-          headers: new HttpHeaders({ Authorization: `Bearer ${accessToken}` }),
-        }),
+        request(new HttpHeaders({ Authorization: `Bearer ${accessToken}` })),
       ),
     );
   }
