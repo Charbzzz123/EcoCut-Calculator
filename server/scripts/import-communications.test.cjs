@@ -5765,6 +5765,7 @@ test(
                 await search('a'.repeat(257)).expect(400);
                 await read(ownerToken, otherCompanyId)
                   .query({ q: 'Synthetic' })
+                  .expect('Cache-Control', 'no-store')
                   .expect(200, { records: [], nextCursor: null });
                 const filteredFirst = (
                   await search('client').query({ limit: 1 }).expect(200)

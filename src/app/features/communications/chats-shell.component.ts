@@ -17,12 +17,20 @@ import type {
 } from '@shared/domain/communications/chats-api.service.js';
 import { BackChipComponent } from '@shared/ui/back-chip/back-chip.component.js';
 import { BrandBannerComponent } from '@shared/ui/brand-banner/brand-banner.component.js';
+import { PostgresChatClientLinkComponent } from './postgres-chat-client-link.component.js';
 import { ChatsFacade } from './chats.facade.js';
 
 @Component({
   standalone: true,
   selector: 'app-chats-shell',
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, BrandBannerComponent, BackChipComponent],
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    RouterLink,
+    BrandBannerComponent,
+    BackChipComponent,
+    PostgresChatClientLinkComponent,
+  ],
   templateUrl: './chats-shell.component.html',
   styleUrl: './chats-shell.component.scss',
   providers: [ChatsFacade],

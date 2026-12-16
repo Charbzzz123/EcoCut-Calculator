@@ -1,0 +1,39 @@
+<section aria-label="Link a client">
+  <h3>Link a client</h3>
+  <form (submit)="$event.preventDefault(); search()">
+    <label>
+      Search company clients
+      <input type="search" maxlength="256" [formControl]="query" [readOnly]="busy()" />
+    </label>
+    <button type="submit" [disabled]="busy() || !query.value.trim()">Search clients</button>
+  </form>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (results(); as clients) {
+    @if (clients.length === 0) {
+      <p role="status">No matching clients.</p>
+    } @else {
+      <ul>
+        @for (client of clients; track client.clientId) {
+          <li>
+            <button
+              type="button"
+              [disabled]="busy()"
+              [attr.aria-pressed]="selectedClient()?.clientId === client.clientId"
+              (click)="selectedClient.set(client)"
+            >
+              {{ client.fullName }} · {{ client.address }}
+            </button>
+          </li>
+        }
+      </ul>
+      @if (hasMore()) {
+        <p>Refine your search for more specific results.</p>
+      }
+    }
+  }
+  @if (selectedClient(); as client) {
+    <button type="button" [disabled]="busy()" (click)="link()">Link {{ client.fullName }}</button>
+  }
+</section>

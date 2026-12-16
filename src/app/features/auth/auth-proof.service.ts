@@ -106,6 +106,24 @@ export class AuthProofService {
     );
   }
 
+  searchChatClients(companyId: string, query: string) {
+    return firstValueFrom(
+      this.authorizedGet<{ records: ClientSummary[]; nextCursor: string | null }>(
+        `/clients/postgres/companies/${encodeURIComponent(companyId)}`,
+        new HttpParams({ fromObject: { q: query, limit: 20 } }),
+      ),
+    );
+  }
+
+  linkChatClient(companyId: string, conversationId: string, clientId: string): Promise<void> {
+    const path = `/communications/postgres/companies/${encodeURIComponent(companyId)}/chats/conversations/${encodeURIComponent(conversationId)}/client-link`;
+    return firstValueFrom(
+      this.authorizedRequest((headers) =>
+        this.http.put<void>(`${environment.apiBaseUrl}${path}`, { clientId }, { headers }),
+      ),
+    );
+  }
+
   markChatRead(companyId: string, conversationId: string, messageId: string): Promise<void> {
     const path = `/communications/postgres/companies/${encodeURIComponent(companyId)}/chats/conversations/${encodeURIComponent(conversationId)}/read`;
     return firstValueFrom(

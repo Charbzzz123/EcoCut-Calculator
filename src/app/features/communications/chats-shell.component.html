@@ -250,6 +250,18 @@
           </div>
         </header>
 
+        @if (facade.showUnlinked()) {
+          @if (postgresCompanyId(); as companyId) {
+            @for (conversationId of [conversation.conversationId]; track conversationId) {
+              <app-postgres-chat-client-link
+                [companyId]="companyId"
+                [conversationId]="conversationId"
+                (linked)="facade.refresh()"
+              />
+            }
+          }
+        }
+
         @if (facade.selectedClientContext(); as client) {
           <section class="client-context" aria-label="Linked client context">
             <div>
