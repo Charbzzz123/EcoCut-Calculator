@@ -297,6 +297,141 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
   expect(legacyRequests).toEqual([]);
 });
 
+test('PostgreSQL Chats removes only a confirmed, current rehearsal link', async ({ page }) => {
+  await useSyntheticSession(page);
+  const companyId = '7244c269-4809-437a-a98f-0cabf53de48e';
+  const runtimeClient = 'a'.repeat(64);
+  const importedClient = 'b'.repeat(64);
+  const originalRevision = '43378066-ad5c-40a0-89d8-60b781bf0740';
+  const replacementRevision = '10cf8681-9110-408e-aaca-efedf8b2c4cf';
+  let revision = originalRevision;
+  let linked = true;
+  const deletes: string[] = [];
+
+  await page.route('**/api/clients/postgres/companies/*/*/summary', async (route) => {
+    const url = new URL(route.request().url());
+    const clientId = url.pathname.split('/').at(-2);
+    expect(url.pathname).toContain(companyId);
+    await route.fulfill({
+      json: {
+        clientId,
+        fullName: clientId === importedClient ? 'Imported Client' : 'Rehearsal Client',
+        address: 'Example Site',
+        jobsCount: 0,
+        lastJobDate: null,
+        nextJobDate: null,
+      },
+    });
+  });
+
+  await page.route('**/api/communications/postgres/companies/*/chats/**', async (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    expect(pathname).toContain(companyId);
+    expect(request.headers()['authorization']).toBe('Bearer synthetic-playwright-token');
+    if (pathname.endsWith('/client-link')) {
+      const imported = pathname.includes('/imported-thread/');
+      if (request.method() === 'GET') {
+        await route.fulfill({
+          json: imported
+            ? { clientId: importedClient, source: 'imported', revision: null }
+            : { clientId: runtimeClient, source: 'runtime', revision },
+        });
+        return;
+      }
+      expect(request.method()).toBe('DELETE');
+      expect(pathname).toContain('/runtime-thread/');
+      const expectedRevision = request.headers()['if-match'];
+      deletes.push(expectedRevision);
+      if (expectedRevision !== `"${revision}"`) {
+        await route.fulfill({ status: 412, json: {} });
+      } else {
+        linked = false;
+        await route.fulfill({ status: 204 });
+      }
+      return;
+    }
+    expect(request.method()).toBe('GET');
+    if (pathname.endsWith('/messages')) {
+      const conversationId = pathname.split('/').at(-2);
+      await route.fulfill({
+        json: {
+          conversationId,
+          items: [
+            {
+              messageId: 'preserved-message',
+              conversationId,
+              direction: 'inbound',
+              content: 'Message still available',
+              createdAt: '2026-01-04T12:00:00Z',
+            },
+          ],
+          total: 1,
+          limit: 80,
+          offset: 0,
+        },
+      });
+      return;
+    }
+    const runtimeThread = {
+      conversationId: 'runtime-thread',
+      displayName: 'Rehearsal thread',
+      linkedClientId: linked ? runtimeClient : null,
+      unreadCount: 0,
+    };
+    const items = pathname.endsWith('/unlinked')
+      ? linked
+        ? []
+        : [runtimeThread]
+      : [
+          runtimeThread,
+          {
+            conversationId: 'imported-thread',
+            displayName: 'Imported thread',
+            linkedClientId: importedClient,
+            unreadCount: 0,
+          },
+        ];
+    await route.fulfill({ json: { items, total: items.length, limit: 40, offset: 0 } });
+  });
+
+  await page.goto('/auth/test');
+  await expect(page.getByRole('heading', { name: 'Test company bookings' })).toBeVisible();
+  await page.goto(`/communications/chats/postgres/${companyId}`);
+  const review = page.getByRole('button', { name: 'Review client link' });
+  const confirm = page.getByRole('button', { name: 'Confirm unlink' });
+  const clientCard = page.getByRole('region', { name: 'Linked client context' });
+  await page.getByRole('button', { name: /Imported thread/ }).click();
+  await review.click();
+  await expect(page.getByText('Imported client links are protected')).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+
+  await page.getByRole('button', { name: /Rehearsal thread/ }).click();
+  await review.click();
+  await expect(page.getByText('Remove the link to Rehearsal Client?')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(deletes).toEqual([]);
+
+  await review.click();
+  await expect(confirm).toBeVisible();
+  revision = replacementRevision;
+  await confirm.click();
+  await expect(clientCard.getByRole('alert')).toContainText('The client link changed');
+  await expect(confirm).toHaveCount(0);
+  await expect(clientCard).toContainText('Rehearsal Client');
+  expect(deletes).toEqual([`"${originalRevision}"`]);
+
+  await review.click();
+  await confirm.click();
+  await expect(clientCard).toHaveCount(0);
+  await expect(page.getByText('Message still available')).toBeVisible();
+  expect(deletes).toEqual([`"${originalRevision}"`, `"${replacementRevision}"`]);
+  await page.getByRole('button', { name: 'Unlinked chats' }).click();
+  await expect(page.getByRole('button', { name: /Rehearsal thread/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Imported thread/ })).toHaveCount(0);
+});
+
 test('local Entra sign-in check is clear and limited to the proof endpoint', async ({ page }) => {
   await page.goto('/auth/test');
 

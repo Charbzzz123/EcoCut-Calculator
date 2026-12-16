@@ -295,7 +295,18 @@
                 </dd>
               </div>
             </dl>
-            @if (postgresCompanyId() === null) {
+            @if (postgresCompanyId(); as companyId) {
+              @if (conversation.linkedClientId === client.clientId) {
+                @for (conversationId of [conversation.conversationId]; track conversationId) {
+                  <app-postgres-chat-client-unlink
+                    [companyId]="companyId"
+                    [conversationId]="conversationId"
+                    [clientId]="client.clientId"
+                    [clientName]="client.fullName"
+                  />
+                }
+              }
+            } @else {
               <a class="client-context__link" routerLink="/clients">Open client book</a>
             }
           </section>
