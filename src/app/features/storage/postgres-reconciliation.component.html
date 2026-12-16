@@ -1,0 +1,121 @@
+<main>
+  <h1>PostgreSQL reconciliation</h1>
+  @let current = state();
+  @switch (current.kind) {
+    @case ('loading') {
+      <p role="status">Loading the company report…</p>
+    }
+    @case ('error') {
+      <p role="alert" class="workspace-state--error">{{ current.message }}</p>
+      <nav aria-label="Recovery options">
+        <button type="button" (click)="reload.next()">Retry</button>
+        <a routerLink="/auth/test">Test sign-in</a>
+      </nav>
+    }
+    @case ('ready') {
+      @let report = current.report;
+      <p>
+        Company <code>{{ report.companyId }}</code>
+      </p>
+      <p>Download the full report to compare it with the verified backup baseline.</p>
+      <button type="button" (click)="download(report)">Download report (JSON)</button>
+      <div class="stores">
+        <section aria-labelledby="address-usage-heading">
+          <h2 id="address-usage-heading">Address usage</h2>
+          <dl>
+            <div>
+              <dt>Registered accounts</dt>
+              <dd>{{ report.addresses.accounts }}</dd>
+            </div>
+            <div>
+              <dt>Current counter rows</dt>
+              <dd>{{ report.addresses.counterRows }}</dd>
+            </div>
+            <div>
+              <dt>Recorded account imports</dt>
+              <dd>{{ report.addresses.importedAccounts }}</dd>
+            </div>
+            <div>
+              <dt>Counter rows recorded at import</dt>
+              <dd>{{ report.addresses.importedCounterRows }}</dd>
+            </div>
+          </dl>
+        </section>
+        <section aria-labelledby="entries-heading">
+          <h2 id="entries-heading">Entries</h2>
+          <p>{{ report.entries.importRecorded ? 'Import recorded' : 'No import recorded' }}</p>
+          <dl>
+            <div>
+              <dt>Clients</dt>
+              <dd>{{ report.entries.clients }}</dd>
+            </div>
+            <div>
+              <dt>Opportunities</dt>
+              <dd>{{ report.entries.opportunities }}</dd>
+            </div>
+            <div>
+              <dt>Booked jobs</dt>
+              <dd>{{ report.entries.bookedJobs }}</dd>
+            </div>
+            <div>
+              <dt>Accepted quote total (cents)</dt>
+              <dd>{{ report.entries.acceptedQuoteCents }}</dd>
+            </div>
+            <div>
+              <dt>Accepted quotes needing review</dt>
+              <dd>{{ report.entries.acceptedQuotesNeedingReview }}</dd>
+            </div>
+          </dl>
+        </section>
+        <section aria-labelledby="crew-heading">
+          <h2 id="crew-heading">Crew</h2>
+          <p>{{ report.crew.importRecorded ? 'Import recorded' : 'No import recorded' }}</p>
+          <dl>
+            <div>
+              <dt>Roster records</dt>
+              <dd>{{ report.crew.roster }}</dd>
+            </div>
+            <div>
+              <dt>Assignments</dt>
+              <dd>{{ report.crew.assignments }}</dd>
+            </div>
+            <div>
+              <dt>Total hours</dt>
+              <dd>{{ report.crew.totalHours }}</dd>
+            </div>
+          </dl>
+        </section>
+        <section aria-labelledby="communications-heading">
+          <h2 id="communications-heading">Communications</h2>
+          <p>
+            {{ report.communications.importRecorded ? 'Import recorded' : 'No import recorded' }}
+          </p>
+          <dl>
+            <div>
+              <dt>Conversations</dt>
+              <dd>{{ report.communications.conversations }}</dd>
+            </div>
+            <div>
+              <dt>Imported opt-outs</dt>
+              <dd>{{ report.communications.importedSuppressions }}</dd>
+            </div>
+            <div>
+              <dt>Opt-outs recorded in PostgreSQL</dt>
+              <dd>{{ report.communications.runtimeSuppressions }}</dd>
+            </div>
+            <div>
+              <dt>Held Broadcast campaigns</dt>
+              <dd>{{ report.communications.heldDispatches }}</dd>
+            </div>
+          </dl>
+          <nav aria-label="Communications details">
+            <a [routerLink]="['/communications/chats/postgres', report.companyId]">Open Chats</a>
+            <a [routerLink]="['/communications/broadcast/postgres', report.companyId, 'held']"
+              >View held campaigns</a
+            >
+          </nav>
+        </section>
+      </div>
+    }
+  }
+</main>
