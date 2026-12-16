@@ -37,6 +37,15 @@ export const demoRoutes: Routes = [
   ...(environment.entra.enabled
     ? [
         {
+          path: 'storage/postgres/:companyId/reconciliation',
+          providers: authRouteProviders,
+          loadComponent: () =>
+            import('../app/features/storage/postgres-reconciliation.component.js').then(
+              (m) => m.PostgresReconciliationComponent,
+            ),
+          title: 'EcoGrand CRM | PostgreSQL reconciliation',
+        },
+        {
           path: 'communications/broadcast/postgres/:companyId/held',
           providers: authRouteProviders,
           loadComponent: () =>

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { environment } from '../src/environments/environment.development';
 
@@ -617,4 +618,75 @@ test('held Broadcast inventory pages and retries without falling back to Broadca
   );
   await expect(page.getByRole('listitem')).toHaveCount(0);
   expect(legacyRequests).toEqual([]);
+});
+
+test('storage reconciliation exports the full company report and clears it when access is denied', async ({
+  page,
+}) => {
+  await useSyntheticSession(page);
+  const companyId = '7244c269-4809-437a-a98f-0cabf53de48e';
+  const deniedCompanyId = '0fb6b461-229f-4b72-ab5a-66db22f39de0';
+  const report = {
+    companyId,
+    addresses: { accounts: 1, counterRows: 3, importedAccounts: 1, importedCounterRows: 2 },
+    entries: {
+      importRecorded: true,
+      clients: 2,
+      opportunities: 4,
+      bookedJobs: 1,
+      acceptedQuoteCents: '900719925474099311',
+      acceptedQuotesNeedingReview: 1,
+      bookingFingerprint: 'f'.repeat(64),
+    },
+    crew: { importRecorded: false, roster: 0, assignments: 0, totalHours: '0.000' },
+    communications: {
+      importRecorded: true,
+      conversations: 1,
+      importedSuppressions: 2,
+      runtimeSuppressions: 3,
+      heldDispatches: 1,
+    },
+  };
+  let requests = 0;
+  await page.route('**/api/storage/postgres/companies/*/reconciliation', async (route) => {
+    const request = route.request();
+    expect(request.method()).toBe('GET');
+    expect(request.headers()['authorization']).toBe('Bearer synthetic-playwright-token');
+    const path = new URL(request.url()).pathname;
+    if (path.includes(deniedCompanyId)) {
+      await route.fulfill({ status: 403, json: {} });
+      return;
+    }
+    expect(path).toBe(`/api/storage/postgres/companies/${companyId}/reconciliation`);
+    requests += 1;
+    await route.fulfill(requests === 1 ? { status: 503, json: {} } : { json: report });
+  });
+
+  await page.goto('/auth/test');
+  await expect(page.getByRole('heading', { name: 'Test company bookings' })).toBeVisible();
+  await page.goto(`/storage/postgres/${companyId}/reconciliation`);
+  await expect(page.getByRole('alert')).toContainText('Could not load the report');
+  const downloadButton = page.getByRole('button', { name: 'Download report (JSON)' });
+  await expect(downloadButton).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('region', { name: 'Address usage' })).toContainText(
+    'Recorded account imports',
+  );
+  await expect(page.getByRole('region', { name: 'Entries' })).toContainText('900719925474099311');
+  await expect(page.getByRole('region', { name: 'Crew' })).toContainText('No import recorded');
+  await expect(page.getByRole('region', { name: 'Crew' })).toContainText('0.000');
+  await expect(page.getByRole('link', { name: 'View held campaigns' })).toHaveAttribute(
+    'href',
+    `/communications/broadcast/postgres/${companyId}/held`,
+  );
+  const downloadEvent = page.waitForEvent('download');
+  await downloadButton.click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe(`reconciliation-${companyId}.json`);
+  expect(JSON.parse(await readFile(await download.path(), 'utf8'))).toEqual(report);
+
+  await page.goto(`/storage/postgres/${deniedCompanyId}/reconciliation`);
+  await expect(page.getByRole('alert')).toContainText('An active owner membership is required');
+  await expect(downloadButton).toHaveCount(0);
+  await expect(page.getByText('900719925474099311', { exact: true })).toHaveCount(0);
 });

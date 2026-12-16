@@ -10,6 +10,28 @@ import type {
 import type { ClientSummary } from '@shared/domain/entry/entry-repository.service.js';
 import { environment } from '../../../environments/environment';
 
+// Fields displayed in the preview. The download retains the full API response.
+export interface CompanyReconciliation {
+  companyId: string;
+  addresses: { accounts: number; counterRows: number; importedAccounts: number; importedCounterRows: number };
+  entries: {
+    importRecorded: boolean;
+    clients: number;
+    opportunities: number;
+    bookedJobs: number;
+    acceptedQuoteCents: string;
+    acceptedQuotesNeedingReview: number;
+  };
+  crew: { importRecorded: boolean; roster: number; assignments: number; totalHours: string };
+  communications: {
+    importRecorded: boolean;
+    conversations: number;
+    importedSuppressions: number;
+    runtimeSuppressions: number;
+    heldDispatches: number;
+  };
+}
+
 export interface HeldDispatchPage {
   items: { campaignId: string }[];
   total: number;
@@ -47,6 +69,12 @@ export class AuthProofService {
 
   verifyCurrentSession(): Promise<AuthProofResult> {
     return firstValueFrom(this.authorizedGet<AuthProofResult>('/auth/proof'));
+  }
+
+  getCompanyReconciliation(companyId: string) {
+    return this.authorizedGet<CompanyReconciliation>(
+      `/storage/postgres/companies/${encodeURIComponent(companyId)}/reconciliation`,
+    );
   }
 
   listHeldDispatches(companyId: string, limit: number, offset: number) {
