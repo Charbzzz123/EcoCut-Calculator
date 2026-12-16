@@ -28,6 +28,7 @@ export class ChatsFacade {
   private readonly destroyRef = inject(DestroyRef);
   private postgresCompanyId: string | null = null;
   private threadRequest = 0;
+  private inboxRequest = 0;
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly searchControl = new FormControl('', { nonNullable: true });
@@ -46,6 +47,7 @@ export class ChatsFacade {
   private readonly loadingMoreConversationsSignal = signal(false);
   private readonly lastSyncResultSignal = signal<SyncChatsResult | null>(null);
   private readonly errorSignal = signal<string | null>(null);
+  private readonly showUnlinkedSignal = signal(false);
   private readonly markingReadSignal = signal(false);
   private readonly readMarkerErrorSignal = signal<string | null>(null);
   /* c8 ignore stop */
@@ -63,6 +65,7 @@ export class ChatsFacade {
   readonly loadingMoreConversations = this.loadingMoreConversationsSignal.asReadonly();
   readonly lastSyncResult = this.lastSyncResultSignal.asReadonly();
   readonly error = this.errorSignal.asReadonly();
+  readonly showUnlinked = this.showUnlinkedSignal.asReadonly();
   readonly markingRead = this.markingReadSignal.asReadonly();
   readonly readMarkerError = this.readMarkerErrorSignal.asReadonly();
 
@@ -144,6 +147,15 @@ export class ChatsFacade {
     await this.init();
   }
 
+  async setUnlinkedQueue(showUnlinked: boolean): Promise<void> {
+    if (this.postgresCompanyId === null || this.showUnlinkedSignal() === showUnlinked) return;
+    this.showUnlinkedSignal.set(showUnlinked);
+    this.clearThread();
+    this.conversationsSignal.set([]);
+    this.conversationTotalSignal.set(0);
+    await this.loadConversations(this.searchControl.value);
+  }
+
   async refresh(): Promise<void> {
     await Promise.all([this.refreshHealth(), this.loadConversations(this.searchControl.value)]);
   }
@@ -176,20 +188,23 @@ export class ChatsFacade {
       return;
     }
 
+    const request = this.inboxRequest;
     this.loadingMoreConversationsSignal.set(true);
     this.errorSignal.set(null);
     const offset = this.conversationsSignal().length;
     const query = this.searchControl.value.trim();
     try {
       const result = await this.readInbox(query, offset);
+      if (!this.isCurrentInbox(request)) return;
       this.conversationsSignal.update((items) => [...items, ...result.items]);
       this.conversationTotalSignal.set(result.total);
       this.conversationsStateSignal.set('ready');
     } catch {
+      if (!this.isCurrentInbox(request)) return;
       this.conversationsStateSignal.set('ready');
       this.errorSignal.set('Unable to load more chat conversations right now.');
     } finally {
-      this.loadingMoreConversationsSignal.set(false);
+      if (this.isCurrentInbox(request)) this.loadingMoreConversationsSignal.set(false);
     }
   }
 
@@ -203,10 +218,13 @@ export class ChatsFacade {
   }
 
   async loadConversations(query = ''): Promise<void> {
+    const request = ++this.inboxRequest;
+    this.loadingMoreConversationsSignal.set(false);
     this.conversationsStateSignal.set('loading');
     this.errorSignal.set(null);
     try {
       const result = await this.readInbox(query.trim());
+      if (!this.isCurrentInbox(request)) return;
       this.conversationsSignal.set(result.items);
       this.conversationTotalSignal.set(result.total);
       this.conversationsStateSignal.set('ready');
@@ -219,9 +237,14 @@ export class ChatsFacade {
         this.clearThread();
       }
     } catch {
+      if (!this.isCurrentInbox(request)) return;
       this.conversationsStateSignal.set('error');
       this.errorSignal.set('Unable to load chat conversations right now.');
     }
+  }
+
+  private isCurrentInbox(request: number): boolean {
+    return !this.destroyRef.destroyed && request === this.inboxRequest;
   }
 
   private readInbox(query: string, offset?: number) {
@@ -229,7 +252,11 @@ export class ChatsFacade {
     if (this.postgresCompanyId !== null) {
       return this.injector
         .get(AuthProofService)
-        .listChatConversations(this.postgresCompanyId, { ...options, query });
+        .listChatConversations(this.postgresCompanyId, {
+          ...options,
+          query,
+          unlinked: this.showUnlinkedSignal(),
+        });
     }
     return query
       ? this.api.searchConversations({ ...options, query })
@@ -304,8 +331,9 @@ export class ChatsFacade {
       if (index < 0) return;
       const query = this.searchControl.value.trim();
       const offset = Math.floor(index / CONVERSATION_LIMIT) * CONVERSATION_LIMIT;
+      const request = this.inboxRequest;
       const page = await this.readInbox(query, offset);
-      if (this.destroyRef.destroyed || query !== this.searchControl.value.trim()) return;
+      if (!this.isCurrentInbox(request) || query !== this.searchControl.value.trim()) return;
       const current = page.items.find((item) => item.conversationId === conversationId);
       if (!current) {
         await this.loadConversations(query);

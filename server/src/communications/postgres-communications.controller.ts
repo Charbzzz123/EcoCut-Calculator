@@ -100,6 +100,7 @@ export class PostgresCommunicationsController {
   }
 
   @Get('conversations/unlinked')
+  @Header('Cache-Control', 'no-store')
   async listUnlinked(
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
