@@ -213,7 +213,7 @@ The Communications summary also counts imported Broadcast campaigns, audit recor
 
 Apply [031_read_crew_assignment_reconciliation.sql](../../server/postgres/migrations/031_read_crew_assignment_reconciliation.sql) before using the current summary. The Crew assignment fingerprint covers stored assignment IDs and their linked job IDs, including standalone assignments. It catches changed job links when the count stays the same. The runtime read policy limits the three assignment columns to owners within the selected company.
 
-Use the development route `/communications/chats/postgres/<company UUID>` to rehearse the existing Chats inbox, search and thread views against the synthetic PostgreSQL API. Sign in through `/auth/test` first with the owner account for the chosen company. The rehearsal is read-only and omits provider controls and legacy client lookups.
+Use the development route `/communications/chats/postgres/<company UUID>` to rehearse the existing Chats inbox, search and thread views against the synthetic PostgreSQL API. Sign in through `/auth/test` first with the owner account for the chosen company. Use **Mark viewed messages as read** to save through the latest dated message shown. The inbox refreshes the selected conversation's unread count and can leave newer messages unread. Provider controls and legacy client lookups are outside this rehearsal.
 
 ### Compare a company snapshot before cutover
 
