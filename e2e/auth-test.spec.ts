@@ -544,3 +544,77 @@ test('editing the company cancels an in-flight booking read', async ({ page }) =
     finishRequest();
   }
 });
+
+test('held Broadcast inventory pages and retries without falling back to Broadcast sending', async ({
+  page,
+}) => {
+  await useSyntheticSession(page);
+  const companyId = '7244c269-4809-437a-a98f-0cabf53de48e';
+  const otherCompanyId = '0fb6b461-229f-4b72-ab5a-66db22f39de0';
+  const legacyRequests: string[] = [];
+  const offsets: number[] = [];
+  let failNextPage = true;
+
+  await page.route('**/api/communications/**', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (!url.pathname.endsWith('/held-dispatches')) {
+      legacyRequests.push(request.url());
+      await route.abort();
+      return;
+    }
+    expect(request.method()).toBe('GET');
+    expect(request.headers()['authorization']).toBe('Bearer synthetic-playwright-token');
+    expect(url.searchParams.get('limit')).toBe('30');
+    if (url.pathname.includes(otherCompanyId)) {
+      await route.fulfill({ status: 403, json: {} });
+      return;
+    }
+    expect(url.pathname).toBe(
+      `/api/communications/postgres/companies/${companyId}/held-dispatches`,
+    );
+    const offset = Number(url.searchParams.get('offset'));
+    offsets.push(offset);
+    if (offset === 30 && failNextPage) {
+      failNextPage = false;
+      await route.fulfill({ status: 503, json: {} });
+      return;
+    }
+    const campaignIds =
+      offset === 0 ? Array.from({ length: 30 }, (_, i) => `campaign-${i + 1}`) : ['campaign-31'];
+    await route.fulfill({
+      json: {
+        items: campaignIds.map((campaignId) => ({ campaignId })),
+        total: 31,
+        limit: 30,
+        offset,
+      },
+    });
+  });
+
+  await page.goto('/auth/test');
+  await expect(page.getByRole('heading', { name: 'Test company bookings' })).toBeVisible();
+  await page.goto(`/communications/broadcast/postgres/${companyId}/held`);
+  await expect(page.getByRole('heading', { name: 'Held Broadcast campaigns' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Total held campaigns: 31');
+  await expect(page.getByRole('list', { name: 'Campaign IDs' }).getByRole('listitem')).toHaveCount(
+    30,
+  );
+  await expect(page.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await expect(page.getByRole('alert')).toContainText('Could not load held campaigns');
+  await expect(page.getByRole('list', { name: 'Campaign IDs' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('listitem')).toHaveText('campaign-31');
+  await expect(page.getByRole('button', { name: 'Next page' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Previous page' }).click();
+  await expect(page.getByRole('listitem')).toHaveCount(30);
+  expect(offsets).toEqual([0, 30, 30, 0]);
+
+  await page.goto(`/communications/broadcast/postgres/${otherCompanyId}/held`);
+  await expect(page.getByRole('alert')).toHaveText(
+    'An active owner membership is required for this company.',
+  );
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+  expect(legacyRequests).toEqual([]);
+});

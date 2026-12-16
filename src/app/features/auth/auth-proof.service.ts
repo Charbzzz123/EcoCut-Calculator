@@ -10,6 +10,13 @@ import type {
 import type { ClientSummary } from '@shared/domain/entry/entry-repository.service.js';
 import { environment } from '../../../environments/environment';
 
+export interface HeldDispatchPage {
+  items: { campaignId: string }[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface AuthProofResult {
   verified: true;
 }
@@ -40,6 +47,13 @@ export class AuthProofService {
 
   verifyCurrentSession(): Promise<AuthProofResult> {
     return firstValueFrom(this.authorizedGet<AuthProofResult>('/auth/proof'));
+  }
+
+  listHeldDispatches(companyId: string, limit: number, offset: number) {
+    return this.authorizedGet<HeldDispatchPage>(
+      `/communications/postgres/companies/${encodeURIComponent(companyId)}/held-dispatches`,
+      new HttpParams({ fromObject: { limit, offset } }),
+    );
   }
 
   listLocalBookings(

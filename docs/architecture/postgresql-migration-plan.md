@@ -170,6 +170,8 @@ Apply [028_runtime_suppressions.sql](../../server/postgres/migrations/028_runtim
 
 Apply [029_read_held_dispatch_inventory.sql](../../server/postgres/migrations/029_read_held_dispatch_inventory.sql) to compare the held archive with `GET /communications/postgres/companies/:companyId/held-dispatches`. An active owner can page through the selected company's held campaign IDs and compare the total with the import report. The runtime role can read only the company and campaign ID columns. Recipient and message payloads stay in the archive, and the inventory has no send or release action.
 
+In a development build, sign in at `/auth/test` with the test owner account, then open `/communications/broadcast/postgres/<company UUID>/held`. Compare the total and campaign IDs with the import report for that company. The view displays 30 IDs per page and indicates when it reaches the API’s offset limit. An account without active owner membership sees an access error. The view uses the local synthetic PostgreSQL API.
+
 ### General sequence
 
 The storage test suite rehearses all four imports from one synthetic backup when `ECOGRAND_PG_DISPOSABLE_TEST_URL` points to a disposable PostgreSQL database. The rehearsal checks matching CRM and Communications client links, job hours, address counts, safe retries, and rollback on a broken link. It also checks that scheduled broadcasts stay in the held archive.

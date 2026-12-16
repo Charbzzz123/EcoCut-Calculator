@@ -37,6 +37,15 @@ export const demoRoutes: Routes = [
   ...(environment.entra.enabled
     ? [
         {
+          path: 'communications/broadcast/postgres/:companyId/held',
+          providers: authRouteProviders,
+          loadComponent: () =>
+            import('../app/features/communications/postgres-held-broadcast.component.js').then(
+              (m) => m.PostgresHeldBroadcastComponent,
+            ),
+          title: 'EcoGrand CRM | Held Broadcast campaigns',
+        },
+        {
           path: 'communications/chats/postgres/:companyId',
           providers: authRouteProviders,
           loadComponent: () =>
