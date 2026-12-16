@@ -71,6 +71,8 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
   const legacyRequests: string[] = [];
   const readRequests: unknown[] = [];
   let readSaved = false;
+  let clientLinkSaved = false;
+  const clientLinkRequests: unknown[] = [];
   let clientSummaryAvailable = true;
   const unlinkedQueries: { query: string | null; offset: string | null }[] = [];
   const clientId = 'a'.repeat(64);
@@ -102,6 +104,18 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
       },
     });
   });
+  await page.route('**/api/clients/postgres/companies/*?**', async (route) => {
+    const url = new URL(route.request().url());
+    expect(url.pathname).toBe(`/api/clients/postgres/companies/${companyId}`);
+    expect(url.searchParams.get('q')).toBe('synthetic');
+    expect(route.request().headers()['authorization']).toBe('Bearer synthetic-playwright-token');
+    await route.fulfill({
+      json: {
+        records: [{ clientId, fullName: 'Synthetic Linked Client', address: 'Example Site' }],
+        nextCursor: null,
+      },
+    });
+  });
   await page.route('**/api/communications/postgres/companies/*/chats/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -111,13 +125,25 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
       return;
     }
     expect(url.pathname).toContain(companyId);
+    if (url.pathname.endsWith('/client-link')) {
+      expect(url.pathname).toContain('/conversations/unlinked-thread/client-link');
+      expect(request.method()).toBe('PUT');
+      clientLinkRequests.push(request.postDataJSON());
+      if (clientLinkRequests.length === 1) {
+        await route.fulfill({ status: 409, json: {} });
+      } else {
+        clientLinkSaved = true;
+        await route.fulfill({ status: 204 });
+      }
+      return;
+    }
     if (url.pathname.endsWith('/conversations/unlinked')) {
       expect(request.method()).toBe('GET');
       const query = url.searchParams.get('query');
       const offset = url.searchParams.get('offset');
       unlinkedQueries.push({ query, offset });
       const items =
-        query === 'no unlinked match'
+        query === 'no unlinked match' || clientLinkSaved
           ? []
           : [
               {
@@ -244,6 +270,24 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
   expect(unlinkedQueries).toContainEqual({ query: 'PostgreSQL', offset: '1' });
   await search.fill('no unlinked match');
   await expect(page.getByText('No unlinked conversations match this view.')).toBeVisible();
+  await search.fill('PostgreSQL');
+  await page.getByRole('button', { name: /^Unlinked fixture/ }).click();
+  await page.getByRole('searchbox', { name: 'Search company clients' }).fill('synthetic');
+  await page.getByRole('button', { name: 'Search clients' }).click();
+  await page.getByRole('button', { name: /Synthetic Linked Client · Example Site/ }).click();
+  expect(clientLinkRequests).toEqual([]);
+  const linkClient = page.getByRole('button', {
+    name: 'Link Synthetic Linked Client',
+    exact: true,
+  });
+  await linkClient.click();
+  await expect(page.getByRole('alert')).toContainText('already has a link');
+  await expect(page.getByText('Unlinked thread message')).toBeVisible();
+  await linkClient.click();
+  await expect(page.getByText('No unlinked conversations match this view.')).toBeVisible();
+  await expect(page.getByText('Unlinked thread message')).toHaveCount(0);
+  expect(clientLinkRequests).toEqual([{ clientId }, { clientId }]);
+
   await page.getByRole('button', { name: 'All chats' }).click();
   await expect(thread).toBeVisible();
 

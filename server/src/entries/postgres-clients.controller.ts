@@ -41,6 +41,7 @@ export class PostgresClientsController {
   ) {}
 
   @Get()
+  @Header('Cache-Control', 'no-store')
   async list(
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
