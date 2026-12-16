@@ -56,16 +56,11 @@ export class PostgresAddressesUsageRepository
       throw new Error(`Invalid monthly cap for ${metric}.`);
     }
     return this.withAccount(async (client, accountId) => {
-      const { rowCount } = await client.query(
-        `INSERT INTO crm_usage.address_monthly AS usage
-           (company_id, account_id, month_key, metric, count, updated_at)
-         VALUES ($1, $2, $3, $4, 1, statement_timestamp())
-         ON CONFLICT (company_id, account_id, month_key, metric) DO UPDATE
-         SET count = usage.count + 1, updated_at = excluded.updated_at
-         WHERE usage.count < $5::bigint`,
-        [this.scope.companyId, accountId, monthKey, metric, cap],
+      const { rows } = await client.query<{ reserved: boolean }>(
+        'SELECT crm_usage.reserve_address_request($1, $2, $3, $4) AS reserved',
+        [accountId, monthKey, metric, cap],
       );
-      return rowCount === 1;
+      return rows[0].reserved;
     });
   }
 

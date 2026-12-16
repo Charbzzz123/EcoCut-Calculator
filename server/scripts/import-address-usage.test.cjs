@@ -172,6 +172,7 @@ test(
       '001_company_access.sql',
       '002_address_usage.sql',
       '006_address_reservations.sql',
+      '032_shared_address_quotas.sql',
     ]) {
       await admin.query(
         readFileSync(
@@ -417,6 +418,149 @@ test(
           /Address usage account unavailable/,
         );
         assert.equal(provider.mock.callCount(), 4);
+
+        await t.test(
+          'shared cap counts both companies without exposing their usage',
+          async () => {
+            await admin.query('SET ROLE ecogrand_access_admin');
+            await admin.query(
+              "INSERT INTO crm_access.memberships (company_id, user_id, role) VALUES ($1, $2, 'owner')",
+              [air.companyId, ownerId],
+            );
+            await admin.query(
+              "INSERT INTO crm_usage.address_quota_groups VALUES ('shared-test', 493, 7)",
+            );
+            await admin.query(
+              "UPDATE crm_usage.address_accounts SET quota_group_key = 'shared-test' WHERE company_id = ANY($1::uuid[])",
+              [[cut.companyId, air.companyId]],
+            );
+            await admin.query('RESET ROLE');
+
+            process.env.ADDRESS_DETAILS_CAP_MONTHLY = '100';
+            const airModule = await startModule();
+            const airService = airModule.get(AddressesService);
+            const airStore = airModule.get(AddressesUsageRepository);
+            const results = await Promise.all(
+              Array.from({ length: 12 }, (_, index) =>
+                [services[0], airService][index % 2].validate({
+                  suggestionId: 'synthetic',
+                }),
+              ),
+            );
+            assert.equal(
+              results.filter(({ status }) => status === 'quota_reached').length,
+              9,
+            );
+            assert.equal(provider.mock.callCount(), 7);
+            const cutUsage = await services[0].getUsage();
+            const airUsage = await airService.getUsage();
+            assert.equal(
+              cutUsage.counts.placeDetailsRequests +
+                airUsage.counts.placeDetailsRequests,
+              7,
+            );
+            assert.ok(cutUsage.counts.placeDetailsRequests >= 4);
+            assert.ok(airUsage.counts.placeDetailsRequests <= 3);
+
+            // 401 EcoCut attempts and 90 EcoAir attempts already used the shared limit.
+            const counters = [store, airStore];
+            const importedMonth = '2026-12';
+            assert.equal(
+              await store.tryReserveRequest(
+                importedMonth,
+                'autocomplete_requests',
+                401,
+              ),
+              false,
+            );
+            const attempts = await Promise.all(
+              Array.from({ length: 12 }, (_, index) =>
+                counters[index % 2].tryReserveRequest(
+                  importedMonth,
+                  'autocomplete_requests',
+                  1000,
+                ),
+              ),
+            );
+            assert.equal(attempts.filter(Boolean).length, 2);
+            const cutCount = (await store.getMonthlyCounts(importedMonth))
+              .autocomplete_requests;
+            const airCount = (await airStore.getMonthlyCounts(importedMonth))
+              .autocomplete_requests;
+            assert.ok(cutCount >= 401 && cutCount <= 403);
+            assert.ok(airCount >= 90 && airCount <= 92);
+            assert.equal(cutCount + airCount, 493);
+            assert.equal(
+              await airStore.tryReserveRequest(
+                '2027-01',
+                'autocomplete_requests',
+                1,
+              ),
+              true,
+            );
+            assert.equal(
+              await airStore.tryReserveRequest(
+                '2027-01',
+                'autocomplete_requests',
+                1,
+              ),
+              false,
+            );
+            assert.equal(
+              (await store.getMonthlyCounts('2027-01')).autocomplete_requests,
+              0,
+            );
+
+            await assert.rejects(
+              appLogin.query('SELECT * FROM crm_usage.address_quota_groups'),
+              { code: '42501' },
+            );
+            await assert.rejects(
+              appLogin.query('UPDATE crm_usage.address_monthly SET count = 0'),
+              { code: '42501' },
+            );
+            const otherAccount = await admin.query(
+              'SELECT id FROM crm_usage.address_accounts WHERE company_id = $1',
+              [air.companyId],
+            );
+            await appLogin.query('BEGIN');
+            try {
+              await appLogin.query(
+                `SELECT set_config('crm.identity_issuer','https://test.example',true),
+                 set_config('crm.identity_subject','owner',true), set_config('crm.company_id',$1,true)`,
+                [cut.companyId],
+              );
+              await assert.rejects(
+                appLogin.query(
+                  "SELECT crm_usage.reserve_address_request($1, '2027-01', 'autocomplete_requests', 1000)",
+                  [otherAccount.rows[0].id],
+                ),
+                { code: '42501' },
+              );
+            } finally {
+              await appLogin.query('ROLLBACK');
+            }
+
+            await importLogin.query('BEGIN');
+            try {
+              await importLogin.query(
+                "SELECT set_config('crm.company_id',$1,true)",
+                [air.companyId],
+              );
+              await assert.rejects(
+                importLogin.query(
+                  `INSERT INTO crm_usage.address_monthly
+                   (company_id, account_id, month_key, metric, count, updated_at)
+                 VALUES ($1, $2, '2027-01', 'place_details_requests', 10, statement_timestamp())`,
+                  [air.companyId, otherAccount.rows[0].id],
+                ),
+                { code: '42501' },
+              );
+            } finally {
+              await importLogin.query('ROLLBACK');
+            }
+          },
+        );
       },
     );
 
