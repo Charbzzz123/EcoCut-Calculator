@@ -552,6 +552,7 @@ test(
         '003_entries.sql',
         '004_crew.sql',
         '005_communications.sql',
+        '006_address_reservations.sql',
         '007_job_run_transactions.sql',
         '008_cancel_crew_schedule.sql',
         '009_reassign_crew_schedule.sql',
@@ -835,6 +836,18 @@ test(
           'utf8',
         ),
       );
+      await admin.query(
+        readFileSync(
+          join(
+            __dirname,
+            '..',
+            'postgres',
+            'migrations',
+            '032_shared_address_quotas.sql',
+          ),
+          'utf8',
+        ),
+      );
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -1042,8 +1055,10 @@ test(
                   } = require('../src/postgres/company-transaction.ts');
                   const tables = [
                     'crm_access.memberships',
+                    'crm_usage.address_accounts',
                     'crm_usage.address_monthly',
                     'crm_usage.address_imports',
+                    'crm_usage.address_quota_groups',
                     'crm_entries.clients',
                     'crm_entries.opportunities',
                     'crm_entries.jobs',
@@ -1100,6 +1115,13 @@ test(
                       [otherCompanyId, ownerId],
                     );
 
+                    await admin.query(
+                      "INSERT INTO crm_usage.address_quota_groups VALUES ('restore-quota', 7, 10)",
+                    );
+                    await admin.query(
+                      "UPDATE crm_usage.address_accounts SET quota_group_key = 'restore-quota' WHERE company_id = $1 AND account_key = $2",
+                      [scope.companyId, mapping.accountKey],
+                    );
                     const before = await fingerprint(admin);
                     assert.ok(
                       before.every(({ count }) => count > 0),
@@ -1156,6 +1178,18 @@ test(
                             { code: '42501' },
                           );
 
+                          const quotaAfterRestore = await withOwnerCompanyTransaction(
+                            restoredPool,
+                            scope,
+                            'write',
+                            async (client) =>
+                              client.query(
+                                `SELECT crm_usage.reserve_address_request(id, '2026-01', 'autocomplete_requests', 100) AS reserved
+                                 FROM crm_usage.address_accounts WHERE account_key = $1`,
+                                [mapping.accountKey],
+                              ),
+                          );
+                          assert.deepEqual(quotaAfterRestore.rows, [{ reserved: false }]);
                           await restoredAdmin.query(
                             'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
                             [scope.companyId, ownerId],
@@ -1207,6 +1241,12 @@ test(
                       0,
                     );
                   } finally {
+                    await admin.query(
+                      "UPDATE crm_usage.address_accounts SET quota_group_key = NULL WHERE quota_group_key = 'restore-quota'",
+                    );
+                    await admin.query(
+                      "DELETE FROM crm_usage.address_quota_groups WHERE group_key = 'restore-quota'",
+                    );
                     await admin.query(
                       'DELETE FROM crm_communications.held_dispatches WHERE company_id = $1',
                       [otherCompanyId],
