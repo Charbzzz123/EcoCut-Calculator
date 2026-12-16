@@ -69,6 +69,8 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
   const companyId = '7244c269-4809-437a-a98f-0cabf53de48e';
   const deniedCompanyId = '0fb6b461-229f-4b72-ab5a-66db22f39de0';
   const legacyRequests: string[] = [];
+  const readRequests: unknown[] = [];
+  let readSaved = false;
   await page.route('**/api/communications/chats/**', async (route) => {
     legacyRequests.push(route.request().url());
     await route.abort();
@@ -77,13 +79,25 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
     const request = route.request();
     const url = new URL(request.url());
     expect(request.headers()['authorization']).toBe('Bearer synthetic-playwright-token');
-    expect(request.method()).toBe('GET');
     if (url.pathname.includes(deniedCompanyId)) {
       await route.fulfill({ status: 403, json: {} });
       return;
     }
     expect(url.pathname).toContain(companyId);
     const conversationId = 'fixture-thread';
+    if (url.pathname.endsWith('/read')) {
+      expect(request.method()).toBe('PUT');
+      expect(url.pathname).toContain(`/conversations/${conversationId}/read`);
+      readRequests.push(request.postDataJSON());
+      if (readRequests.length === 1) {
+        await route.fulfill({ status: 503, json: {} });
+      } else {
+        readSaved = true;
+        await route.fulfill({ status: 204 });
+      }
+      return;
+    }
+    expect(request.method()).toBe('GET');
     if (url.pathname.endsWith('/messages')) {
       expect(url.pathname).toContain(conversationId);
       await route.fulfill({
@@ -100,7 +114,7 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
               content: 'Synthetic PostgreSQL message',
               from: null,
               to: null,
-              createdAt: null,
+              createdAt: '2026-01-04T12:00:00Z',
             },
           ],
         },
@@ -120,7 +134,7 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
               lastMessageAt: null,
               lastMessagePreview: null,
               lastMessageDirection: 'inbound',
-              unreadCount: 1,
+              unreadCount: readSaved ? 1 : 2,
             },
           ];
     await route.fulfill({ json: { items, total: items.length, limit: 40, offset: 0 } });
@@ -133,6 +147,17 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
   await expect(page.getByRole('button', { name: 'Sync Quo chats' })).toHaveCount(0);
   await page.getByRole('button', { name: /PostgreSQL fixture/ }).click();
   await expect(page.getByText('Synthetic PostgreSQL message')).toBeVisible();
+  expect(readRequests).toEqual([]);
+  const markRead = page.getByRole('button', { name: 'Mark viewed messages as read' });
+  const thread = page.getByRole('button', { name: /PostgreSQL fixture/ });
+  await expect(thread.locator('.unread-pill')).toHaveText('2');
+  await markRead.click();
+  await expect(page.getByRole('alert')).toContainText('Unable to confirm the read position');
+  await expect(thread.locator('.unread-pill')).toHaveText('2');
+  await markRead.click();
+  await expect(thread.locator('.unread-pill')).toHaveText('1');
+  await expect(page.getByText('Synthetic PostgreSQL message')).toBeVisible();
+  expect(readRequests).toEqual([{ messageId: 'message' }, { messageId: 'message' }]);
   const search = page.getByRole('searchbox', { name: 'Search chats' });
   await search.fill('no match');
   await expect(page.getByRole('button', { name: /PostgreSQL fixture/ })).toHaveCount(0);

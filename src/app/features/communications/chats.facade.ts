@@ -44,6 +44,8 @@ export class ChatsFacade {
   private readonly loadingMoreConversationsSignal = signal(false);
   private readonly lastSyncResultSignal = signal<SyncChatsResult | null>(null);
   private readonly errorSignal = signal<string | null>(null);
+  private readonly markingReadSignal = signal(false);
+  private readonly readMarkerErrorSignal = signal<string | null>(null);
   /* c8 ignore stop */
 
   readonly health = this.healthSignal.asReadonly();
@@ -58,6 +60,8 @@ export class ChatsFacade {
   readonly loadingMoreConversations = this.loadingMoreConversationsSignal.asReadonly();
   readonly lastSyncResult = this.lastSyncResultSignal.asReadonly();
   readonly error = this.errorSignal.asReadonly();
+  readonly markingRead = this.markingReadSignal.asReadonly();
+  readonly readMarkerError = this.readMarkerErrorSignal.asReadonly();
 
   /* c8 ignore start - computed signal wrappers create synthetic branch metadata. */
   readonly selectedConversation = computed(() => {
@@ -70,6 +74,15 @@ export class ChatsFacade {
   });
 
   readonly hasActiveThread = computed(() => Boolean(this.selectedConversation()));
+  readonly viewedReadTarget = computed(() => {
+    if (this.threadStateSignal() !== 'ready') return null;
+    const messages = this.messagesSignal();
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (message.createdAt && Number.isFinite(Date.parse(message.createdAt))) return message;
+    }
+    return null;
+  });
 
   readonly unreadTotal = computed(() =>
     this.conversationsSignal().reduce((total, conversation) => total + conversation.unreadCount, 0),
@@ -222,6 +235,7 @@ export class ChatsFacade {
 
   async selectConversation(conversationId: string): Promise<void> {
     this.selectedConversationIdSignal.set(conversationId);
+    this.readMarkerErrorSignal.set(null);
     this.threadStateSignal.set('loading');
     this.errorSignal.set(null);
     const selectedConversation = this.conversationsSignal().find(
@@ -253,6 +267,55 @@ export class ChatsFacade {
     } catch {
       this.threadStateSignal.set('error');
       this.errorSignal.set('Unable to load this conversation right now.');
+    }
+  }
+
+  async markViewedMessagesRead(): Promise<void> {
+    const companyId = this.postgresCompanyId;
+    const conversationId = this.selectedConversationIdSignal();
+    const message = this.viewedReadTarget();
+    if (
+      companyId === null ||
+      !conversationId ||
+      message?.conversationId !== conversationId ||
+      this.markingReadSignal()
+    ) {
+      return;
+    }
+
+    this.markingReadSignal.set(true);
+    this.readMarkerErrorSignal.set(null);
+    try {
+      await this.injector
+        .get(AuthProofService)
+        .markChatRead(companyId, conversationId, message.messageId);
+      if (this.destroyRef.destroyed) return;
+      const index = this.conversationsSignal().findIndex(
+        (item) => item.conversationId === conversationId,
+      );
+      if (index < 0) return;
+      const query = this.searchControl.value.trim();
+      const offset = Math.floor(index / CONVERSATION_LIMIT) * CONVERSATION_LIMIT;
+      const page = await this.readInbox(query, offset);
+      if (this.destroyRef.destroyed || query !== this.searchControl.value.trim()) return;
+      const current = page.items.find((item) => item.conversationId === conversationId);
+      if (!current) {
+        await this.loadConversations(query);
+        return;
+      }
+      this.conversationsSignal.update((items) =>
+        items.map((item) =>
+          item.conversationId === conversationId
+            ? { ...item, unreadCount: current.unreadCount }
+            : item,
+        ),
+      );
+    } catch {
+      if (!this.destroyRef.destroyed && this.selectedConversationIdSignal() === conversationId) {
+        this.readMarkerErrorSignal.set('Unable to confirm the read position. Try again.');
+      }
+    } finally {
+      this.markingReadSignal.set(false);
     }
   }
 

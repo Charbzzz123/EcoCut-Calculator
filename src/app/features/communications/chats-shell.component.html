@@ -7,9 +7,7 @@
         <p class="eyebrow">Client conversations</p>
         <h1 [id]="headingId">Chats</h1>
         @if (postgresCompanyId() !== null) {
-          <p class="subtitle">
-            Read-only PostgreSQL rehearsal using synthetic company chat history.
-          </p>
+          <p class="subtitle">PostgreSQL rehearsal using synthetic company chat history.</p>
           <a routerLink="/auth/test">Sign in with Entra</a>
         } @else {
           <p class="subtitle">
@@ -292,6 +290,23 @@
           </div>
         }
 
+        @if (postgresCompanyId() !== null && facade.viewedReadTarget()) {
+          <div class="panel-actions">
+            <button
+              type="button"
+              class="refresh-btn"
+              [disabled]="facade.markingRead() || conversation.unreadCount === 0"
+              (click)="facade.markViewedMessagesRead()"
+            >
+              {{ facade.markingRead() ? 'Saving read position…' : 'Mark viewed messages as read' }}
+            </button>
+          </div>
+        }
+        @if (facade.readMarkerError()) {
+          <p class="state-banner state-banner--error" role="alert">
+            {{ facade.readMarkerError() }}
+          </p>
+        }
         <p class="read-only-notice">
           Chats are read-only in EcoCut. Broadcast is the only place in EcoCut that can send
           customer SMS.
