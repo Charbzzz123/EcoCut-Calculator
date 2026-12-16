@@ -124,6 +124,29 @@ export class AuthProofService {
     );
   }
 
+  getChatClientLink(companyId: string, conversationId: string) {
+    return firstValueFrom(
+      this.authorizedGet<{
+        clientId: string | null;
+        source: 'runtime' | 'imported' | null;
+        revision: string | null;
+      }>(
+        `/communications/postgres/companies/${encodeURIComponent(companyId)}/chats/conversations/${encodeURIComponent(conversationId)}/client-link`,
+      ),
+    );
+  }
+
+  unlinkChatClient(companyId: string, conversationId: string, revision: string): Promise<void> {
+    const path = `/communications/postgres/companies/${encodeURIComponent(companyId)}/chats/conversations/${encodeURIComponent(conversationId)}/client-link`;
+    return firstValueFrom(
+      this.authorizedRequest((headers) =>
+        this.http.delete<void>(`${environment.apiBaseUrl}${path}`, {
+          headers: headers.set('If-Match', `"${revision}"`),
+        }),
+      ),
+    );
+  }
+
   markChatRead(companyId: string, conversationId: string, messageId: string): Promise<void> {
     const path = `/communications/postgres/companies/${encodeURIComponent(companyId)}/chats/conversations/${encodeURIComponent(conversationId)}/read`;
     return firstValueFrom(

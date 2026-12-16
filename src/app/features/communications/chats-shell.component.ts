@@ -18,6 +18,7 @@ import type {
 import { BackChipComponent } from '@shared/ui/back-chip/back-chip.component.js';
 import { BrandBannerComponent } from '@shared/ui/brand-banner/brand-banner.component.js';
 import { PostgresChatClientLinkComponent } from './postgres-chat-client-link.component.js';
+import { PostgresChatClientUnlinkComponent } from './postgres-chat-client-unlink.component.js';
 import { ChatsFacade } from './chats.facade.js';
 
 @Component({
@@ -30,6 +31,7 @@ import { ChatsFacade } from './chats.facade.js';
     BrandBannerComponent,
     BackChipComponent,
     PostgresChatClientLinkComponent,
+    PostgresChatClientUnlinkComponent,
   ],
   templateUrl: './chats-shell.component.html',
   styleUrl: './chats-shell.component.scss',

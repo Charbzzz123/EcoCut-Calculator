@@ -3873,6 +3873,21 @@ test(
                           source: null,
                           revision: null,
                         });
+                        const preservedMessages = await request(app.getHttpServer())
+                          .get(
+                            `/communications/postgres/companies/${scope.companyId}/chats/conversations/${conversationIds[0]}/messages`,
+                          )
+                          .auth(ownerToken, { type: 'bearer' })
+                          .expect(200);
+                        assert.deepEqual(
+                          preservedMessages.body.items.map(({ messageId }) => messageId),
+                          ['queue-message'],
+                        );
+                        const preservedClient = await request(app.getHttpServer())
+                          .get(`/clients/postgres/companies/${scope.companyId}/${linkedId}/summary`)
+                          .auth(ownerToken, { type: 'bearer' })
+                          .expect(200);
+                        assert.equal(preservedClient.body.clientId, linkedId);
                         const restored = await queue(ownerToken)
                           .query({ query: 'Pending Contact' })
                           .expect(200);

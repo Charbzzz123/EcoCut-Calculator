@@ -1,0 +1,19 @@
+<div class="client-link-actions">
+  @if (revision()) {
+    <p>
+      Remove the link to {{ clientName() }}? The client and conversation will still be available.
+    </p>
+    <div class="client-link-buttons">
+      <button type="button" (click)="revision.set(null)">Cancel</button>
+      <button class="confirm-unlink" type="button" (click)="unlink()">Confirm unlink</button>
+    </div>
+  } @else {
+    <button type="button" [disabled]="busy()" (click)="review()">Review client link</button>
+  }
+  @if (notice()) {
+    <p role="status">{{ notice() }}</p>
+  }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+</div>

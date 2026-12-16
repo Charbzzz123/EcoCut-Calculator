@@ -160,6 +160,31 @@ export class ChatsFacade {
     await Promise.all([this.refreshHealth(), this.loadConversations(this.searchControl.value)]);
   }
 
+  async unlinkPostgresClient(conversationId: string, revision: string): Promise<void> {
+    const companyId = this.postgresCompanyId;
+    if (companyId === null) return;
+    await this.injector.get(AuthProofService).unlinkChatClient(companyId, conversationId, revision);
+    if (this.destroyRef.destroyed) return;
+    this.conversationsSignal.update((conversations) =>
+      conversations.map((conversation) =>
+        conversation.conversationId === conversationId
+          ? { ...conversation, linkedClientId: null }
+          : conversation,
+      ),
+    );
+    if (this.selectedConversationIdSignal() === conversationId) {
+      this.selectedClientContextSignal.set(null);
+    }
+    await this.refresh();
+    if (
+      !this.destroyRef.destroyed &&
+      this.selectedConversationIdSignal() === conversationId &&
+      this.selectedConversation()?.linkedClientId
+    ) {
+      await this.selectConversation(conversationId);
+    }
+  }
+
   async syncChats(): Promise<void> {
     if (this.postgresCompanyId !== null || this.syncStateSignal() === 'syncing') {
       return;

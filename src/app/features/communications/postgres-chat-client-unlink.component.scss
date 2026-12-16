@@ -1,0 +1,38 @@
+:host {
+  grid-column: 1 / -1;
+}
+
+.client-link-actions {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.client-link-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+p {
+  margin: 0;
+}
+
+button {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5rem;
+  background: var(--surface-panel);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.confirm-unlink {
+  border-color: var(--accent-amber);
+}
