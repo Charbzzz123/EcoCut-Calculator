@@ -4,6 +4,7 @@ import { MsalService } from '@azure/msal-angular';
 import { defer, firstValueFrom, type Observable, switchMap } from 'rxjs';
 import type {
   ChatConversationListResult,
+  ChatConversationSummary,
   ChatMessageListResult,
 } from '@shared/domain/communications/chats-api.service.js';
 import type { ClientSummary } from '@shared/domain/entry/entry-repository.service.js';
@@ -24,6 +25,13 @@ interface LocalBookingPage {
   records: LocalBooking[];
   nextCursor: string | null;
 }
+
+type UnlinkedChatPage = Omit<ChatConversationListResult, 'items'> & {
+  items: Pick<
+    ChatConversationSummary,
+    'conversationId' | 'displayName' | 'participantPhone' | 'lastMessageAt' | 'unreadCount'
+  >[];
+};
 
 @Injectable({ providedIn: 'root' })
 export class AuthProofService {
@@ -49,7 +57,7 @@ export class AuthProofService {
 
   listChatConversations(
     companyId: string,
-    options: { query: string; limit: number; offset?: number },
+    options: { query: string; limit: number; offset?: number; unlinked?: boolean },
   ) {
     const params = new HttpParams({
       fromObject: {
@@ -58,12 +66,27 @@ export class AuthProofService {
         offset: options.offset ?? 0,
       },
     });
-    return firstValueFrom(
-      this.authorizedGet<ChatConversationListResult>(
-        `/communications/postgres/companies/${encodeURIComponent(companyId)}/chats/conversations`,
-        params,
-      ),
-    );
+    const path = `/communications/postgres/companies/${encodeURIComponent(companyId)}/chats/conversations`;
+    if (options.unlinked) {
+      return firstValueFrom(this.authorizedGet<UnlinkedChatPage>(`${path}/unlinked`, params)).then(
+        (page): ChatConversationListResult => ({
+          ...page,
+          items: page.items.map(
+            ({ conversationId, displayName, participantPhone, lastMessageAt, unreadCount }) => ({
+              conversationId,
+              displayName,
+              participantPhone,
+              lastMessageAt,
+              unreadCount,
+              linkedClientId: null,
+              lastMessagePreview: null,
+              lastMessageDirection: 'unknown',
+            }),
+          ),
+        }),
+      );
+    }
+    return firstValueFrom(this.authorizedGet<ChatConversationListResult>(path, params));
   }
 
   listChatMessages(companyId: string, conversationId: string, limit: number) {

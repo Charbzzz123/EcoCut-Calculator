@@ -72,6 +72,7 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
   const readRequests: unknown[] = [];
   let readSaved = false;
   let clientSummaryAvailable = true;
+  const unlinkedQueries: { query: string | null; offset: string | null }[] = [];
   const clientId = 'a'.repeat(64);
   await page.route('**/api/communications/chats/**', async (route) => {
     legacyRequests.push(route.request().url());
@@ -110,6 +111,29 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
       return;
     }
     expect(url.pathname).toContain(companyId);
+    if (url.pathname.endsWith('/conversations/unlinked')) {
+      expect(request.method()).toBe('GET');
+      const query = url.searchParams.get('query');
+      const offset = url.searchParams.get('offset');
+      unlinkedQueries.push({ query, offset });
+      const items =
+        query === 'no unlinked match'
+          ? []
+          : [
+              {
+                conversationId: offset === '0' ? 'unlinked-thread' : 'older-unlinked-thread',
+                quoContactId: 'unlinked-contact',
+                displayName: offset === '0' ? 'Unlinked fixture' : 'Older unlinked fixture',
+                participantPhone: null,
+                lastMessageAt: null,
+                unreadCount: 0,
+              },
+            ];
+      await route.fulfill({
+        json: { items, total: items.length ? 2 : 0, limit: 40, offset: Number(offset) },
+      });
+      return;
+    }
     const conversationId = 'fixture-thread';
     if (url.pathname.endsWith('/read')) {
       expect(request.method()).toBe('PUT');
@@ -125,19 +149,23 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
     }
     expect(request.method()).toBe('GET');
     if (url.pathname.endsWith('/messages')) {
-      expect(url.pathname).toContain(conversationId);
+      const viewedId = url.pathname.split('/').at(-2);
+      expect([conversationId, 'unlinked-thread']).toContain(viewedId);
       await route.fulfill({
         json: {
-          conversationId,
+          conversationId: viewedId,
           total: 1,
           limit: 80,
           offset: 0,
           items: [
             {
               messageId: 'message',
-              conversationId,
+              conversationId: viewedId,
               direction: 'inbound',
-              content: 'Synthetic PostgreSQL message',
+              content:
+                viewedId === 'unlinked-thread'
+                  ? 'Unlinked thread message'
+                  : 'Synthetic PostgreSQL message',
               from: null,
               to: null,
               createdAt: '2026-01-04T12:00:00Z',
@@ -200,6 +228,24 @@ test('PostgreSQL Chats uses the selected company for inbox, search and thread re
   await expect(page.getByText('Linked client details are unavailable.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Linked client context' })).toHaveCount(0);
   await expect(page.getByText('Synthetic PostgreSQL message')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Unlinked chats' }).click();
+  await expect(page.getByRole('button', { name: 'Unlinked chats' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('button', { name: /Unlinked fixture/ })).toBeVisible();
+  await expect(page.getByText('Synthetic PostgreSQL message')).toHaveCount(0);
+  expect(unlinkedQueries).toContainEqual({ query: 'PostgreSQL', offset: '0' });
+  await page.getByRole('button', { name: /Unlinked fixture/ }).click();
+  await expect(page.getByText('Unlinked thread message')).toBeVisible();
+  await page.getByRole('button', { name: 'Load older conversations' }).click();
+  await expect(page.getByRole('button', { name: /Older unlinked fixture/ })).toBeVisible();
+  expect(unlinkedQueries).toContainEqual({ query: 'PostgreSQL', offset: '1' });
+  await search.fill('no unlinked match');
+  await expect(page.getByText('No unlinked conversations match this view.')).toBeVisible();
+  await page.getByRole('button', { name: 'All chats' }).click();
+  await expect(thread).toBeVisible();
 
   await page.goto(`/communications/chats/postgres/${deniedCompanyId}`);
   await expect(page.getByRole('alert')).toContainText('Unable to load chat conversations');

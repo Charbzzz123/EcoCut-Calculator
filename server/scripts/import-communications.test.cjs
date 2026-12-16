@@ -3564,12 +3564,9 @@ test(
                 await queue(wrongAudienceToken).expect(401);
                 await queue(unknownToken).expect(403);
                 await queue(ownerToken, otherCompanyId).expect(403);
-                await queue(ownerToken).expect(200, {
-                  items: [],
-                  total: 0,
-                  limit: 30,
-                  offset: 0,
-                });
+                await queue(ownerToken)
+                  .expect('Cache-Control', 'no-store')
+                  .expect(200, { items: [], total: 0, limit: 30, offset: 0 });
                 await queue(ownerToken).query({ offset: 5001 }).expect(400);
 
                 const conversationIds = [

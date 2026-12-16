@@ -142,6 +142,27 @@
         </p>
       }
 
+      @if (postgresCompanyId() !== null) {
+        <div class="panel-actions" role="group" aria-label="Conversation queue">
+          <button
+            type="button"
+            class="refresh-btn"
+            [attr.aria-pressed]="!facade.showUnlinked()"
+            (click)="facade.setUnlinkedQueue(false)"
+          >
+            All chats
+          </button>
+          <button
+            type="button"
+            class="refresh-btn"
+            [attr.aria-pressed]="facade.showUnlinked()"
+            (click)="facade.setUnlinkedQueue(true)"
+          >
+            Unlinked chats
+          </button>
+        </div>
+      }
+
       <label class="search-field">
         <span>Search chats</span>
         <input
@@ -157,7 +178,11 @@
         <p class="empty-state">Could not load conversations.</p>
       } @else if (!facade.conversations().length) {
         <div class="empty-state empty-state--actionable">
-          <p>No mirrored Quo conversations yet.</p>
+          @if (facade.showUnlinked()) {
+            <p>No unlinked conversations match this view.</p>
+          } @else {
+            <p>No mirrored Quo conversations yet.</p>
+          }
           @if (postgresCompanyId() === null) {
             <p>Run a sync to import existing Quo conversation history into EcoCut.</p>
             <button
