@@ -78,6 +78,8 @@ class ClientsFacadeStub {
   filteredClientsSnapshot = vi.fn(() => baseClients);
   trackByClientId = vi.fn((_: number, client: ClientSummary) => client.clientId);
   loadState = vi.fn(() => 'ready');
+  readonly bookingHistory = signal(null);
+  readonly localBookings = false;
   private drawerVisibleSignal = signal(false);
   drawerVisible = this.drawerVisibleSignal.asReadonly();
   private activeClientSignal = signal<ClientSummary | null>(null);

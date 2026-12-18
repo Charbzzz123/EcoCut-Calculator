@@ -31,6 +31,7 @@ export class ClientDetailOverlayComponent implements OnDestroy {
   protected readonly closing = signal(false);
 
   @Input({ required: true }) client!: ClientSummary;
+  @Input() localBookings = false;
   @Input() detail: ClientDetail | null = null;
   @Input() state: ClientDetailState = 'loading';
   @Input() updatingSalesStatusEntryId: string | null = null;

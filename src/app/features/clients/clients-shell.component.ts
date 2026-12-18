@@ -5,6 +5,7 @@ import { ClientsToolbarComponent } from './clients-toolbar.component.js';
 import { ClientsRosterComponent } from './clients-roster.component.js';
 import { ClientDetailOverlayComponent } from './client-detail-overlay.component.js';
 import { EntryEditorOverlayComponent } from './entry-editor-overlay.component.js';
+import { LocalBookingEditorComponent } from './local-booking-editor.component.js';
 import { ClientsFacade } from './clients.facade.js';
 import { BrandBannerComponent } from '@shared/ui/brand-banner/brand-banner.component.js';
 import { BackChipComponent } from '@shared/ui/back-chip/back-chip.component.js';
@@ -23,6 +24,7 @@ import { BackChipComponent } from '@shared/ui/back-chip/back-chip.component.js';
     ClientsRosterComponent,
     ClientDetailOverlayComponent,
     EntryEditorOverlayComponent,
+    LocalBookingEditorComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

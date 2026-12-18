@@ -34,6 +34,17 @@
             "styles": ["src/styles.scss"]
           },
           "configurations": {
+            "postgres-rehearsal": {
+              "optimization": false,
+              "sourceMap": false,
+              "outputPath": "dist/postgres-rehearsal",
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.postgres.ts"
+                }
+              ]
+            },
             "production": {
               "budgets": [
                 {

@@ -29,6 +29,7 @@ import type { ClientDetailState } from './clients.types.js';
 })
 export class ClientDetailDrawerComponent {
   @Input({ required: true }) client!: ClientSummary;
+  @Input() localBookings = false;
   @Input() detail: ClientDetail | null = null;
   @Input() state: ClientDetailState = 'loading';
   @Input() updatingSalesStatusEntryId: string | null = null;

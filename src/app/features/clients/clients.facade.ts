@@ -26,6 +26,29 @@ export class ClientsFacade {
   private readonly calendar = inject(CalendarEventsService);
   private readonly homeData = inject(HomeDataService);
 
+  get localBookings(): boolean { return this.repository.localBookings; }
+  readonly bookingHistory = signal<ClientHistoryEntry | null>(null);
+
+  async saveLocalAcceptance(history: ClientHistoryEntry): Promise<void> {
+    this.salesStatusError.set(null);
+    this.updatingSalesStatusEntryId.set(history.entryId);
+    try {
+      await this.repository.updateSalesStatus(history.entryId, { salesStatus: 'accepted' });
+      await this.loadClients();
+      await this.reloadClientDetail();
+    } catch {
+      this.salesStatusError.set('Could not accept this opportunity. Reload and try again.');
+    } finally {
+      this.updatingSalesStatusEntryId.set(null);
+    }
+  }
+
+  async bookingSaved(): Promise<void> {
+    this.bookingHistory.set(null);
+    await this.loadClients();
+    await this.reloadClientDetail();
+  }
+
   readonly headingId = 'client-roster-heading';
   readonly queryControl = new FormControl('', { nonNullable: true });
 
@@ -306,6 +329,11 @@ export class ClientsFacade {
   }
 
   async changeSalesStatus(history: ClientHistoryEntry, salesStatus: SalesStatus): Promise<void> {
+    if (this.localBookings && salesStatus === 'accepted') {
+      if (this.resolveSalesStatus(history) === 'accepted') this.bookingHistory.set(history);
+      else await this.saveLocalAcceptance(history);
+      return;
+    }
     const currentStatus = this.resolveSalesStatus(history);
     if (salesStatus === 'accepted') {
       if (

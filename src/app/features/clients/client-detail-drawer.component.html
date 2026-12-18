@@ -21,7 +21,7 @@
       </p>
     </div>
     <div class="client-drawer__header-actions">
-      @if (!editingClient) {
+      @if (!localBookings && !editingClient) {
         <a
           class="ghost"
           routerLink="/communications/chats"
@@ -33,7 +33,7 @@
         <button type="button" class="ghost danger" (click)="requestClientDelete()">
           Delete client
         </button>
-      } @else {
+      } @else if (!localBookings) {
         <button type="button" class="ghost" (click)="cancelClientEdit()">Cancel</button>
         <button type="button" class="primary" (click)="submitClientEdits()">Save client</button>
       }
@@ -236,7 +236,7 @@
                   <p class="history__note">{{ history.additionalDetails }}</p>
                 }
                 <div class="history__actions">
-                  @if (showContracts && getSalesStatus(history) === 'accepted') {
+                  @if (!localBookings && showContracts && getSalesStatus(history) === 'accepted') {
                     <a
                       class="ghost"
                       routerLink="/finances/contracts"
@@ -250,7 +250,9 @@
                       Job in progress · finish the run before changing it
                     </span>
                   } @else {
-                    @if (history.execution?.status === 'completed') {
+                    @if (localBookings && history.execution?.status === 'completed') {
+                      <span class="history__locked-status">Completed job</span>
+                    } @else if (history.execution?.status === 'completed') {
                       <button
                         type="button"
                         class="ghost"
@@ -273,15 +275,17 @@
                             : 'Mark accepted'
                         }}
                       </button>
-                      <button
-                        type="button"
-                        class="ghost history__action-secondary"
-                        [disabled]="updatingSalesStatusEntryId === history.entryId"
-                        (click)="requestSalesStatusChange(history, 'not-proceeding')"
-                        [attr.aria-label]="'Mark ' + history.jobType + ' not proceeding'"
-                      >
-                        Not proceeding
-                      </button>
+                      @if (!localBookings) {
+                        <button
+                          type="button"
+                          class="ghost history__action-secondary"
+                          [disabled]="updatingSalesStatusEntryId === history.entryId"
+                          (click)="requestSalesStatusChange(history, 'not-proceeding')"
+                          [attr.aria-label]="'Mark ' + history.jobType + ' not proceeding'"
+                        >
+                          Not proceeding
+                        </button>
+                      }
                     } @else if (getSalesStatus(history) === 'accepted' && !history.calendar) {
                       <button
                         type="button"
@@ -292,7 +296,7 @@
                       >
                         To schedule · choose date
                       </button>
-                      @if (canReopen(history)) {
+                      @if (!localBookings && canReopen(history)) {
                         <button
                           type="button"
                           class="ghost"
@@ -303,7 +307,22 @@
                           Reopen
                         </button>
                       }
-                    } @else if (canReopen(history)) {
+                    } @else if (
+                      localBookings &&
+                      getSalesStatus(history) === 'accepted' &&
+                      !history.calendar?.eventId &&
+                      !isPastScheduled(history) &&
+                      !history.execution
+                    ) {
+                      <button
+                        type="button"
+                        class="ghost"
+                        [attr.aria-label]="'Reschedule ' + history.jobType"
+                        (click)="requestSalesStatusChange(history, 'accepted')"
+                      >
+                        Reschedule
+                      </button>
+                    } @else if (!localBookings && canReopen(history)) {
                       <button
                         type="button"
                         class="ghost"
@@ -315,21 +334,25 @@
                           updatingSalesStatusEntryId === history.entryId ? 'Updating…' : 'Reopen'
                         }}
                       </button>
+                    } @else if (localBookings && isPastScheduled(history)) {
+                      <span class="history__locked-status">Past booking</span>
                     } @else if (isPastScheduled(history)) {
                       <span class="history__locked-status">
                         Past job · create a new copy to schedule again
                       </span>
                     }
-                    <button type="button" class="ghost" (click)="requestEntryEdit(history)">
-                      Edit job
-                    </button>
-                    <button
-                      type="button"
-                      class="ghost danger"
-                      (click)="requestEntryDelete(history)"
-                    >
-                      Delete job
-                    </button>
+                    @if (!localBookings) {
+                      <button type="button" class="ghost" (click)="requestEntryEdit(history)">
+                        Edit job
+                      </button>
+                      <button
+                        type="button"
+                        class="ghost danger"
+                        (click)="requestEntryDelete(history)"
+                      >
+                        Delete job
+                      </button>
+                    }
                   }
                 </div>
               </li>

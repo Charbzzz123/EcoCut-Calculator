@@ -1,3 +1,4 @@
+import { environment } from '../../../environments/environment';
 import { CommonModule } from '@angular/common';
 import {
   afterNextRender,
@@ -33,6 +34,7 @@ import { HomeFacade } from './home.facade.js';
   providers: [HomeFacade],
 })
 export class HomeShellComponent {
+  protected readonly localBookings = environment.postgresRehearsal;
   @ViewChild('addEntryDropdown', { static: true })
   private addEntryDropdown?: ElementRef<HTMLElement>;
 

@@ -65,6 +65,7 @@
       <li>
         <button
           type="button"
+          [disabled]="localBookings"
           class="dropdown-btn dropdown-btn--customer"
           (click)="startCustomerClosed()"
         >
