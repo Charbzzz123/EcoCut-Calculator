@@ -1,6 +1,6 @@
-# Finance, spending, and equipment proposal
+# Finance and Inventory plan
 
-For EcoCut and EcoAir. This expands the [contract income draft](finance-contract-income.md). Each company gets its own records, categories, and reports. Start with owner access.
+For EcoCut and EcoAir. This expands the [contract income scope](finance-contract-income.md). Each company gets its own records, categories, and reports. Start with owner access.
 
 ## What Finance could show
 
@@ -97,20 +97,24 @@ Sold and retired assets remain searchable under **All equipment**. The agreed sa
 | Taxes and reporting                | Keep payable or recoverable tax fields and actual amounts where confirmed. Rename or archive categories without breaking historical figures. Show which costs are missing before presenting a margin, and compare the same period across seasons. Review tax rules and accounting treatment with the bookkeeper before automating |
 | Month-end close                    | Let the owner review exceptions, reconcile cash, and export by company and month. Preserve the export's source records and use dated adjustments after closing a reporting period                                                                                                                                                 |
 
-## Suggested build order
+## Owner pilot acceptance example
 
-See the [ordered Finance tasks](work-tracker.md#finance-implementation-backlog) for dependencies and verification.
+The [Finance backlog](work-tracker.md#finance-implementation-backlog) defines the release order. Use one company per workspace. The pilot owner can open Finance or Inventory from Home. Both use the same company records. Each summary links to the underlying entries.
 
-| Order | Deliverable                                                                                                                                | Why                                                                                     |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| 1     | Contract income and basic expenses                                                                                                         | Enter real operating figures once and see where money came in and went out              |
-| 2     | Equipment register, service history, repair expense links, and Sold or Retired actions                                                     | Track machine costs and condition using the same expense records                        |
-| 3     | Hourly and salaried pay history, hours review, and payroll reconciliation                                                                  | Verify what each company owes and paid before relying on labor cost or job contribution |
-| 4     | Bills, receipt splits, reimbursements, service reminders, warranty follow-ups and monthly exports                                          | Handle repeat work and exceptions with a clear audit trail                              |
-| 5     | Job contribution, seasonal budgets, cost per equipment hour or kilometre, and repair-versus-replace reports                                | Build on reliable revenue, linked costs, maintenance history and approved crew hours    |
-| Later | Recurring contracts and bills, purchase orders, spare parts inventory, receipt scanning, equipment assignment, and accounting integrations | Prioritize based on which manual work is taking time                                    |
+1. Start with CAD 100 counted cash and CAD 500 in the bank. Confirm a CAD 1,000 job, collect CAD 300 in cash and CAD 200 by e-transfer. The customer owes CAD 500. Keep payment method separate from the account holding the money.
+2. Register a tool without an assignee. Record a CAD 60 cash repair from its history. The same expense appears once in Finance. Deposit CAD 200 of physical cash at the bank. Expected balances are CAD 140 cash and CAD 900 bank. The deposit contributes zero income. Count CAD 135 and show a CAD 5 shortage pending an explained correction.
+3. Add a CAD 40 Communications bill against a usage estimate. Pay CAD 15 from the bank. Show CAD 25 due and CAD 885 in the bank. The estimate, bill and payment refer to one charge. Track shared subscriptions once and flag unallocated amounts for review.
+4. Receive ten filters, use two on the job and return one unused. Show nine on hand. Retire the tool, then record a later sale and collect payment separately. Preserve the repair, sale and stock histories.
+5. Retry the writes, switch companies, attempt direct access with a denied account, restart and restore. Verify each company's totals and history. Complete existing production readiness, provider, privacy, recovery and UX checks before pilot sign-off.
 
-For job contribution, use agreed revenue and direct costs, with a clear indication when cost data is incomplete. Reuse tracked crew hours with a rate stored for the period worked. Count each material, labor, or repair cost only once. Keep overhead and cash flow separate. [Jobber job costing and duplicate cost example](https://help.getjobber.com/en/articles/job-costing/)
+### Daily use
+
+- Show amount, outstanding balance and any urgent exception on the main screen. Derive payment progress from transactions. Put full status filters, payment history and uncommon actions under **More**. Keep overdue warnings, excess payments and destructive confirmations visible when relevant.
+- Allow the owner to create categories for each company. Start with name, category and individual or quantity tracking. Generate an editable unique tag for individual equipment. Allow unknown age for existing tools. Distinguish age since manufacture from time owned. Assignment, serial number, location, model, readings, warranty and notes are optional under **Advanced**. Require transaction fields only when recording the related activity.
+- Show actual cash movements by date and outstanding balances as of the selected date. Separate transfers, credit card settlement, owner funding and equipment sale proceeds from job receipts. Record confirmed taxes separately. Show commitments and API estimates independently from paid amounts.
+- For beta, extract text from PDFs first, then try local OCR on scans. Offer vendor, date, reference, currency, taxes, total and category as editable suggestions. Check arithmetic and duplicates, confirm the company and require approval. Any optional ChatGPT integration can create a draft only. Treat document text as data. Match bank imports against existing records before creating anything.
+
+For job contribution, subtract direct costs from earned job revenue before overhead. Use approved crew hours at historical rates and the cost of stock actually consumed. Label estimates and missing inputs. A purchase and its use must never add the same cost twice. [Jobber job costing](https://help.getjobber.com/en/articles/job-costing/)
 
 ## Examples to verify when built
 
@@ -122,4 +126,4 @@ For job contribution, use agreed revenue and direct costs, with a clear indicati
 - A CAD 300 receipt covers CAD 100 in job materials and CAD 200 in repair parts. Company spending increases by CAD 300. Both breakdowns trace to the same receipt.
 - Switching from EcoCut to EcoAir hides every EcoCut item, expense, receipt, and total, including direct links and exports.
 
-**For review.** Confirm whether basic Expenses and Equipment should follow Contracts immediately, which categories fit each company, whether the first equipment release needs reminders or only history, and what payroll summary your bookkeeper or provider can supply. Tax calculations and depreciation are separate decisions.
+Confirm the payroll source, tax treatment and any automated owner distributions before their respective implementation phases.

@@ -1,6 +1,6 @@
 # Finance contract income scope
 
-FIN-1 proposal for Charbel to review. Finance currently shows address usage and estimated provider costs in USD. Jobs carry a quoted value and an opportunity status. Payments need their own records. See the [Finance and equipment proposal](finance-and-equipment.md) for spending, maintenance, equipment lifecycle, and later reporting.
+FIN-1 approved for phased implementation. See the [pilot tasks](work-tracker.md#finance-implementation-backlog). Finance currently shows address usage and estimated provider costs in USD. Jobs carry a quoted value and an opportunity status. Payments need their own records. See the [Finance and Inventory plan](finance-and-equipment.md) for spending, maintenance, equipment lifecycle, and later reporting.
 
 ## Owner workflow
 
@@ -39,9 +39,8 @@ Open **Finance → Open Contracts demo** in the development build. Choose EcoCut
 
 Create a contract for Sample Orchard at CAD 450, record CAD 100, then refund CAD 25. The outstanding amount is CAD 375. Canceling the contract makes the remaining CAD 75 a credit due. The demo stores changes in memory until the page reloads. It uses the shared balance rules with a static fixture and makes no finance API calls.
 
-## Decisions before live use
+## Pilot boundaries
 
-- Confirm one contract per accepted job, or say if a single contract needs to cover several jobs.
-- Confirm CAD, owner access, and whether the owner can enter the final payable amount directly. Invoice generation, tax calculation, collecting payments, accounting exports, and profit reports are outside this proposal.
-- Choose whether to add contracts from accepted jobs or prompt during acceptance. Recommend a shortcut on the accepted job so the owner chooses when to confirm the amount.
+- The owner confirms one CAD contract per accepted job from the job shortcut. Allow direct entry of the agreed amount. Record external payments against older completed jobs without reopening them.
+- Payment processing, automated invoices, tax calculation, accounting exports and profit reporting are outside the pilot.
 - Apply the [company isolation plan](architecture/company-access-boundaries.md) and confirm the relevant [retention choices](data-retention.md) before enabling live records.
