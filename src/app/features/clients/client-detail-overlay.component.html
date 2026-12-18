@@ -10,6 +10,7 @@
     (click)="requestClose()"
   ></button>
   <app-client-detail-drawer
+    [localBookings]="localBookings"
     [client]="client"
     [detail]="detail"
     [state]="state"

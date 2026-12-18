@@ -74,6 +74,7 @@
 
   @if (drawerVisible()) {
     <app-client-detail-overlay
+      [localBookings]="facade.localBookings"
       [client]="activeClient()!"
       [detail]="clientDetail()"
       [state]="detailState()"
@@ -88,6 +89,14 @@
       (duplicateEntry)="facade.copyCompletedEntry($event)"
       (changeSalesStatus)="facade.changeSalesStatus($event.history, $event.salesStatus)"
     ></app-client-detail-overlay>
+  }
+
+  @if (facade.bookingHistory(); as history) {
+    <app-local-booking-editor
+      [history]="history"
+      (closed)="facade.bookingHistory.set(null)"
+      (saved)="facade.bookingSaved()"
+    ></app-local-booking-editor>
   }
 
   @if (entryEditorOpen()) {

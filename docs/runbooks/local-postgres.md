@@ -32,3 +32,11 @@ Run `.\scripts\local-postgres.ps1 Test -RehearseRestore` from the repository roo
 The check compares counts and row contents for representative data and import ledgers. It also uses the restricted runtime login to check company isolation, membership revocation, and held payload permissions on the restored database. The temporary archive and restore database are removed after verification, including on a verification failure. The rehearsal relies on the existing cluster roles. Hosted recovery and point-in-time restore are verified separately during staging.
 
 On a machine that already uses containers, the CI `postgres:17` image is also suitable. Give the storage suite a disposable database URL through `ECOGRAND_PG_DISPOSABLE_TEST_URL` and run `npm run test:storage-scripts --prefix server`. The suite needs permission to create roles and databases, so use a dedicated test instance.
+
+## Client Book restart rehearsal
+
+Run `.\scripts\local-postgres.ps1 Test -BrowserBooking -RehearseRestore` from the repository root with both sets of npm dependencies and Playwright Chromium installed. The browser option builds Angular into `dist/postgres-rehearsal`. Use this build only with the disposable runner. The default app retains its existing storage.
+
+The runner serves the ordinary Client Book and Add Entry screens on loopback with only the company-scoped Nest entries controllers and a restricted PostgreSQL login. A synthetic signed identity is attached only to the selected company's requests. Address suggestions are deliberately unavailable. Use manual entry. There is no SQLite controller, live Entra session or provider delivery in this test.
+
+Check for the named Client Book test in the results. Chromium creates a warm lead, accepts with date TBD, rejects an invalid interval, schedules and moves the booking. It closes the browser context and Nest app, starts a fresh Nest app and pool, then checks the saved local times at a mobile viewport and one PostgreSQL job at revision two. This restarts the application, leaving PostgreSQL running. The separate restore check covers imported fixtures. Hosted recovery remains open.

@@ -2,12 +2,13 @@ param(
   [Parameter(Mandatory)]
   [ValidateSet('Start', 'Stop', 'Status', 'Test', 'Shell')]
   [string]$Action,
-  [switch]$RehearseRestore
+  [switch]$RehearseRestore,
+  [switch]$BrowserBooking
 )
 
 $ErrorActionPreference = 'Stop'
-if ($RehearseRestore -and $Action -ne 'Test') {
-  throw 'RehearseRestore is available only with Test.'
+if (($RehearseRestore -or $BrowserBooking) -and $Action -ne 'Test') {
+  throw 'RehearseRestore and BrowserBooking are available only with Test.'
 }
 $install = Join-Path $env:LOCALAPPDATA 'EcoGrand\PostgreSQL17'
 $bin = Join-Path $install 'pgsql\bin'
@@ -75,6 +76,7 @@ switch ($Action) {
 Start-LocalPostgres
 $previousPassword = $env:PGPASSWORD
 $previousTestUrl = $env:ECOGRAND_PG_DISPOSABLE_TEST_URL
+$previousBrowser = $env:ECOGRAND_PG_BROWSER_BOOKING
 $previousRestoreBin = $env:ECOGRAND_PG_RESTORE_TEST_BIN
 $connection = @('-h', '127.0.0.1', '-p', "$port", '-U', $user, '-w')
 try {
@@ -88,6 +90,11 @@ try {
     'Start' { Write-Output "EcoGrand PostgreSQL is ready on 127.0.0.1:$port." }
     'Shell' { Invoke-Pg 'psql' ($connection + @('-X', '-d', 'postgres')) }
     'Test' {
+      $env:ECOGRAND_PG_BROWSER_BOOKING = if ($BrowserBooking) { '1' } else { $null }
+      if ($BrowserBooking) {
+        & npm.cmd --prefix $repo run build -- --configuration postgres-rehearsal
+        if ($LASTEXITCODE -ne 0) { throw 'Booking rehearsal build failed.' }
+      }
       $database = 'ecogrand_test_storage_' + [Guid]::NewGuid().ToString('N')
       Invoke-Pg 'createdb' ($connection + @('--maintenance-db=postgres', $database))
       try {
@@ -102,6 +109,7 @@ try {
     }
   }
 } finally {
+  $env:ECOGRAND_PG_BROWSER_BOOKING = $previousBrowser
   $env:PGPASSWORD = $previousPassword
   $env:ECOGRAND_PG_DISPOSABLE_TEST_URL = $previousTestUrl
   $env:ECOGRAND_PG_RESTORE_TEST_BIN = $previousRestoreBin
