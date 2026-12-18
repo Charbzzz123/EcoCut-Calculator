@@ -129,6 +129,61 @@ async function verifyLocalCalendar({
       nextCursor: null,
     });
 
+  // Exercise an independent accepted job without changing the list fixtures above.
+  const moveId = await createJob(companyId);
+  const movePath = `/entries/postgres/companies/${companyId}/${moveId}/calendar`;
+  const readMove = () =>
+    request(app.getHttpServer())
+      .get(movePath)
+      .auth(ownerToken, { type: 'bearer' });
+  const initial = (await readMove().expect(200)).body;
+  const original = {
+    start: '2099-07-10T15:00:00.000Z',
+    end: '2099-07-10T16:00:00.000Z',
+  };
+  const revised = {
+    start: '2099-07-11T15:00:00.000Z',
+    end: '2099-07-11T16:00:00.000Z',
+  };
+  await request(app.getHttpServer())
+    .put(movePath)
+    .auth(ownerToken, { type: 'bearer' })
+    .send({ ...original, expectedRevision: initial.revision })
+    .expect(200);
+  const booked = (await readMove().expect(200)).body;
+  const move = (window, revision) =>
+    request(app.getHttpServer())
+      .patch(movePath)
+      .auth(ownerToken, { type: 'bearer' })
+      .send({ ...window, expectedRevision: revision });
+  await admin.query(
+    'CREATE TRIGGER reject_fixture_move BEFORE UPDATE OF calendar ON crm_entries.jobs FOR EACH ROW EXECUTE FUNCTION crm_entries.reject_fixture_job()',
+  );
+  try {
+    await move(revised, booked.revision).expect(500);
+    await readMove().expect(200, booked);
+  } finally {
+    await admin.query('DROP TRIGGER reject_fixture_move ON crm_entries.jobs');
+  }
+  const retries = await Promise.all([
+    move(revised, booked.revision),
+    move(revised, booked.revision),
+  ]);
+  assert.deepEqual(
+    retries.map(({ status }) => status),
+    [200, 200],
+  );
+  assert.deepEqual(retries[0].body, retries[1].body);
+  await move(original, booked.revision).expect(409);
+  await readMove().expect(200, retries[0].body);
+  const persisted = await admin.query(
+    'SELECT calendar, calendar_revision::text AS revision FROM crm_entries.jobs WHERE company_id = $1 AND opportunity_id = $2',
+    [companyId, moveId],
+  );
+  assert.deepEqual(persisted.rows, [
+    { calendar: revised, revision: retries[0].body.revision },
+  ]);
+
   await admin.query(
     'UPDATE crm_access.memberships SET revoked_at = now() WHERE company_id = $1 AND user_id = $2',
     [otherCompanyId, ownerId],

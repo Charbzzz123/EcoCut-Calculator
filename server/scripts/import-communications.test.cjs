@@ -6298,6 +6298,34 @@ test(
                   pool,
                 }),
             );
+            if (process.env.ECOGRAND_PG_BROWSER_BOOKING === '1') {
+              await workflow.test(
+                'Client Book booking persists after Nest restart',
+                async () => {
+                  const {
+                    verifyBrowserBooking,
+                  } = require('./verify-browser-booking.cjs');
+                  await verifyBrowserBooking({
+                    admin,
+                    scope,
+                    otherCompanyId,
+                    databaseUrl,
+                    ownerToken,
+                    Test,
+                    PostgresEntriesModule,
+                    SYNTHETIC_POSTGRES_POOL,
+                    EntraTokenVerifier,
+                    verifyAuthorization: (header) =>
+                      verifyAccessToken(
+                        extractBearerToken(header),
+                        { issuer: scope.issuer },
+                        audience,
+                        async () => publicKey,
+                      ),
+                  });
+                },
+              );
+            }
           } finally {
             if (app) await app.close();
             else await pool.end();
