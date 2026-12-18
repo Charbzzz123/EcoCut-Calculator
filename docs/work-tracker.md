@@ -1,6 +1,6 @@
 # Work tracker
 
-**Next engineering task — PROD-4E.1.** Prove a normal client booking survives a restart on PostgreSQL. Latest evidence through PR #133 covers a company reconciliation view and export. A verified report alone cannot prove that everyday screens use the migrated records.
+**Next engineering task — PROD-4E.2.** Verify crew assignment, early clock-out and completion through restart. The default app still uses SQLite. PostgreSQL evidence here is synthetic.
 
 [Completed work and local evidence](history/0003-work-tracker-2026-12-16.md) · [Earlier PostgreSQL progress](history/0002-prod-4e-progress-2026-12-10.md) · [Roadmap](production-roadmap.md) · [Release checklist](release-checklist.md)
 
@@ -28,11 +28,11 @@ PROD-3B (identity schema) and PROD-4A–D (address, entries, crew and communicat
 
 | ID | Depends on | Exit test |
 | --- | --- | --- |
-| PROD-4E.1 | PROD-4A–D | Exercise Client Book → lead → opportunity → accept with date TBD → schedule and reschedule in the normal UI against local PostgreSQL. Reopen after restart. Verify one booking, stale edit rejection, rollback, no cross-company link and no silent SQLite fallback. |
+| PROD-4E.1 | PROD-4A–D | Passed locally. [Client Book rehearsal](runbooks/local-postgres.md#client-book-restart-rehearsal) covers lead, acceptance, scheduling, rescheduling and Nest restart. API tests cover stale edits, rollback and company isolation. |
 | PROD-4E.2 | PROD-4E.1 | Assign crew at start, reject overlaps, clock one person out early, finish once and reconcile job, hours and employee history after retry and restart. |
 | PROD-4E.3 | PROD-4E.2 | Verify remaining Calendar and address paths with fakes. Test quota exhaustion and manual entry. Exercise create, update, reopen and cancellation with stale and unrelated events, timeouts and retries. Only an explicitly confirmed, matching linked event may be removed. |
 | PROD-4E.4 | PROD-4E.3 | Verify read-only Chats, client links, sync checkpoints, signed webhook replay, provider limits and held Broadcast history against company-scoped storage. Exercise failures and retries. No live traffic or deliveries. |
-| PROD-4E.5 | PROD-4E.4 | Map every pilot route and worker to its store and test. Rehearse repeat import, app writes, per-company reports and export across all four stores, then [restore](runbooks/local-postgres.md#rehearse-a-logical-restore) and compare to expected changes. Document cutover, rollback and any deliberately disabled paths. |
+| PROD-4E.5 | PROD-4E.4 | [Storage inventory started](architecture/pilot-storage-coverage.md). Map every pilot route and worker to its store and test. Rehearse repeat import, app writes, per-company reports and export across all four stores, then [restore](runbooks/local-postgres.md#rehearse-a-logical-restore) and compare to expected changes. Document cutover, rollback and any deliberately disabled paths. |
 
 For each row use disposable PostgreSQL, two companies, API integration tests and Playwright for affected screens with real local API responses. Record commands, outcomes and exclusions. Close local PROD-4E after .5. Hosted recovery, real identity and provider checks have separate gates below.
 
@@ -56,7 +56,7 @@ Start FIN-10 with fictional data alongside 4E. Build each following task through
 
 | ID | Depends on | Acceptance example |
 | --- | --- | --- |
-| FIN-10 | FIN-2, PROD-3B | Define company-owned PostgreSQL accounts, contract terms, bills, payment allocations, expenses and inventory links. Use exact CAD cents, date, actor, retry key and linked corrections. Reject cross-company references and concurrent duplicate submissions. Verify migrations and restore. |
+| FIN-10 | FIN-2, PROD-3B | [Record design drafted](architecture/finance-pilot-records.md). Define company-owned PostgreSQL accounts, contract terms, bills, payment allocations, expenses and inventory links. Use exact CAD cents, date, actor, retry key and linked corrections. Reject cross-company references and concurrent duplicate submissions. Verify migrations and restore. |
 | FIN-11 | FIN-10, FIN-3, FIN-4, PROD-3D | An accepted job links to one confirmed contract. From Finance or client history, find completed jobs with unpaid balances across seasons. Confirm the job date, service and balance before applying payment. A deposit and a later payment update only that contract once. Cash activity uses the payment date and the job stays completed. Derive partial, overdue, paid, overpaid and refund states from dated entries. Keep secondary filters and cancellation history under More. Preserve prior terms. Require a reason and history for any approved write-off. |
 | INV-1 | FIN-10, FIN-6, PROD-3D | Home and Finance open the same Inventory register. Owners create company categories and items, edit optional details under Advanced (including employee assignment), see age when known and find unassigned tools. Sold and retired items remain searchable. |
 | FIN-12 | FIN-10, FIN-5, INV-1 | Enter a paid expense or upcoming supplier bill with category, due date, reference and optional job or asset. Show due soon, overdue and remaining amounts. Partial settlement changes cash once. Link actual provider charges once per invoice, separating estimates from booked expenses. Reconcile charges including Quo messaging/API, email, Places, Entra and hosting to usage estimates. |
