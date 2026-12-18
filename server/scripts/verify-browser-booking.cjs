@@ -19,7 +19,20 @@ async function startApi(fixture) {
   let app;
   try {
     const module = await Test.createTestingModule({
-      imports: [PostgresEntriesModule],
+      imports: [
+        PostgresEntriesModule,
+        require('../src/auth/auth.module.ts').AuthModule,
+        require('../src/postgres/synthetic-postgres.module.ts')
+          .SyntheticPostgresModule,
+      ],
+      controllers: [
+        require('../src/employees/postgres-job-runs.controller.ts')
+          .PostgresJobRunsController,
+      ],
+      providers: [
+        require('../src/employees/postgres-job-runs.service.ts')
+          .PostgresJobRunsService,
+      ],
     })
       .overrideProvider(SYNTHETIC_POSTGRES_POOL)
       .useValue(pool)
@@ -35,7 +48,10 @@ async function startApi(fixture) {
     );
     app.useStaticAssets(root, { index: false });
     const router = app.getHttpAdapter().getInstance();
-    router.get(['/home', '/clients'], (_req, res) => res.send(index));
+    router.get(
+      ['/home', '/clients', '/jobs/start', '/employees/manage'],
+      (_req, res) => res.send(index),
+    );
     await app.listen(0, '127.0.0.1');
     return app;
   } catch (error) {
@@ -63,7 +79,7 @@ async function verifyBrowserBooking(fixture) {
         if (url.pathname === '/api/addresses/suggest') return route.abort();
         if (!url.pathname.startsWith('/api/')) return route.continue();
         if (
-          !['entries', 'clients'].some((resource) =>
+          !['entries', 'clients', 'employees'].some((resource) =>
             url.pathname.startsWith(
               '/api/' + resource + '/postgres/companies/' + scope.companyId,
             ),
@@ -195,6 +211,18 @@ async function verifyBrowserBooking(fixture) {
     await page.keyboard.press('Escape');
     await expect(button(page, 'Save booking')).toBeHidden();
     assert.ok(clientId);
+    await require('./verify-crew-restart.cjs').verifyCrewRestart({
+      ...fixture,
+      page,
+      jobId: id,
+      restart: async () => {
+        await page.close();
+        await app.close();
+        app = undefined;
+        page = await open();
+        return page;
+      },
+    });
     assert.deepEqual(unexpected, []);
   } finally {
     await browser.close();

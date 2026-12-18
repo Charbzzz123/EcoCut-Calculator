@@ -1,5 +1,6 @@
+import { rehearsalCompany, rehearsalPages } from '../../postgres-rehearsal';
 import { DOCUMENT } from '@angular/common';
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../../environments/environment';
@@ -16,32 +17,17 @@ export interface LocalBookingState {
   revision: string;
 }
 
-interface Page<T> {
-  records: T[];
-  nextCursor: string | null;
-}
-
 @Injectable({ providedIn: 'root' })
 export class PostgresEntryRepository {
   private readonly http = inject(HttpClient);
   private readonly document = inject(DOCUMENT);
 
-  private get companyId(): string {
-    const id = this.document
-      .querySelector('meta[name="ecogrand-company"]')
-      ?.getAttribute('content');
-    if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-      throw new Error('A valid PostgreSQL company is required.');
-    }
-    return id;
-  }
-
   private get entries(): string {
-    return `${environment.apiBaseUrl}/entries/postgres/companies/${this.companyId}`;
+    return `${environment.apiBaseUrl}/entries/postgres/companies/${rehearsalCompany(this.document)}`;
   }
 
   private get clients(): string {
-    return `${environment.apiBaseUrl}/clients/postgres/companies/${this.companyId}`;
+    return `${environment.apiBaseUrl}/clients/postgres/companies/${rehearsalCompany(this.document)}`;
   }
 
   async create(payload: EntryModalPayload, requestId?: string): Promise<StoredEntry> {
@@ -69,7 +55,7 @@ export class PostgresEntryRepository {
   }
 
   async listClients(): Promise<ClientSummary[]> {
-    return this.pages<ClientSummary>(this.clients);
+    return rehearsalPages<ClientSummary>(this.http, this.clients);
   }
 
   async getClientDetail(id: string): Promise<ClientDetail> {
@@ -140,20 +126,5 @@ export class PostgresEntryRepository {
     } else {
       await firstValueFrom(this.http.put(url, body));
     }
-  }
-
-  private async pages<T>(url: string): Promise<T[]> {
-    const records: T[] = [];
-    let cursor: string | null = null;
-    const seen = new Set<string>();
-    do {
-      const params = cursor ? new HttpParams().set('after', cursor) : new HttpParams();
-      const page: Page<T> = await firstValueFrom(this.http.get<Page<T>>(url, { params }));
-      records.push(...page.records);
-      cursor = page.nextCursor;
-      if (cursor && seen.has(cursor)) throw new Error('Repeated page cursor.');
-      if (cursor) seen.add(cursor);
-    } while (cursor);
-    return records;
   }
 }

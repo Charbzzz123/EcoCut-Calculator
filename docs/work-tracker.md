@@ -1,6 +1,6 @@
 # Work tracker
 
-**Next engineering task — PROD-4E.2.** Verify crew assignment, early clock-out and completion through restart. The default app still uses SQLite. PostgreSQL evidence here is synthetic.
+**Next engineering task — PROD-4E.3.** Verify Calendar and address behavior with isolated providers. The default app still uses SQLite. PostgreSQL evidence here is synthetic.
 
 [Completed work and local evidence](history/0003-work-tracker-2026-12-16.md) · [Earlier PostgreSQL progress](history/0002-prod-4e-progress-2026-12-10.md) · [Roadmap](production-roadmap.md) · [Release checklist](release-checklist.md)
 
@@ -29,7 +29,7 @@ PROD-3B (identity schema) and PROD-4A–D (address, entries, crew and communicat
 | ID | Depends on | Exit test |
 | --- | --- | --- |
 | PROD-4E.1 | PROD-4A–D | Passed locally. [Client Book rehearsal](runbooks/local-postgres.md#client-book-restart-rehearsal) covers lead, acceptance, scheduling, rescheduling and Nest restart. API tests cover stale edits, rollback and company isolation. |
-| PROD-4E.2 | PROD-4E.1 | Assign crew at start, reject overlaps, clock one person out early, finish once and reconcile job, hours and employee history after retry and restart. |
+| PROD-4E.2 | PROD-4E.1 | Passed locally. [Crew restart rehearsal](runbooks/local-postgres.md#crew-restart-rehearsal) covers assignment at start, overlap rejection, early exit, completion retries and reconciled hours and history. |
 | PROD-4E.3 | PROD-4E.2 | Verify remaining Calendar and address paths with fakes. Test quota exhaustion and manual entry. Exercise create, update, reopen and cancellation with stale and unrelated events, timeouts and retries. Only an explicitly confirmed, matching linked event may be removed. |
 | PROD-4E.4 | PROD-4E.3 | Verify read-only Chats, client links, sync checkpoints, signed webhook replay, provider limits and held Broadcast history against company-scoped storage. Exercise failures and retries. No live traffic or deliveries. |
 | PROD-4E.5 | PROD-4E.4 | [Storage inventory started](architecture/pilot-storage-coverage.md). Map every pilot route and worker to its store and test. Rehearse repeat import, app writes, per-company reports and export across all four stores, then [restore](runbooks/local-postgres.md#rehearse-a-logical-restore) and compare to expected changes. Document cutover, rollback and any deliberately disabled paths. |
