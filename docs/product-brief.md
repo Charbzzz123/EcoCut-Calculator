@@ -2,7 +2,7 @@
 
 **Approved product rule.** Chats in EcoCut are read-only: operators can search and read conversations and open them from client records, but cannot reply there. Client SMS may only be sent through the deliberate Broadcast workflow. Broadcast test and campaign messages can incur Quo API message-credit charges; do not send Quo texts from any other feature. Contact-record sync is a separate provider-data decision.
 
-Status: release scope and core operating decisions updated 2026-12-03. The initial pilot is Charbel Abi Karam alone. The business has no hard monthly hosting cap; track actual spend against the US$2–4/month Cloud Run + Neon baseline scenario in [ADR 0002](decisions/0002-cloud-run-neon.md). That estimate excludes staging and other listed services. There is no Canada-only hosting or processing requirement; future tax calculations must use the applicable jurisdiction.
+Status: release scope and core operating decisions updated 2026-12-16. The initial pilot is Charbel Abi Karam alone. The business has no hard monthly hosting cap; track actual spend against the US$2–4/month Cloud Run + Neon baseline scenario in [ADR 0002](decisions/0002-cloud-run-neon.md). That estimate excludes staging and other listed services. There is no Canada-only hosting or processing requirement; future tax calculations must use the applicable jurisdiction.
 
 ## Purpose and users
 
@@ -38,19 +38,19 @@ The app has routes for Home, Clients, Manage Employees, Start Next Job, Broadcas
 
 ## Finance direction
 
-Contract-money tracking is required product scope. The current Finance route only shows address-provider usage and estimated lookup costs; that is provider-usage monitoring, not contract revenue, payments, or balances. Keep address usage as a separate Finance section. Before building contract finance, agree what to track for each company and job, including contract value, money received, outstanding balances, adjustments/refunds, and which invoice or tax calculations (if any) belong in the CRM. Reconcile the old calculator rules in the [functionality catalog](app-functionality.md) before treating them as current requirements.
+Finance covers income, spending, cash, bank and card activity, provider costs and balances. The main page tracks address usage. Development demos cover contracts, expenses, equipment and payroll with fictional data. The owner pilot requires durable company records for basic income, expenses, bills, cash counts and Inventory. See the [ordered scope](work-tracker.md#finance-implementation-backlog).
 
 ## First live-release outcome
 
-**Launch scope.** Lead intake, client book, opportunity changes, scheduling and Calendar, day-of crew assignment, job start and completion, employee roster and hours, basic contract-money tracking in Finance, read-only Quo conversation history, Places/manual entry, and address-usage monitoring.
+**Launch scope.** Lead intake, client book, opportunity changes, scheduling and Calendar, day-of crew assignment, job start and completion, employee roster and hours, job payments, spending, upcoming bills, physical cash counts and basic Inventory, read-only Quo conversation history, Places/manual entry, and address-usage monitoring.
 
-| Journey                       | Release acceptance                                                                                                                                                                                                         |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign in and switch company    | Accounts see only assigned companies. An EcoAir-only user cannot read, export, link or modify an EcoCut record.                                                                                                            |
-| Lead to booked work           | Accept with a date or leave To schedule. Calendar failures are visible and retries produce no duplicate events.                                                                                                            |
-| Run and finish a job          | Pick available crew on job day, start once, record actual hours and finish once. Completed jobs can be copied for a future visit.                                                                                          |
-| Track contract money          | Record contract value and money received for company-scoped work, and show the remaining balance. Define partial-payment, correction, and refund rules in FIN-1 before coding. Do not present this as accounting software. |
-| Find history and keep working | CRM records and chat links survive redeploy. Cached chat history remains readable during a provider outage. Manual address entry works when lookup is capped.                                                              |
+| Journey                       | Release acceptance                                                                                                                                                                                              |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in and switch company    | Accounts see only assigned companies. An EcoAir-only user cannot read, export, link or modify an EcoCut record.                                                                                                 |
+| Lead to booked work           | Accept with a date or leave To schedule. Calendar failures are visible and retries produce no duplicate events.                                                                                                 |
+| Run and finish a job          | Pick available crew on job day, start once, record actual hours and finish once. Completed jobs can be copied for a future visit.                                                                               |
+| Track money and inventory     | Verify deposits, balances, corrections, supplier bills, physical cash and bank transfers, equipment history and stock using the [owner pilot example](finance-and-equipment.md#owner-pilot-acceptance-example). |
+| Find history and keep working | CRM records and chat links survive redeploy. Cached chat history remains readable during a provider outage. Manual address entry works when lookup is capped.                                                   |
 
 **Later scope:** customer relationship shortcuts, advanced finance automation (invoice/tax calculations and funds), expanded dashboards and performance reports. Broadcast delivery stays gated pending an explicit launch decision. Existing Broadcast code needs a server-side gate before production.
 
