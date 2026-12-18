@@ -37,10 +37,16 @@ On a machine that already uses containers, the CI `postgres:17` image is also su
 
 Run `.\scripts\local-postgres.ps1 Test -BrowserBooking -RehearseRestore` from the repository root with both sets of npm dependencies and Playwright Chromium installed. The browser option builds Angular into `dist/postgres-rehearsal`. Use this build only with the disposable runner. The default app retains its existing storage.
 
-The runner serves the ordinary Client Book and Add Entry screens on loopback with company-scoped Nest entries and crew controllers and a restricted PostgreSQL login. A synthetic signed identity is attached only to the selected company's requests. Address suggestions are deliberately unavailable. Use manual entry. There is no SQLite controller, live Entra session or provider delivery in this test.
+The runner serves the ordinary Client Book and Add Entry screens on loopback with company-scoped Nest entries and crew controllers and a restricted PostgreSQL login. A synthetic signed identity is attached only to the selected company's requests. The address controller uses a fixed synthetic company and a dedicated PostgreSQL account. Its provider is a test double. There is no SQLite store, live Entra session or provider delivery in this test.
 
 Check for the named Client Book test in the results. Chromium creates a warm lead, accepts with date TBD, rejects an invalid interval, schedules and moves the booking. It closes the browser context and Nest app, starts a fresh Nest app and pool, then checks the saved local times at a mobile viewport and one PostgreSQL job at revision two. This restarts the application, leaving PostgreSQL running. The separate restore check covers imported fixtures. Hosted recovery remains open.
 
 ### Crew restart rehearsal
 
 The same command continues through Start Next Job with the accepted warm lead. Chromium assigns two synthetic employees at start, clocks one out early with a note and finishes with the other. The API rejects an overlapping assignment and another company's history request. Retrying completion before and after another Nest restart returns 409 and leaves the execution, two history rows and two linked hours rows unchanged. Check both employee timelines, clock timestamps and the sum of hours against the job. The short run checks consistency, not payroll rounding for a full shift.
+
+### Calendar and address checks
+
+Run the Client Book command above and `npm.cmd --prefix server run test -- --runInBand company-calendar.service.spec addresses.service.spec`. A fake autocomplete timeout consumes one attempt. The next query reaches the one-request cap without another provider call. The operator enters the address manually. The bookings screen reads the moved job in UTC after restart.
+
+The same storage suite tests local creation, revision-checked updates, cancellation, retries and sales reopening. Linked cancellation uses a fake Calendar service. An unrelated job, unconfirmed request or stale event cannot delete the event. A failed conditional delete retains the booking for retry. The service tests simulate a timeout and check the event ID, exact ETag and disabled provider retries. No Google event is created, updated or deleted externally. Hosted sign-in, live provider behavior and the default SQLite screens remain separate.

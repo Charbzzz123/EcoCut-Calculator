@@ -6300,12 +6300,13 @@ test(
             );
             if (process.env.ECOGRAND_PG_BROWSER_BOOKING === '1') {
               await workflow.test(
-                'Client Book booking and crew completion persist after Nest restarts',
-                async () => {
+                'Client Book quota fallback, booking and crew completion persist after Nest restarts',
+                async (test) => {
                   const {
                     verifyBrowserBooking,
                   } = require('./verify-browser-booking.cjs');
                   await verifyBrowserBooking({
+                    test,
                     admin,
                     scope,
                     otherCompanyId,

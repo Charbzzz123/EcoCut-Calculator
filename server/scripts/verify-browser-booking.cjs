@@ -4,7 +4,11 @@ const { join } = require('node:path');
 const { Pool } = require('pg');
 const { chromium, expect } = require('@playwright/test');
 
-// Only the scoped controllers are installed. There is no SQLite or Google route.
+const {
+  setupAddressFixture,
+  addressModule,
+  verifyQuota,
+} = require('./verify-browser-address.cjs');
 async function startApi(fixture) {
   const {
     Test,
@@ -26,14 +30,21 @@ async function startApi(fixture) {
           .SyntheticPostgresModule,
       ],
       controllers: [
+        addressModule.controller,
         require('../src/employees/postgres-job-runs.controller.ts')
           .PostgresJobRunsController,
       ],
       providers: [
+        ...addressModule.providers(fixture),
         require('../src/employees/postgres-job-runs.service.ts')
           .PostgresJobRunsService,
       ],
     })
+      .overrideProvider(
+        require('../src/calendar/company-calendar.service.ts')
+          .CompanyCalendarService,
+      )
+      .useValue(Object.freeze({}))
       .overrideProvider(SYNTHETIC_POSTGRES_POOL)
       .useValue(pool)
       .overrideProvider(EntraTokenVerifier)
@@ -49,7 +60,13 @@ async function startApi(fixture) {
     app.useStaticAssets(root, { index: false });
     const router = app.getHttpAdapter().getInstance();
     router.get(
-      ['/home', '/clients', '/jobs/start', '/employees/manage'],
+      [
+        '/home',
+        '/clients',
+        '/jobs/start',
+        '/employees/manage',
+        '/rehearsal/bookings',
+      ],
       (_req, res) => res.send(index),
     );
     await app.listen(0, '127.0.0.1');
@@ -63,6 +80,7 @@ async function startApi(fixture) {
 
 async function verifyBrowserBooking(fixture) {
   const { ownerToken, scope, admin, otherCompanyId } = fixture;
+  const provider = await setupAddressFixture(fixture);
   const browser = await chromium.launch();
   let app;
   const unexpected = [];
@@ -76,10 +94,10 @@ async function verifyBrowserBooking(fixture) {
       await page.route('**/*', (route) => {
         const url = new URL(route.request().url());
         if (url.origin !== origin) return route.abort();
-        if (url.pathname === '/api/addresses/suggest') return route.abort();
+        if (url.pathname === '/api/addresses/suggest') return route.continue();
         if (!url.pathname.startsWith('/api/')) return route.continue();
         if (
-          !['entries', 'clients', 'employees'].some((resource) =>
+          !['entries', 'clients', 'employees', 'calendar'].some((resource) =>
             url.pathname.startsWith(
               '/api/' + resource + '/postgres/companies/' + scope.companyId,
             ),
@@ -115,9 +133,7 @@ async function verifyBrowserBooking(fixture) {
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('First name').fill('Robin');
     await dialog.getByLabel('Last name').fill('Rehearsalwood');
-    await dialog
-      .locator('app-address-autocomplete-field input')
-      .fill('12 Synthetic Road');
+    await verifyQuota(page, dialog, provider);
     await button(dialog, /Use this address as entered/).click();
     await dialog.getByLabel('Phone number').fill('5145550168');
     await dialog
@@ -211,6 +227,14 @@ async function verifyBrowserBooking(fixture) {
     await page.keyboard.press('Escape');
     await expect(button(page, 'Save booking')).toBeHidden();
     assert.ok(clientId);
+    await page.goto(new URL('/rehearsal/bookings', page.url()).href);
+    await page.getByLabel('Test company ID').fill(scope.companyId);
+    await page.getByLabel('From', { exact: true }).fill('2099-07-11');
+    await page.getByLabel('Through').fill('2099-07-11');
+    await button(page, 'Load bookings').click();
+    await expect(
+      page.getByRole('listitem').filter({ hasText: id }),
+    ).toContainText('Jul 11, 2099, 15:00');
     await require('./verify-crew-restart.cjs').verifyCrewRestart({
       ...fixture,
       page,

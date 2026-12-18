@@ -65,7 +65,7 @@ type UnlinkedChatPage = Omit<ChatConversationListResult, 'items'> & {
 @Injectable({ providedIn: 'root' })
 export class AuthProofService {
   private readonly http = inject(HttpClient);
-  private readonly msal = inject(MsalService);
+  private readonly msal = environment.postgresRehearsal ? null : inject(MsalService);
 
   verifyCurrentSession(): Promise<AuthProofResult> {
     return firstValueFrom(this.authorizedGet<AuthProofResult>('/auth/proof'));
@@ -205,12 +205,15 @@ export class AuthProofService {
   }
 
   private authorizedRequest<T>(request: (headers: HttpHeaders) => Observable<T>) {
+    // Playwright supplies the signed identity only on allowlisted loopback requests.
+    const msal = this.msal;
+    if (!msal) return request(new HttpHeaders());
     return defer(async () => {
       const config = environment.entra;
-      await this.msal.instance.initialize();
-      const account = this.msal.instance.getActiveAccount();
+      await msal.instance.initialize();
+      const account = msal.instance.getActiveAccount();
       if (!config.enabled || !account) throw new Error('Sign in is required.');
-      return firstValueFrom(this.msal.acquireTokenSilent({ account, scopes: [config.apiScope] }));
+      return firstValueFrom(msal.acquireTokenSilent({ account, scopes: [config.apiScope] }));
     }).pipe(
       switchMap(({ accessToken }) =>
         request(new HttpHeaders({ Authorization: `Bearer ${accessToken}` })),
