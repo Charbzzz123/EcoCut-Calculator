@@ -1,0 +1,370 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import {
+  catchError,
+  expand,
+  reduce,
+  EMPTY,
+  from,
+  Subject,
+  switchMap,
+  takeUntil,
+  tap,
+  type Observable,
+} from 'rxjs';
+import { HubApiService } from './hub-api.service';
+import { HubAuthService } from './hub-auth.service';
+
+interface Category {
+  id: string;
+  name: string;
+}
+interface Settlement {
+  id: string;
+  kind: string;
+  cents: string;
+  accountId: string;
+  targetId: string | null;
+  effectiveOn: string;
+  note: string | null;
+}
+interface Bill {
+  id: string;
+  categoryId: string;
+  supplier: string;
+  reference: string | null;
+  description: string;
+  dueOn: string;
+  cents: string;
+  paidCents: string;
+  remainingCents: string;
+  jobId: string | null;
+  assetId: string | null;
+  provider: string | null;
+  invoice: string | null;
+  estimateCents: string | null;
+  history: Settlement[];
+}
+interface Register {
+  categories: Category[];
+  bills: Bill[];
+}
+interface LinkPage {
+  records: { id?: string; jobId?: string; name?: string; tag?: string; label?: string }[];
+  nextCursor: string | null;
+}
+interface Account {
+  id: string;
+  name: string;
+}
+function today() {
+  const d = new Date();
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+function cents(s: string): number | null {
+  if (!/^\d{1,13}(\.\d{1,2})?$/.test(s.trim())) return null;
+  const [a, b = ''] = s.trim().split('.');
+  const n = Number(a) * 100 + Number(b.padEnd(2, '0'));
+  return Number.isSafeInteger(n) ? n : null;
+}
+@Component({
+  selector: 'app-expenses-workspace',
+  standalone: true,
+  imports: [FormsModule, RouterLink],
+  templateUrl: './expenses-workspace.component.html',
+  styleUrl: './company-hub.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ExpensesWorkspaceComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly api = inject(HubApiService);
+  private readonly auth = inject(HubAuthService);
+  private readonly destroy = inject(DestroyRef);
+  private readonly cancel = new Subject<void>();
+  private readonly keys = new Map<string, { payload: string; id: string }>();
+  protected readonly companyId = signal('');
+  protected readonly companyName = signal('');
+  protected readonly register = signal<Register>({ categories: [], bills: [] });
+  protected readonly accounts = signal<Account[]>([]);
+  protected readonly jobs = signal<{ id: string; label: string }[]>([]);
+  protected readonly assets = signal<{ id: string; label: string }[]>([]);
+  private linksLoaded = false;
+  protected readonly ready = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  protected readonly message = signal('');
+  protected readonly selected = signal<Bill | null>(null);
+  protected readonly filter = signal('open');
+  protected categoryName = '';
+  protected form = this.blank();
+  protected payment = { amount: '', accountId: '', effectiveOn: today(), note: '', targetId: '' };
+  private blank() {
+    return {
+      categoryId: '',
+      supplier: '',
+      reference: '',
+      description: '',
+      dueOn: today(),
+      amount: '',
+      accountId: '',
+      effectiveOn: today(),
+      jobId: '',
+      assetId: '',
+      provider: '',
+      invoice: '',
+      estimate: '',
+    };
+  }
+  constructor() {
+    this.route.paramMap
+      .pipe(
+        tap(() => {
+          this.cancel.next();
+          this.keys.clear();
+          this.ready.set(false);
+          this.busy.set(false);
+          this.error.set('');
+          this.message.set('');
+          this.selected.set(null);
+          this.register.set({ categories: [], bills: [] });
+          this.accounts.set([]);
+          this.jobs.set([]);
+          this.assets.set([]);
+          this.linksLoaded = false;
+          this.form = this.blank();
+          this.categoryName = '';
+        }),
+        switchMap((params) => {
+          const id = params.get('companyId') || '';
+          this.companyId.set(id);
+          return from(this.auth.initialize()).pipe(
+            switchMap(() => this.api.companies()),
+            switchMap((list) => {
+              const company = list.companies.find((c) => c.id === id && c.role === 'owner');
+              if (!company) {
+                this.error.set('You do not have access to this workspace.');
+                return EMPTY;
+              }
+              this.companyName.set(company.name);
+              this.ready.set(true);
+              this.reload();
+              return EMPTY;
+            }),
+            catchError(() => {
+              this.error.set('Could not load expenses.');
+              return EMPTY;
+            }),
+          );
+        }),
+        takeUntilDestroyed(this.destroy),
+      )
+      .subscribe();
+  }
+  private base() {
+    return '/finance/postgres/companies/' + encodeURIComponent(this.companyId());
+  }
+  private reload() {
+    this.api
+      .get<Register>(this.base() + '/expenses')
+      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+      .subscribe({
+        next: (r) => {
+          this.register.set(r);
+          const id = this.selected()?.id;
+          if (id) this.selected.set(r.bills.find((b) => b.id === id) || null);
+        },
+        error: () => this.error.set('Could not load the expense register.'),
+      });
+    this.api
+      .get<Account[]>(this.base() + '/accounts')
+      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+      .subscribe({
+        next: (a) => this.accounts.set(a),
+        error: () => this.error.set('Could not load accounts.'),
+      });
+  }
+  protected loadLinks() {
+    if (this.linksLoaded) return;
+    this.linksLoaded = true;
+    const load = (path: string, save: (rows: LinkPage['records']) => void) => {
+      const fetchPage = (cursor?: string) =>
+        this.api.get<LinkPage>(path + (cursor ? '?after=' + encodeURIComponent(cursor) : ''));
+      fetchPage()
+        .pipe(
+          expand((p) => (p.nextCursor ? fetchPage(p.nextCursor) : EMPTY)),
+          reduce((all: LinkPage['records'], p) => all.concat(p.records), []),
+          takeUntil(this.cancel),
+          takeUntilDestroyed(this.destroy),
+        )
+        .subscribe({
+          next: save,
+          error: () => {
+            this.linksLoaded = false;
+            this.error.set('Linked records could not be loaded.');
+          },
+        });
+    };
+    load(this.base() + '/jobs', (rows) =>
+      this.jobs.set(
+        rows.filter((r) => !!r.jobId).map((r) => ({ id: r.jobId!, label: r.label || r.jobId! })),
+      ),
+    );
+    load(
+      '/inventory/postgres/companies/' + encodeURIComponent(this.companyId()) + '/items',
+      (rows) =>
+        this.assets.set(
+          rows
+            .filter((r) => !!r.id)
+            .map((r) => ({ id: r.id!, label: (r.tag || '') + ' ' + (r.name || r.id) })),
+        ),
+    );
+  }
+  private send(kind: string, data: unknown, done: () => void) {
+    if (this.busy()) return;
+    const payload = JSON.stringify(data);
+    const prior = this.keys.get(kind);
+    const id = prior?.payload === payload ? prior.id : crypto.randomUUID();
+    this.keys.set(kind, { payload, id });
+    this.busy.set(true);
+    this.error.set('');
+    this.message.set('');
+    const request: Observable<unknown> = this.api.post(this.base() + '/expenses/commands', {
+      id,
+      kind,
+      data,
+    });
+    request.pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy)).subscribe({
+      next: () => {
+        this.keys.delete(kind);
+        this.busy.set(false);
+        this.message.set('Saved.');
+        done();
+        this.reload();
+      },
+      error: (e: unknown) => {
+        this.busy.set(false);
+        this.error.set(
+          typeof e === 'object' && e !== null && 'status' in e && e.status === 409
+            ? 'Duplicate reference or conflicting payment. Check the register.'
+            : 'Could not save. Check the details and retry.',
+        );
+      },
+    });
+  }
+  protected addCategory() {
+    if (this.categoryName.trim())
+      this.send('category', { name: this.categoryName.trim() }, () => (this.categoryName = ''));
+  }
+  protected addBill() {
+    const f = this.form,
+      amount = cents(f.amount),
+      estimate = f.estimate.trim() ? cents(f.estimate) : null;
+    if (!amount || (f.estimate.trim() && estimate === null)) {
+      this.error.set('Enter valid CAD amounts.');
+      return;
+    }
+    this.send(
+      'bill',
+      {
+        categoryId: f.categoryId,
+        supplier: f.supplier,
+        reference: f.reference || null,
+        description: f.description,
+        dueOn: f.dueOn,
+        cents: amount,
+        jobId: f.jobId || null,
+        assetId: f.assetId || null,
+        provider: f.provider || null,
+        invoice: f.provider ? f.invoice : null,
+        estimateCents: f.provider ? estimate : null,
+        accountId: f.accountId || null,
+        effectiveOn: f.accountId ? f.effectiveOn : null,
+      },
+      () => (this.form = this.blank()),
+    );
+  }
+  protected open(b: Bill) {
+    this.selected.set(b);
+    this.payment = { amount: '', accountId: '', effectiveOn: today(), note: '', targetId: '' };
+    this.error.set('');
+    this.message.set('');
+  }
+  protected pay() {
+    const b = this.selected(),
+      p = this.payment,
+      n = cents(p.amount);
+    if (!b || !n) {
+      this.error.set('Enter a valid payment amount.');
+      return;
+    }
+    this.send(
+      'payment',
+      {
+        billId: b.id,
+        accountId: p.accountId,
+        cents: n,
+        effectiveOn: p.effectiveOn,
+        note: p.note || null,
+      },
+      () =>
+        (this.payment = {
+          amount: '',
+          accountId: '',
+          effectiveOn: today(),
+          note: '',
+          targetId: '',
+        }),
+    );
+  }
+  protected reverse() {
+    const b = this.selected(),
+      p = this.payment;
+    if (b && p.targetId && p.note.trim())
+      this.send(
+        'reversal',
+        { billId: b.id, targetId: p.targetId, effectiveOn: p.effectiveOn, note: p.note },
+        () =>
+          (this.payment = {
+            amount: '',
+            accountId: '',
+            effectiveOn: today(),
+            note: '',
+            targetId: '',
+          }),
+      );
+  }
+  protected label(id: string) {
+    return this.register().categories.find((c) => c.id === id)?.name || id;
+  }
+  protected dollars(n: string | number) {
+    return (Number(n) / 100).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' });
+  }
+  protected status(b: Bill) {
+    if (Number(b.remainingCents) === 0) return 'Paid';
+    const now = today(),
+      soon = new Date();
+    soon.setDate(soon.getDate() + 7);
+    const end = [
+      soon.getFullYear(),
+      String(soon.getMonth() + 1).padStart(2, '0'),
+      String(soon.getDate()).padStart(2, '0'),
+    ].join('-');
+    return b.dueOn < now ? 'Overdue' : b.dueOn <= end ? 'Due soon' : 'Upcoming';
+  }
+  protected visible(b: Bill) {
+    const f = this.filter();
+    return f === 'all' || (f === 'open' ? Number(b.remainingCents) > 0 : this.status(b) === f);
+  }
+  protected variance(b: Bill) {
+    return b.estimateCents === null ? null : Number(b.cents) - Number(b.estimateCents);
+  }
+  protected canReverse(b: Bill, s: Settlement) {
+    return s.kind === 'payment' && !b.history.some((x) => x.targetId === s.id);
+  }
+}

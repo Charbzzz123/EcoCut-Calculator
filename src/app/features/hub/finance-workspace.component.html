@@ -5,6 +5,7 @@
     >
     <a [routerLink]="['/hub/workspace', companyId(), 'jobs']">Workspace jobs</a>
     <a [routerLink]="['/hub/workspace', companyId(), 'inventory']">Inventory</a>
+    <a [routerLink]="['/hub/workspace', companyId(), 'expenses']">Supplier bills and expenses</a>
     <a routerLink="/hub">Company hub</a>
   </header>
   <h1>Finance · Contracts and payments</h1>
@@ -107,7 +108,11 @@
           @for (row of activity.records; track row.id) {
             <li>
               {{ row.effectiveOn }} · {{ row.accountName }} · {{ dollars(row.cents) }}
-              <button type="button" (click)="openJob(row.jobId)">Open contract</button>
+              @if (row.jobId) {
+                <button type="button" (click)="openJob(row.jobId)">Open contract</button>
+              } @else {
+                <a [routerLink]="['/hub/workspace', companyId(), 'expenses']">Supplier expense</a>
+              }
             </li>
           } @empty {
             <li>No activity in this period.</li>

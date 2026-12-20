@@ -137,3 +137,15 @@ The register shows age since manufacture and time owned when dates are known. So
 Apply [036_inventory_register.sql](../server/postgres/migrations/036_inventory_register.sql) after 035 using the migration administrator. Runtime access is restricted to active company owners. Edits use revision checks and request IDs to protect against stale changes and repeated submissions.
 
 The disposable PostgreSQL rehearsal covers company isolation, duplicate tags and categories, concurrent edits, history and logical restore. Browser rehearsals exercise category creation and equipment retirement or sale. Maintenance, acquisition costs and sale receipts remain INV-2, and stock movements remain INV-3. No live providers are contacted.
+
+## PostgreSQL supplier bills
+
+Open **Company hub → Expenses**, or use the link in Finance. Owners create company expense categories, then enter a supplier bill with its due date, amount and optional reference. Advanced fields link a company job or equipment item. Choose an account and payment date to record a fully paid expense immediately. Otherwise, record payments against the bill as they occur.
+
+The register shows remaining amounts and filters for overdue, due soon, upcoming and paid bills. Due soon covers the next seven days. Correct a payment by reversing it with a date and reason. The original payment remains visible. Finance cash activity includes each payment and reversal once on its effective date.
+
+For Quo messaging/API, email, Places, Entra and hosting, enter the provider invoice identifier and the usage estimate when available. The register shows the booked invoice amount, estimate and difference separately. Invoice identifiers are unique per company and provider. Estimates are entered by the owner from usage evidence. This workflow does not fetch invoices or contact providers.
+
+For example, enter a CAD 40 Quo invoice against a CAD 35 estimate. Pay CAD 15 from a bank account. The bill has CAD 25 remaining, the cash activity shows CAD 15 out, and the estimate difference is CAD 5. Retrying the same payment leaves both totals unchanged. Reverse the payment with a reason to restore the balance and cash.
+
+Migration 037 adds owner-scoped, append-only bills, settlements and retry records. Supplier references are unique within a company and supplier when supplied. Writes check company membership and linked records, and serialize competing payments. The default application still uses SQLite. PostgreSQL verification uses disposable databases and simulated identity.

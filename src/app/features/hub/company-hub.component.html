@@ -46,6 +46,7 @@
                     >Open workspace</a
                   >
                   <a [routerLink]="['/hub/workspace', company.id, 'inventory']">Inventory</a>
+                  <a [routerLink]="['/hub/workspace', company.id, 'expenses']">Expenses</a>
                 } @else if (company.role) {
                   <p>Membership approved. Workspace permissions are awaiting activation.</p>
                 } @else if (company.pending) {
