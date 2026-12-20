@@ -23,10 +23,13 @@ async function verifyBrowserFinance({
         require('../src/postgres/synthetic-postgres.module')
           .SyntheticPostgresModule,
         require('../src/hub/company-hub.module').CompanyHubModule,
+        require('../src/inventory/inventory.module').InventoryModule,
         require('../src/finance/finance-contracts.module')
           .FinanceContractsModule,
       ],
+      controllers: [require('../src/employees/postgres-job-runs.controller').PostgresJobRunsController],
       providers: [
+        require('../src/employees/postgres-job-runs.service').PostgresJobRunsService,
         {
           provide: require('@nestjs/core').APP_GUARD,
           useClass: require('../src/security/company-api.guard')
@@ -70,7 +73,9 @@ async function verifyBrowserFinance({
     });
     await page.goto(origin + '/');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page.locator('a[href="/hub/workspace/'+scope.companyId+'/clients"]').click();
+    await page
+      .locator('a[href="/hub/workspace/' + scope.companyId + '/clients"]')
+      .click();
     await page.getByRole('link', { name: 'Finance' }).click();
     await page.getByRole('button', { name: 'Synthetic trim' }).click();
     await expect(
@@ -93,6 +98,44 @@ async function verifyBrowserFinance({
       [scope.companyId],
     );
     assert.equal(result.rows[0].n, 1);
+    await page.getByRole('link', { name: 'Inventory', exact: true }).click();
+    await page.getByRole('button', { name: 'Add category' }).click();
+    await page.getByLabel('Category name').fill('Trailers');
+    await page.getByRole('button', { name: 'Save category' }).click();
+    await expect(page.getByText('Category saved.')).toBeVisible();
+    await page.getByRole('button', { name: 'Add equipment' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('Browser trailer');
+    const employee = (
+      await admin.query(
+        "SELECT id FROM crm_crew.roster WHERE company_id=$1 AND status='active' ORDER BY id LIMIT 1",
+        [scope.companyId],
+      )
+    ).rows[0];
+    assert.ok(employee);
+    await page.getByText('Advanced', { exact: true }).click();
+    await page.getByLabel('Assigned employee').selectOption(employee.id);
+    await page.getByRole('button', { name: 'Save equipment' }).click();
+    await expect(page.getByText('Equipment saved.')).toBeVisible();
+    await page.getByRole('button', { name: 'Edit equipment' }).click();
+    await page.getByLabel('Equipment status').selectOption('sold');
+    await page.getByLabel('Reason for status change').fill('Sold locally');
+    await page.getByRole('button', { name: 'Save equipment' }).click();
+    await page.getByLabel('Filter status').selectOption('');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText(/Browser trailer/)).toBeVisible();
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: 'Browser trailer' })
+      .getByRole('button', { name: 'History', exact: true })
+      .click();
+    await expect(page.getByText(/Sold locally/)).toBeVisible();
+    const inventory = await admin.query(
+      "SELECT status,employee_id FROM crm_inventory.items WHERE company_id=$1 AND name='Browser trailer'",
+      [scope.companyId],
+    );
+    assert.deepEqual(inventory.rows, [
+      { status: 'sold', employee_id: employee.id },
+    ]);
     assert.deepEqual(errors, []);
     await page.close();
   } finally {

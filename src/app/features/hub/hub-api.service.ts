@@ -76,6 +76,15 @@ export class HubApiService {
       ),
     );
   }
+  patch<T>(path: string, body: unknown) {
+    return defer(() => from(this.auth.accessToken())).pipe(
+      switchMap((token) =>
+        this.http.patch<T>(environment.apiBaseUrl + path, body, {
+          headers: new HttpHeaders({ Authorization: 'Bearer ' + token }),
+        }),
+      ),
+    );
+  }
   companies() {
     return this.get<HubList>('/hub/companies');
   }
