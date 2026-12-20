@@ -1,0 +1,204 @@
+<main class="hub">
+  <header class="hub-header">
+    <a routerLink="/hub">Company hub</a>
+    <h1>Supplier bills and expenses</h1>
+    <p>{{ companyName() }}</p>
+    <a [routerLink]="['/hub/workspace', companyId(), 'finance']">Finance</a>
+  </header>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (message()) {
+    <p role="status">{{ message() }}</p>
+  }
+  @if (ready()) {
+    <section class="panel">
+      <h2>Expense categories</h2>
+      <form (ngSubmit)="addCategory()">
+        <label
+          >Category name
+          <input name="categoryName" [(ngModel)]="categoryName" maxlength="100" required
+        /></label>
+        <button [disabled]="busy()">Add category</button>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Enter a bill or paid expense</h2>
+      <form (ngSubmit)="addBill()">
+        <label
+          >Category
+          <select aria-label="Category" name="category" [(ngModel)]="form.categoryId" required>
+            <option value="">Choose category</option>
+            @for (c of register().categories; track c.id) {
+              <option [value]="c.id">{{ c.name }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Supplier <input name="supplier" [(ngModel)]="form.supplier" maxlength="150" required
+        /></label>
+        <label
+          >Description
+          <input name="description" [(ngModel)]="form.description" maxlength="300" required
+        /></label>
+        <label
+          >Amount in CAD
+          <input name="amount" [(ngModel)]="form.amount" inputmode="decimal" required
+        /></label>
+        <label>Due date <input type="date" name="due" [(ngModel)]="form.dueOn" required /></label>
+        <label
+          >Supplier reference <input name="reference" [(ngModel)]="form.reference" maxlength="100"
+        /></label>
+        <label
+          >Paid from account
+          <select name="paidAccount" [(ngModel)]="form.accountId">
+            <option value="">Unpaid bill</option>
+            @for (a of accounts(); track a.id) {
+              <option [value]="a.id">{{ a.name }}</option>
+            }
+          </select></label
+        >
+        @if (form.accountId) {
+          <label
+            >Payment date
+            <input type="date" name="paidDate" [(ngModel)]="form.effectiveOn" required
+          /></label>
+        }
+        <details (toggle)="loadLinks()">
+          <summary>Advanced links and provider charges</summary>
+          <label
+            >Job
+            <select name="job" [(ngModel)]="form.jobId">
+              <option value="">No job</option>
+              @for (j of jobs(); track j.id) {
+                <option [value]="j.id">{{ j.label }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Equipment
+            <select name="asset" [(ngModel)]="form.assetId">
+              <option value="">No equipment</option>
+              @for (a of assets(); track a.id) {
+                <option [value]="a.id">{{ a.label }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Provider
+            <select name="provider" [(ngModel)]="form.provider">
+              <option value="">None</option>
+              <option value="quo">Quo messaging/API</option>
+              <option value="email">Email</option>
+              <option value="places">Places</option>
+              <option value="entra">Entra</option>
+              <option value="hosting">Hosting</option>
+            </select></label
+          >
+          @if (form.provider) {
+            <label
+              >Invoice identifier <input name="invoice" [(ngModel)]="form.invoice" required
+            /></label>
+            <label
+              >Usage estimate in CAD
+              <input name="estimate" [(ngModel)]="form.estimate" inputmode="decimal"
+            /></label>
+            <p>Enter the usage estimate separately from the actual invoice amount.</p>
+          }
+        </details>
+        <button [disabled]="busy()">Save bill or expense</button>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Bill register</h2>
+      <label
+        >Show
+        <select [ngModel]="filter()" (ngModelChange)="filter.set($event)">
+          <option value="open">Open</option>
+          <option value="Overdue">Overdue</option>
+          <option value="Due soon">Due soon</option>
+          <option value="Upcoming">Upcoming</option>
+          <option value="Paid">Paid</option>
+          <option value="all">All</option>
+        </select></label
+      >
+      <ul class="record-list">
+        @for (b of register().bills; track b.id) {
+          @if (visible(b)) {
+            <li class="item">
+              <strong>{{ b.supplier }} · {{ b.description }}</strong>
+              <span>{{ label(b.categoryId) }} · {{ status(b) }} · Due {{ b.dueOn }}</span>
+              <span>Actual {{ dollars(b.cents) }} · Remaining {{ dollars(b.remainingCents) }}</span>
+              @if (b.provider) {
+                <span
+                  >{{ b.provider }} · Invoice {{ b.invoice }} · Usage estimate
+                  @if (b.estimateCents !== null) {
+                    {{ dollars(b.estimateCents) }}
+                  } @else {
+                    unavailable
+                  }
+                </span>
+                @if (variance(b) !== null) {
+                  <span>Actual minus estimate {{ dollars(variance(b) ?? 0) }}</span>
+                }
+              }
+              <button type="button" (click)="open(b)">Payments and history</button>
+            </li>
+          }
+        } @empty {
+          <li>No bills recorded.</li>
+        }
+      </ul>
+    </section>
+    @if (selected(); as b) {
+      <section class="panel">
+        <h2>{{ b.supplier }} · Payment history</h2>
+        <p>Remaining {{ dollars(b.remainingCents) }}</p>
+        <ul>
+          @for (s of b.history; track s.id) {
+            <li>
+              {{ s.kind }} · {{ dollars(s.cents) }} · {{ s.effectiveOn }} {{ s.note }}
+              @if (canReverse(b, s)) {
+                <button type="button" (click)="payment.targetId = s.id">Correct payment</button>
+              }
+            </li>
+          } @empty {
+            <li>No payments.</li>
+          }
+        </ul>
+        @if (payment.targetId) {
+          <form (ngSubmit)="reverse()">
+            <label
+              >Correction date
+              <input type="date" name="reverseDate" [(ngModel)]="payment.effectiveOn" required
+            /></label>
+            <label>Reason <input name="reason" [(ngModel)]="payment.note" required /></label>
+            <button [disabled]="busy()">Reverse payment</button>
+            <button type="button" (click)="open(b)">Cancel</button>
+          </form>
+        } @else if (b.remainingCents !== '0') {
+          <form (ngSubmit)="pay()">
+            <label
+              >Payment amount in CAD
+              <input name="paymentAmount" [(ngModel)]="payment.amount" required
+            /></label>
+            <label
+              >Account
+              <select aria-label="Account" name="account" [(ngModel)]="payment.accountId" required>
+                <option value="">Choose account</option>
+                @for (a of accounts(); track a.id) {
+                  <option [value]="a.id">{{ a.name }}</option>
+                }
+              </select></label
+            >
+            <label
+              >Payment date
+              <input type="date" name="paymentDate" [(ngModel)]="payment.effectiveOn" required
+            /></label>
+            <button [disabled]="busy()">Record payment</button>
+          </form>
+        }
+      </section>
+    }
+  }
+</main>

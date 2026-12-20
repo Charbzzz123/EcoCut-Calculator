@@ -852,6 +852,7 @@ test(
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '034_company_hub.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '035_finance_contracts.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '036_inventory_register.sql'), 'utf8'));
+      await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '037_supplier_bills.sql'), 'utf8'));
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -6408,6 +6409,10 @@ test(
                 });
               });
             }
+            await workflow.test('supplier bills reconcile payments, provider invoices and restore', async () => {
+              const source = new URL(url); source.pathname = '/' + name;
+              await require('./verify-finance-expenses.cjs').verifyFinanceExpenses({app,admin,pool,scope,otherCompanyId,ownerToken,unknownToken,control,source,runtimeUrl:databaseUrl.href,restoreBin});
+            });
           } finally {
             if (app) await app.close();
             else await pool.end();

@@ -47,7 +47,7 @@ interface Contract {
 }
 interface CashRow {
   id: string;
-  jobId: string;
+  jobId: string | null;
   effectiveOn: string;
   accountName: string;
   cents: string;

@@ -27,9 +27,13 @@ async function verifyBrowserFinance({
         require('../src/finance/finance-contracts.module')
           .FinanceContractsModule,
       ],
-      controllers: [require('../src/employees/postgres-job-runs.controller').PostgresJobRunsController],
+      controllers: [
+        require('../src/employees/postgres-job-runs.controller')
+          .PostgresJobRunsController,
+      ],
       providers: [
-        require('../src/employees/postgres-job-runs.service').PostgresJobRunsService,
+        require('../src/employees/postgres-job-runs.service')
+          .PostgresJobRunsService,
         {
           provide: require('@nestjs/core').APP_GUARD,
           useClass: require('../src/security/company-api.guard')
@@ -136,6 +140,34 @@ async function verifyBrowserFinance({
     assert.deepEqual(inventory.rows, [
       { status: 'sold', employee_id: employee.id },
     ]);
+    await page.getByRole('link', { name: 'Finance', exact: true }).click();
+    await page
+      .getByRole('link', { name: 'Supplier bills and expenses' })
+      .click();
+    await page.getByLabel('Category name').fill('Browser supplies');
+    await page.getByRole('button', { name: 'Add category' }).click();
+    await expect(page.getByRole('status')).toContainText('Saved');
+    await page
+      .getByLabel('Category', { exact: true })
+      .selectOption({ label: 'Browser supplies' });
+    await page
+      .getByLabel('Supplier', { exact: true })
+      .fill('Synthetic supplier');
+    await page.getByLabel('Description').fill('Parts');
+    await page.getByLabel('Amount in CAD').fill('40.00');
+    await page.getByRole('button', { name: 'Save bill or expense' }).click();
+    await expect(page.getByText('Synthetic supplier · Parts')).toBeVisible();
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: 'Synthetic supplier' })
+      .getByRole('button', { name: 'Payments and history' })
+      .click();
+    await page.getByLabel('Payment amount in CAD').fill('15.00');
+    await page
+      .getByLabel('Account', { exact: true })
+      .selectOption({ label: 'Bank' });
+    await page.getByRole('button', { name: 'Record payment' }).click();
+    await expect(page.getByText(/Remaining.*25.00/).first()).toBeVisible();
     assert.deepEqual(errors, []);
     await page.close();
   } finally {

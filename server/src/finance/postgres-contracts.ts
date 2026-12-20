@@ -31,8 +31,8 @@ export interface JobRow {
 }
 export interface CashRow {
   id: string;
-  contractId: string;
-  jobId: string;
+  contractId: string | null;
+  jobId: string | null;
   effectiveOn: string;
   accountId: string;
   accountName: string;
@@ -415,7 +415,16 @@ export function financeCashActivity(
         AND (x.kind IN ('payment','refund') OR (x.kind='reverse' AND target.kind IN ('payment','refund')))
     ) SELECT id,"contractId","jobId","effectiveOn","accountId","accountName",cents::text,
        (sum(cents) OVER())::text AS total, count(*) OVER()::text AS count
-       FROM activity ORDER BY "effectiveOn", "contractId",id LIMIT 101 OFFSET $4`,
+       FROM (
+         SELECT * FROM activity
+         UNION ALL
+         SELECT x.id,NULL::uuid AS "contractId",NULL::text AS "jobId",
+           x.effective_on::text AS "effectiveOn",x.account_id AS "accountId",a.name AS "accountName",
+           CASE x.kind WHEN 'payment' THEN -x.cents ELSE x.cents END AS cents
+         FROM crm_finance.bill_settlements x
+         JOIN crm_finance.accounts a ON (a.company_id,a.id)=(x.company_id,x.account_id)
+         WHERE x.company_id=$1 AND x.effective_on BETWEEN $2::date AND $3::date
+       ) all_activity ORDER BY "effectiveOn","contractId",id LIMIT 101 OFFSET $4`,
         [scope.companyId, from, to, offset],
       )
     ).rows;
