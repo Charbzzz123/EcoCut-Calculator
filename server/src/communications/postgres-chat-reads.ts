@@ -118,7 +118,7 @@ const conversationProjection = `
          ) AS last_message_at,
          (
            SELECT count(*)::int
-           FROM crm_communications.records AS inbound
+           FROM crm_communications.current_chat_records AS inbound
            WHERE inbound.company_id = c.company_id
              AND inbound.kind = 'message'
              AND inbound.payload->>'conversation_id' = c.legacy_key
@@ -134,11 +134,11 @@ const conversationProjection = `
 `;
 
 const conversationJoins = `
-  FROM crm_communications.records AS c
+  FROM crm_communications.current_chat_records AS c
   ${chatClientLinkJoin}
   LEFT JOIN LATERAL (
     SELECT m.payload, m.legacy_key
-    FROM crm_communications.records AS m
+    FROM crm_communications.current_chat_records AS m
     WHERE m.company_id = c.company_id
       AND m.kind = 'message'
       AND m.payload->>'conversation_id' = c.legacy_key
@@ -152,7 +152,7 @@ const conversationJoins = `
   ) AS latest ON true`;
 
 const readStateJoins = `
-  LEFT JOIN crm_communications.records AS read_marker
+  LEFT JOIN crm_communications.current_chat_records AS read_marker
     ON read_marker.company_id = c.company_id
    AND read_marker.kind = 'read_marker'
    AND read_marker.legacy_key = c.legacy_key
@@ -261,7 +261,7 @@ export async function listPostgresChatMessages(
   }
   return withOwnerCompanyTransaction(pool, scope, 'read', async (client) => {
     const exists = await client.query(
-      `SELECT 1 FROM crm_communications.records
+      `SELECT 1 FROM crm_communications.current_chat_records
        WHERE company_id = $1 AND kind = 'conversation' AND legacy_key = $2`,
       [scope.companyId, conversationId],
     );
@@ -277,7 +277,7 @@ export async function listPostgresChatMessages(
                   payload #>> '{payload,created_at}',
                   payload->>'created_at'
                 ) AS created_at
-         FROM crm_communications.records
+         FROM crm_communications.current_chat_records
          WHERE company_id = $1 AND kind = 'message'
            AND payload->>'conversation_id' = $2
          ORDER BY COALESCE(payload->>'created_at', '') DESC, legacy_key DESC
@@ -285,7 +285,7 @@ export async function listPostgresChatMessages(
         [scope.companyId, conversationId, page.limit, page.offset],
       ),
       client.query<{ total: number }>(
-        `SELECT count(*)::int AS total FROM crm_communications.records
+        `SELECT count(*)::int AS total FROM crm_communications.current_chat_records
          WHERE company_id = $1 AND kind = 'message' AND payload->>'conversation_id' = $2`,
         [scope.companyId, conversationId],
       ),

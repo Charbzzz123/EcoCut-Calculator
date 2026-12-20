@@ -16,7 +16,7 @@ export const chatClientLinkJoin = `
     FROM (
       SELECT client.id AS client_id, 0 AS priority, NULL::uuid AS revision,
              COALESCE(link_record.payload->>'updated_at', '') AS updated_at
-      FROM crm_communications.records AS link_record
+      FROM crm_communications.current_chat_records AS link_record
       JOIN crm_entries.clients AS client
         ON client.company_id = link_record.company_id
        AND client.legacy_key = link_record.client_key
@@ -57,7 +57,7 @@ export function linkPostgresChatClient(
   return withOwnerCompanyTransaction(pool, scope, 'write', async (db) => {
     const conversation = await db.query<{ contact_id: string | null }>(
       `SELECT payload #>> '{payload,contactId}' AS contact_id
-       FROM crm_communications.records
+       FROM crm_communications.current_chat_records
        WHERE company_id = $1 AND kind = 'conversation' AND legacy_key = $2`,
       [scope.companyId, conversationId],
     );
@@ -90,7 +90,7 @@ export function linkPostgresChatClient(
        WHERE company_id = $1 AND (contact_id = $2 OR client_id = $3)
        UNION ALL
        SELECT client.id, link.payload->>'quo_contact_id'
-       FROM crm_communications.records AS link
+       FROM crm_communications.current_chat_records AS link
        JOIN crm_entries.clients AS client
          ON client.company_id = link.company_id AND client.legacy_key = link.client_key
        WHERE link.company_id = $1 AND link.kind = 'client_link'
@@ -144,7 +144,7 @@ async function readChatLink(
     revision: string | null;
   }>(
     `SELECT c.payload #>> '{payload,contactId}' AS contact_id, link.client_id, link.revision
-     FROM crm_communications.records AS c
+     FROM crm_communications.current_chat_records AS c
      ${chatClientLinkJoin}
      WHERE c.company_id = $1 AND c.kind = 'conversation' AND c.legacy_key = $2`,
     [companyId, conversationId],

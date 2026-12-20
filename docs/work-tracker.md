@@ -1,6 +1,6 @@
 # Work tracker
 
-**Next engineering task — PROD-4E.4.** Verify communications with isolated providers. The default app still uses SQLite. PostgreSQL evidence here is synthetic.
+**Next engineering task — PROD-4E.5.** Rehearse storage reconciliation and restore. The default app still uses SQLite. PostgreSQL evidence here is synthetic.
 
 [Completed work and local evidence](history/0003-work-tracker-2026-12-16.md) · [Earlier PostgreSQL progress](history/0002-prod-4e-progress-2026-12-10.md) · [Roadmap](production-roadmap.md) · [Release checklist](release-checklist.md)
 
@@ -31,7 +31,7 @@ PROD-3B (identity schema) and PROD-4A–D (address, entries, crew and communicat
 | PROD-4E.1 | PROD-4A–D | Passed locally. [Client Book rehearsal](runbooks/local-postgres.md#client-book-restart-rehearsal) covers lead, acceptance, scheduling, rescheduling and Nest restart. API tests cover stale edits, rollback and company isolation. |
 | PROD-4E.2 | PROD-4E.1 | Passed locally. [Crew restart rehearsal](runbooks/local-postgres.md#crew-restart-rehearsal) covers assignment at start, overlap rejection, early exit, completion retries and reconciled hours and history. |
 | PROD-4E.3 | PROD-4E.2 | Passed locally. [Calendar and address checks](runbooks/local-postgres.md#calendar-and-address-checks) cover quota fallback, local booking changes and sales reopening, stale and unrelated events, confirmed conditional cancellation, timeouts and retries with fakes. |
-| PROD-4E.4 | PROD-4E.3 | In progress. [Read-only rehearsal](runbooks/local-postgres.md#communications-read-checks) covers Chats, client links, imported checkpoints and held Broadcast inventory with access failure and retry. Still verify company-scoped sync writes, signed webhook replay, provider limits and held campaign history under failure and retry. No live traffic or deliveries. |
+| PROD-4E.4 | PROD-4E.3 | Passed locally. [Communications rehearsal](runbooks/local-postgres.md#scoped-communications-writes) verifies scoped sync, signed replay, quota reservations, rollback and held history with synthetic data. |
 | PROD-4E.5 | PROD-4E.4 | [Storage inventory started](architecture/pilot-storage-coverage.md). Map every pilot route and worker to its store and test. Rehearse repeat import, app writes, per-company reports and export across all four stores, then [restore](runbooks/local-postgres.md#rehearse-a-logical-restore) and compare to expected changes. Document cutover, rollback and any deliberately disabled paths. |
 
 For each row use disposable PostgreSQL, two companies, API integration tests and Playwright for affected screens with real local API responses. Record commands, outcomes and exclusions. Close local PROD-4E after .5. Hosted recovery, real identity and provider checks have separate gates below.

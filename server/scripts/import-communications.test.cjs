@@ -848,6 +848,7 @@ test(
           'utf8',
         ),
       );
+      await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '033_scoped_chat_rehearsal.sql'), 'utf8'));
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -6297,6 +6298,9 @@ test(
                   issueToken,
                   pool,
                 }),
+            );
+            await workflow.test('scoped chat writes, replay, limits and held history', () =>
+              require('./verify-postgres-chat-writes.cjs').verifyChatWrites({pool,admin,scope,otherCompanyId,app,ownerToken}),
             );
             if (process.env.ECOGRAND_PG_BROWSER_BOOKING === '1') {
               await workflow.test(

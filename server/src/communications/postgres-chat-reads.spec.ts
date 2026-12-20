@@ -128,7 +128,9 @@ describe('PostgreSQL Chats reads', () => {
       if (sql.includes('active_company_role')) {
         return { rows: [{ role: 'owner' }] };
       }
-      if (sql.includes('SELECT 1 FROM crm_communications.records')) {
+      if (
+        sql.includes('SELECT 1 FROM crm_communications.current_chat_records')
+      ) {
         return { rowCount: 1, rows: [{ '?column?': 1 }] };
       }
       if (sql.includes('SELECT legacy_key AS message_id')) {
@@ -185,7 +187,9 @@ describe('PostgreSQL Chats reads', () => {
       if (sql.includes('active_company_role')) {
         return { rows: [{ role: 'owner' }] };
       }
-      if (sql.includes('SELECT 1 FROM crm_communications.records')) {
+      if (
+        sql.includes('SELECT 1 FROM crm_communications.current_chat_records')
+      ) {
         return { rowCount: 0, rows: [] };
       }
       return { rows: [] };

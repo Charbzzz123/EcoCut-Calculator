@@ -56,3 +56,11 @@ The same storage suite tests local creation, revision-checked updates, cancellat
 The same browser command opens the imported synthetic conversation, checks the linked client and refreshes the thread. It revokes the disposable owner's membership, verifies that held campaigns are hidden, then restores access and retries. Only the held campaign ID appears. The test checks that the browser made no writes and that the imported sync cursor and webhook event key stayed unchanged.
 
 Run `npm.cmd --prefix server run test -- --runInBand communications-chats.service.spec communications-chats.repository.spec postgres-chat-reads.spec` for related unit coverage. The ordinary sync and webhook paths still use the SQLite repository. The PostgreSQL runtime has read access to imported records under migration 024. Advancing a checkpoint and recording a signed replay require a scoped write path and independent isolation and rollback checks. Do not enable deliveries for this rehearsal.
+
+### Scoped communications writes
+
+Migration 033 adds a company-scoped runtime overlay for chat records. Imported records remain immutable. The security-invoker view combines the two stores for chat reads. Runtime access is restricted to active owners through row-level security.
+
+Run the browser and restore command above. The storage suite exercises bounded synthetic sync pages, monotonic checkpoints, concurrent monthly reservations, invalid signatures, duplicate signed events, transaction rollback, company isolation and held campaign history. The signed endpoint uses an explicitly configured synthetic company and key. The ordinary application still uses SQLite for sync and webhooks. No provider connection or sending is enabled.
+
+The rehearsal accepts a limited normalized event shape. A production webhook receiver needs provider-specific verification and routing, operational key management and a real provider adapter. Reconcile the runtime overlay separately when comparing imported snapshots. The restore test covers the imported baseline and the scoped write tests run after restore.

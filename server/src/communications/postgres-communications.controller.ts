@@ -72,7 +72,7 @@ export class PostgresCommunicationsController {
                   payload->'successes' AS successes,
                   payload->'failures' AS failures,
                   payload->'rate_limited' AS "rateLimited"
-           FROM crm_communications.records
+           FROM crm_communications.current_chat_records
            WHERE company_id = $1 AND kind = 'monthly_usage' AND legacy_key = $2`,
           [companyId, monthKey],
         );

@@ -44,8 +44,8 @@ export function markPostgresChatRead(
       `SELECT COALESCE(message.payload #>> '{payload,createdAt}',
                        message.payload #>> '{payload,created_at}',
                        message.payload->>'created_at') AS created_at
-       FROM crm_communications.records AS conversation
-       JOIN crm_communications.records AS message
+       FROM crm_communications.current_chat_records AS conversation
+       JOIN crm_communications.current_chat_records AS message
          ON message.company_id = conversation.company_id
         AND message.kind = 'message'
         AND message.payload->>'conversation_id' = conversation.legacy_key
