@@ -98,6 +98,8 @@ jobs:
           node --test --test-name-pattern="PostgreSQL reconciles all four stores" scripts/import-communications.test.cjs
       - name: Run browser suite
         run: npm run test:e2e
+      - name: Verify company hub browser journeys
+        run: npm run test:hub:e2e
       - name: Upload browser traces on failure
         if: failure()
         uses: actions/upload-artifact@v4

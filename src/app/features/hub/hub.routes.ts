@@ -1,0 +1,22 @@
+import type { Routes } from '@angular/router';
+
+export const hubRoutes: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'hub' },
+  {
+    path: 'hub',
+    loadComponent: () => import('./company-hub.component').then((m) => m.CompanyHubComponent),
+    title: 'EcoGrand CRM | Company hub',
+  },
+  {
+    path: 'hub/callback',
+    loadComponent: () => import('./company-hub.component').then((m) => m.CompanyHubComponent),
+    title: 'EcoGrand CRM | Sign in',
+  },
+  {
+    path: 'hub/workspace/:companyId/:section',
+    loadComponent: () =>
+      import('./company-workspace.component').then((m) => m.CompanyWorkspaceComponent),
+    title: 'EcoGrand CRM | Workspace',
+  },
+  { path: '**', redirectTo: 'hub' },
+];

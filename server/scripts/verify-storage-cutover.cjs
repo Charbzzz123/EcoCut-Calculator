@@ -274,12 +274,111 @@ async function verifyIsolatedStorageCutover(f) {
           await productionApp.init();
           const call = (method, path) =>
             request(productionApp.getHttpServer())[method](path);
+          await admin.query(
+            'INSERT INTO crm_access.access_managers(user_id) VALUES($1)',
+            [f.ownerId],
+          );
+          const requester = () => f.requesterToken;
+          const hubCall = (method, path, token) => {
+            const req = call(method, path);
+            return token ? req.auth(token, { type: 'bearer' }) : req;
+          };
+          await hubCall('get', '/hub/companies').expect(401);
+          const initial = await hubCall(
+            'get',
+            '/hub/companies',
+            requester(),
+          ).expect(200);
+          assert.equal(initial.body.canManage, false);
+          assert.ok(initial.body.companies.every((c) => c.role === null));
+          await hubCall('get', '/hub/administration', requester())
+            .set('x-operator-role', 'owner')
+            .expect(403);
+          const requestPath = '/hub/companies/' + f.otherCompanyId + '/request';
+          await hubCall('post', requestPath, requester()).expect(201);
+          await hubCall('post', requestPath, requester()).expect(201);
+          let adminList = await hubCall(
+            'get',
+            '/hub/administration',
+            f.ownerToken,
+          ).expect(200);
+          let pending = adminList.body.requests.find(
+            (r) => r.companyId === f.otherCompanyId,
+          );
+          assert.ok(pending);
+          await hubCall(
+            'post',
+            '/hub/requests/' + pending.id + '/review',
+            requester(),
+          )
+            .send({ approve: true })
+            .expect(403);
+          await hubCall(
+            'post',
+            '/hub/requests/' + pending.id + '/review',
+            f.ownerToken,
+          )
+            .send({ approve: true })
+            .expect(201);
+          const approved = await hubCall(
+            'get',
+            '/hub/companies',
+            requester(),
+          ).expect(200);
+          assert.equal(
+            approved.body.companies.find((c) => c.id === f.otherCompanyId).role,
+            'owner',
+          );
+          await hubCall(
+            'get',
+            '/storage/postgres/companies/' +
+              f.otherCompanyId +
+              '/reconciliation',
+            requester(),
+          ).expect(200);
+          await hubCall(
+            'post',
+            '/hub/companies/' +
+              f.otherCompanyId +
+              '/members/' +
+              pending.userId +
+              '/revoke',
+            f.ownerToken,
+          ).expect(201);
+          await hubCall(
+            'get',
+            '/storage/postgres/companies/' +
+              f.otherCompanyId +
+              '/reconciliation',
+            requester(),
+          ).expect(403);
+          for (let i = 0; i < 2; i++) {
+            await hubCall('post', requestPath, requester()).expect(201);
+            adminList = await hubCall(
+              'get',
+              '/hub/administration',
+              f.ownerToken,
+            ).expect(200);
+            pending = adminList.body.requests.find(
+              (r) => r.companyId === f.otherCompanyId,
+            );
+            await hubCall(
+              'post',
+              '/hub/requests/' + pending.id + '/review',
+              f.ownerToken,
+            )
+              .send({ approve: false })
+              .expect(201);
+          }
+          await hubCall('post', requestPath, requester()).expect(429);
           const path =
             '/storage/postgres/companies/' +
             f.scope.companyId +
             '/reconciliation';
           await call('get', path).expect(401);
-          await call('get', path).auth(f.unexpiringToken, { type: 'bearer' }).expect(401);
+          await call('get', path)
+            .auth(f.unexpiringToken, { type: 'bearer' })
+            .expect(401);
           const writePath =
             '/communications/postgres/companies/' +
             f.scope.companyId +

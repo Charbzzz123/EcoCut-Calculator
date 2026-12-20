@@ -1,0 +1,243 @@
+import { expect, test } from '@playwright/test';
+
+const cut = '00000000-0000-4000-8000-000000000001';
+const air = '00000000-0000-4000-8000-000000000002';
+
+test('switching workspaces discards late responses and keeps the picker available', async ({
+  page,
+}) => {
+  let release: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/hub/companies')
+      return route.fulfill({
+        json: {
+          canManage: false,
+          companies: [
+            { id: cut, slug: 'ecocut', name: 'EcoCut', role: 'owner', pending: false },
+            { id: air, slug: 'ecoair', name: 'EcoAir', role: 'owner', pending: false },
+          ],
+        },
+      });
+    if (path.includes('/clients/postgres/companies/' + cut)) {
+      await held;
+      try {
+        await route.fulfill({
+          json: { records: [{ fullName: 'EcoCut private record' }], nextCursor: null },
+        });
+      } catch {
+        /* Cancelled on switch. */
+      }
+      return;
+    }
+    if (path.includes('/clients/postgres/companies/' + air))
+      return route.fulfill({
+        json: { records: [{ fullName: 'EcoAir private record' }], nextCursor: null },
+      });
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Choose a company' })).toBeVisible();
+  await page.getByRole('link', { name: 'Open workspace' }).first().click();
+  await page.getByLabel('Company', { exact: true }).selectOption(air);
+  await expect(page.getByText('EcoAir private record')).toBeVisible();
+  release?.();
+  await expect(page.getByText('EcoCut private record')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Company hub' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in to EcoGrand CRM' })).toBeVisible();
+});
+
+test('access requests and manager decisions show current state', async ({ page }) => {
+  let pending = false;
+  let approved = false;
+  const company = {
+    id: cut,
+    slug: 'ecocut',
+    name: 'EcoCut',
+    role: null as string | null,
+    pending: false,
+  };
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/hub/companies')
+      return route.fulfill({
+        json: {
+          canManage: true,
+          companies: [{ ...company, pending, role: approved ? 'owner' : null }],
+        },
+      });
+    if (path.endsWith('/request')) {
+      pending = true;
+      return route.fulfill({ status: 201, json: { requested: true } });
+    }
+    if (path === '/api/hub/administration')
+      return route.fulfill({
+        json: {
+          requests: pending
+            ? [
+                {
+                  id: 'request',
+                  companyId: cut,
+                  companyName: 'EcoCut',
+                  userId: 'user',
+                  subject: 'test-user',
+                },
+              ]
+            : [],
+          members: [],
+        },
+      });
+    if (path.endsWith('/review')) {
+      pending = false;
+      approved = true;
+      return route.fulfill({ status: 201, json: { reviewed: true } });
+    }
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto('/hub');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Request access' }).click();
+  await expect(page.getByText('Access request pending')).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByRole('link', { name: 'Open workspace' })).toBeVisible();
+});
+
+test('workspace opens client history and schedules an accepted job with its revision', async ({
+  page,
+}) => {
+  let saved: unknown;
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/hub/companies')
+      return route.fulfill({
+        json: {
+          canManage: false,
+          companies: [{ id: cut, slug: 'ecocut', name: 'EcoCut', role: 'owner', pending: false }],
+        },
+      });
+    if (path === '/api/clients/postgres/companies/' + cut)
+      return route.fulfill({
+        json: { records: [{ clientId: 'client', fullName: 'Test Client' }], nextCursor: null },
+      });
+    if (path === '/api/clients/postgres/companies/' + cut + '/client')
+      return route.fulfill({
+        json: {
+          fullName: 'Test Client',
+          address: 'Synthetic address',
+          phone: '5550100',
+          history: [
+            { entryId: 'job', displayLabel: 'Trim job', salesStatus: 'accepted', jobValue: '100' },
+          ],
+          nextCursor: null,
+        },
+      });
+    if (path === '/api/entries/postgres/companies/' + cut)
+      return route.fulfill({
+        json: {
+          records: [{ id: 'job', displayLabel: 'Trim job', salesStatus: 'accepted' }],
+          nextCursor: null,
+        },
+      });
+    if (path.endsWith('/job/calendar')) {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ json: { calendar: null, revision: '3' } });
+      saved = route.request().postDataJSON();
+      return route.fulfill({ json: {} });
+    }
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('link', { name: 'Open workspace' }).click();
+  await page.getByRole('button', { name: 'View history' }).click();
+  await expect(page.getByText('Synthetic address')).toBeVisible();
+  await page.getByRole('button', { name: 'Close history' }).click();
+  await page.getByRole('link', { name: 'jobs' }).click();
+  await page.getByRole('button', { name: 'Schedule or move' }).click();
+  await page.getByLabel('Start', { exact: true }).fill('2099-06-01T10:00');
+  await page.getByLabel('End', { exact: true }).fill('2099-06-01T11:00');
+  await page.getByRole('button', { name: 'Save booking' }).click();
+  await expect
+    .poll(() => saved)
+    .toMatchObject({ expectedRevision: '3', start: expect.any(String), end: expect.any(String) });
+});
+
+test('crew assignment and completion use the selected company', async ({ page }) => {
+  let started: unknown;
+  let ended = false;
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/hub/companies')
+      return route.fulfill({
+        json: {
+          canManage: false,
+          companies: [{ id: cut, slug: 'ecocut', name: 'EcoCut', role: 'owner', pending: false }],
+        },
+      });
+    if (path === '/api/entries/postgres/companies/' + cut)
+      return route.fulfill({
+        json: {
+          records: [
+            {
+              id: 'job',
+              displayLabel: 'Trim job',
+              salesStatus: 'accepted',
+              form: { address: 'Synthetic address' },
+              calendar: { start: '2099-06-01T10:00:00Z', end: '2099-06-01T11:00:00Z' },
+            },
+          ],
+          nextCursor: null,
+        },
+      });
+    if (path === '/api/employees/postgres/companies/' + cut + '/roster')
+      return route.fulfill({
+        json: {
+          records: [{ id: 'crew', fullName: 'Test Crew', status: 'active' }],
+          nextCursor: null,
+        },
+      });
+    if (path.endsWith('/assignments/start-next-job')) {
+      started = route.request().postDataJSON();
+      return route.fulfill({ status: 201, json: {} });
+    }
+    if (path === '/api/employees/postgres/companies/' + cut + '/history')
+      return route.fulfill({
+        json: {
+          records: [
+            {
+              id: 'history',
+              displayLabel: 'Trim job',
+              runStartedAt: '2099-06-01T10:00:00Z',
+              runEndedAt: ended ? '2099-06-01T11:00:00Z' : null,
+            },
+          ],
+          nextCursor: null,
+        },
+      });
+    if (path.endsWith('/history/history/end')) {
+      ended = true;
+      return route.fulfill({ status: 201, json: {} });
+    }
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('link', { name: 'Open workspace' }).click();
+  await page.getByRole('link', { name: 'jobs' }).click();
+  await page.getByRole('button', { name: 'Assign crew' }).click();
+  await page.getByRole('checkbox', { name: 'Test Crew' }).check();
+  await page.getByRole('button', { name: 'Start job', exact: true }).click();
+  await expect
+    .poll(() => started)
+    .toMatchObject({ jobEntryId: 'job', employeeIds: ['crew'], startImmediately: true });
+  await page.getByRole('link', { name: 'runs' }).click();
+  await page.getByRole('button', { name: 'Finish job' }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect.poll(() => ended).toBe(true);
+});

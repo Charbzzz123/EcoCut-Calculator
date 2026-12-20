@@ -68,8 +68,15 @@
               "optimization": false,
               "extractLicenses": false,
               "assets": [
-                { "glob": "**/*", "input": "public" },
-                { "glob": "contracts.json", "input": "src/demo", "output": "demo" }
+                {
+                  "glob": "**/*",
+                  "input": "public"
+                },
+                {
+                  "glob": "contracts.json",
+                  "input": "src/demo",
+                  "output": "demo"
+                }
               ],
               "sourceMap": true,
               "fileReplacements": [
@@ -80,6 +87,21 @@
                 {
                   "replace": "src/environments/environment.ts",
                   "with": "src/environments/environment.development.ts"
+                }
+              ]
+            },
+            "hub-rehearsal": {
+              "optimization": false,
+              "sourceMap": false,
+              "outputPath": "dist/hub-rehearsal",
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.hub-rehearsal.ts"
+                },
+                {
+                  "replace": "src/app/features/hub/hub-auth.service.ts",
+                  "with": "src/app/features/hub/hub-rehearsal-auth.service.ts"
                 }
               ]
             }
@@ -94,6 +116,9 @@
             },
             "development": {
               "buildTarget": "ecocut-calculator:build:development"
+            },
+            "hub-rehearsal": {
+              "buildTarget": "ecocut-calculator:build:hub-rehearsal"
             }
           },
           "defaultConfiguration": "development"

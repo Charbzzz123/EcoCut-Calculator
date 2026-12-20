@@ -1,0 +1,235 @@
+<main class="hub">
+  <header class="hub-header">
+    <a class="brand" routerLink="/hub"
+      ><span class="mark" aria-hidden="true">E</span> EcoGrand CRM</a
+    >
+    <a routerLink="/hub">Company hub</a>
+  </header>
+  @if (companies().length) {
+    <div class="account">
+      <label for="workspace-company">Company</label>
+      <select id="workspace-company" [value]="company()?.id ?? ''" (change)="changeCompany($event)">
+        @for (item of companies(); track item.id) {
+          <option [value]="item.id">{{ item.name }}</option>
+        }
+      </select>
+    </div>
+  }
+  @if (company(); as active) {
+    @if (active.slug === 'ecocut') {
+      <app-brand-banner routerLink="/hub" ariaLabel="Return to EcoGrand company hub" />
+    }
+    <h1>{{ active.name }}</h1>
+    <nav class="account" aria-label="Workspace sections">
+      @for (item of sections; track item) {
+        <a
+          [routerLink]="['/hub/workspace', active.id, item]"
+          [attr.aria-current]="section() === item ? 'page' : null"
+          >{{ item }}</a
+        >
+      }
+    </nav>
+    <section class="panel administration">
+      <h2>
+        {{
+          section() === 'clients'
+            ? 'Client Book'
+            : section() === 'jobs'
+              ? 'Opportunities and jobs'
+              : 'Crew roster'
+        }}
+      </h2>
+      @if (section() === 'jobs') {
+        <details>
+          <summary>Add warm lead</summary>
+          <form #leadForm="ngForm" (ngSubmit)="createLead()" class="lead-form">
+            <label
+              >First name <input name="firstName" [(ngModel)]="lead.firstName" required
+            /></label>
+            <label>Last name <input name="lastName" [(ngModel)]="lead.lastName" required /></label>
+            <label>Address <input name="address" [(ngModel)]="lead.address" /></label>
+            <label>Phone <input name="phone" [(ngModel)]="lead.phone" /></label>
+            <label>Email <input name="email" type="email" [(ngModel)]="lead.email" /></label>
+            <p>Provide at least one address, phone or email.</p>
+            <label>Job type <input name="jobType" [(ngModel)]="lead.jobType" required /></label>
+            <label>Job value <input name="jobValue" [(ngModel)]="lead.jobValue" required /></label>
+            <button class="primary" type="submit" [disabled]="leadForm.invalid || saving()">
+              Save lead
+            </button>
+          </form>
+        </details>
+      }
+      @if (section() === 'crew') {
+        <details>
+          <summary>Add crew member</summary>
+          <form #crewForm="ngForm" (ngSubmit)="addCrew()" class="lead-form">
+            <label
+              >First name <input name="crewFirst" [(ngModel)]="newCrew.firstName" required
+            /></label>
+            <label
+              >Last name <input name="crewLast" [(ngModel)]="newCrew.lastName" required
+            /></label>
+            <label>Phone <input name="crewPhone" [(ngModel)]="newCrew.phone" required /></label>
+            <label>Role <input name="crewRole" [(ngModel)]="newCrew.role" required /></label>
+            <label
+              >Hourly rate
+              <input
+                type="number"
+                name="crewRate"
+                [(ngModel)]="newCrew.hourlyRate"
+                min="0"
+                required
+            /></label>
+            <button class="primary" type="submit" [disabled]="crewForm.invalid || saving()">
+              Save crew member
+            </button>
+          </form>
+        </details>
+      }
+      @if (runDraft(); as draft) {
+        <section class="panel administration" aria-label="Start job">
+          <h3>Start {{ draft.label }}</h3>
+          <p>Select the crew to clock in.</p>
+          @for (member of crewOptions(); track member.id) {
+            <label class="item"
+              ><input
+                type="checkbox"
+                [checked]="selectedCrew().has(member.id)"
+                (change)="selectCrew(member.id, $event)"
+              />
+              {{ member.name }}</label
+            >
+          } @empty {
+            <p>Loading crew or no active crew available.</p>
+          }
+          <button
+            class="primary"
+            type="button"
+            [disabled]="!selectedCrew().size || saving()"
+            (click)="startRun()"
+          >
+            Start job
+          </button>
+          <button type="button" [disabled]="saving()" (click)="runDraft.set(null)">Cancel</button>
+        </section>
+      }
+      @if (runAction(); as action) {
+        <section class="panel administration" aria-label="Finish crew work">
+          <h3>{{ action.action === 'end' ? 'Finish job' : 'Clock out early' }}</h3>
+          <form (ngSubmit)="finishRun()" class="lead-form">
+            <label
+              >Note
+              <input
+                name="runNote"
+                [(ngModel)]="runNote"
+                [required]="action.action === 'clock-out'"
+            /></label>
+            <button class="primary" type="submit" [disabled]="saving()">Confirm</button>
+            <button type="button" [disabled]="saving()" (click)="runAction.set(null)">
+              Cancel
+            </button>
+          </form>
+        </section>
+      }
+      @if (clientDetail(); as selectedClient) {
+        <section class="panel administration" aria-label="Client history">
+          <h3>{{ selectedClient.data.fullName }}</h3>
+          <p>
+            {{ selectedClient.data.address }} · {{ selectedClient.data.phone }} ·
+            {{ selectedClient.data.email }}
+          </p>
+          <h4>Job history</h4>
+          <ul>
+            @for (job of selectedClient.data.history; track job.entryId) {
+              <li>{{ job.displayLabel }} · {{ job.salesStatus }} · {{ job.jobValue }}</li>
+            } @empty {
+              <li>No job history.</li>
+            }
+          </ul>
+          @if (selectedClient.data.nextCursor) {
+            <button
+              type="button"
+              (click)="openClient(selectedClient.id, selectedClient.data.nextCursor)"
+            >
+              Next history page
+            </button>
+          }
+          <button type="button" (click)="closeClient()">Close history</button>
+        </section>
+      }
+      @if (booking(); as selected) {
+        <section class="panel administration" aria-label="Local booking">
+          <h3>{{ selected.state.calendar ? 'Move local booking' : 'Schedule locally' }}</h3>
+          <form #bookingEditor="ngForm" (ngSubmit)="saveBooking()" class="lead-form">
+            <p>Times use this browser’s local time zone.</p>
+            <label
+              >Start
+              <input type="datetime-local" name="start" [(ngModel)]="bookingForm.start" required
+            /></label>
+            <label
+              >End <input type="datetime-local" name="end" [(ngModel)]="bookingForm.end" required
+            /></label>
+            <button class="primary" type="submit" [disabled]="bookingEditor.invalid || saving()">
+              Save booking
+            </button>
+            <button type="button" [disabled]="saving()" (click)="closeBooking()">Cancel</button>
+          </form>
+        </section>
+      }
+      @if (page(); as data) {
+        <ul class="record-list">
+          @for (record of data.records; track $index) {
+            <li class="item">
+              <span>{{ label(record) }}</span>
+              @if (section() === 'clients') {
+                <button type="button" (click)="openClient(entryId(record))">View history</button>
+              }
+              @if (canStart(record)) {
+                <button type="button" [disabled]="saving()" (click)="openRun(record)">
+                  Assign crew
+                </button>
+              }
+              @if (canFinish(record)) {
+                <button type="button" [disabled]="saving()" (click)="openRunAction(record, 'end')">
+                  Finish job
+                </button>
+                <button
+                  type="button"
+                  [disabled]="saving()"
+                  (click)="openRunAction(record, 'clock-out')"
+                >
+                  Clock out early
+                </button>
+              }
+              @if (canBook(record)) {
+                <button type="button" [disabled]="saving()" (click)="openBooking(entryId(record))">
+                  Schedule or move
+                </button>
+              }
+              @if (canAccept(record)) {
+                <button type="button" [disabled]="saving()" (click)="accept(entryId(record))">
+                  Accept opportunity
+                </button>
+              }
+            </li>
+          } @empty {
+            <li>No records found.</li>
+          }
+        </ul>
+        <div class="account">
+          @if (data.nextCursor) {
+            <button type="button" (click)="nextPage()">Next page</button>
+          }
+          <button type="button" (click)="firstPage()">First page</button>
+        </div>
+      }
+    </section>
+  }
+  @if (loading()) {
+    <p role="status">Loading workspace…</p>
+  }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+    <button type="button" (click)="retry()">Retry</button>
+  }
+</main>
