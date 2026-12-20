@@ -94,6 +94,7 @@ jobs:
           ECOGRAND_PG_BROWSER_BOOKING: '1'
         run: |
           npm run build -- --configuration postgres-rehearsal
+          npm run build -- --configuration hub-rehearsal
           cd server
           node --test --test-name-pattern="PostgreSQL reconciles all four stores" scripts/import-communications.test.cjs
       - name: Run browser suite

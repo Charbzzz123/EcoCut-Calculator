@@ -94,6 +94,8 @@ try {
       if ($BrowserBooking) {
         & npm.cmd --prefix $repo run build -- --configuration postgres-rehearsal
         if ($LASTEXITCODE -ne 0) { throw 'Booking rehearsal build failed.' }
+        & npm.cmd --prefix $repo run build -- --configuration hub-rehearsal
+        if ($LASTEXITCODE -ne 0) { throw 'Hub rehearsal build failed.' }
       }
       $database = 'ecogrand_test_storage_' + [Guid]::NewGuid().ToString('N')
       Invoke-Pg 'createdb' ($connection + @('--maintenance-db=postgres', $database))

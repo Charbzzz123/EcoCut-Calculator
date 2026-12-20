@@ -13,6 +13,12 @@ export const hubRoutes: Routes = [
     title: 'EcoGrand CRM | Sign in',
   },
   {
+    path: 'hub/workspace/:companyId/finance',
+    loadComponent: () =>
+      import('./finance-workspace.component').then((m) => m.FinanceWorkspaceComponent),
+    title: 'EcoGrand CRM | Finance',
+  },
+  {
     path: 'hub/workspace/:companyId/:section',
     loadComponent: () =>
       import('./company-workspace.component').then((m) => m.CompanyWorkspaceComponent),

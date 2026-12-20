@@ -1,3 +1,4 @@
+import { FinanceContractsModule } from './finance/finance-contracts.module';
 import { CompanyHubModule } from './hub/company-hub.module';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
@@ -20,6 +21,7 @@ import { CompanyApiGuard } from './security/company-api.guard';
   imports: [
     AuthModule,
     CompanyHubModule,
+    FinanceContractsModule,
     SyntheticPostgresModule,
     PostgresAddressUsageModule,
     PostgresEntriesModule,

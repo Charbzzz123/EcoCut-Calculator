@@ -44,3 +44,11 @@ Create a contract for Sample Orchard at CAD 450, record CAD 100, then refund CAD
 - The owner confirms one CAD contract per accepted job from the job shortcut. Allow direct entry of the agreed amount. Record external payments against older completed jobs without reopening them.
 - Payment processing, automated invoices, tax calculation, accounting exports and profit reporting are outside the pilot.
 - Apply the [company isolation plan](architecture/company-access-boundaries.md) and confirm the relevant [retention choices](data-retention.md) before enabling live records.
+
+## PostgreSQL owner workflow
+
+FIN-11 adds the company workspace Finance page and links from accepted jobs and client history. Owners confirm one contract per accepted job, choose an optional due date, and record payments, refunds, amendments, cancellations, write-offs and reversals. Each correction retains its reason and history. Payments and refunds use a selected money account and effective date. Cash activity is filtered by effective date across contracts.
+
+Apply [035_finance_contracts.sql](../server/postgres/migrations/035_finance_contracts.sql) after 034 using the migration administrator. Runtime access is owner-scoped and append-only. The API serializes company writes, checks the current balance and returns the original result for identical retries. Account opening balances are recorded separately from cash activity. Full account transfers and daily cash reconciliation remain FIN-13.
+
+The disposable PostgreSQL rehearsal covers concurrent retries and competing payments, refund limits, write-off reversal, company isolation, immutable history and logical restore. The optional browser rehearsal exercises the scoped API against PostgreSQL. No external payment processing occurs. Live identity and deployment checks remain pending.

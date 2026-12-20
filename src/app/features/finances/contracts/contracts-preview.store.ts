@@ -6,7 +6,7 @@ import {
   type ContractChange,
 } from '../../../../../server/src/finance/contract-balance.js';
 
-export type Activity = ContractChange & { on: string; note: string };
+export type Activity = Exclude<ContractChange, { kind: 'writeoff' }> & { on: string; note: string };
 interface Contract {
   agreedCents: number;
   history: Activity[];
