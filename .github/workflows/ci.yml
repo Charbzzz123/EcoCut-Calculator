@@ -65,6 +65,8 @@ jobs:
         run: npm run check
       - name: Verify SQLite and PostgreSQL import
         env:
+          ECOGRAND_PG_RESTORE_TEST_BIN: /usr/bin
+          ECOGRAND_PG_RESTORE_CONTAINER: ${{ job.services.postgres.id }}
           ECOGRAND_PG_DISPOSABLE_TEST_URL: postgresql://postgres:test-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/ecogrand_test_address
         run: npm run test:storage-scripts
 

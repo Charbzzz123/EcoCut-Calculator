@@ -1,6 +1,12 @@
 const { execFileSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
-const { mkdtempSync, rmSync, rmdirSync } = require('node:fs');
+const {
+  mkdtempSync,
+  rmSync,
+  rmdirSync,
+  readFileSync,
+  writeFileSync,
+} = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 
@@ -11,11 +17,18 @@ async function withSyntheticPostgresRestore(control, source, bin, verify) {
     !source.port ||
     source.search ||
     source.hash ||
-    !/^\/ecogrand_test_comms_[a-f0-9]{12}$/.test(source.pathname)
+    !/^\/ecogrand_test_(?:comms|restore)_(?:[a-f0-9]{12}|[a-f0-9]{24})$/.test(
+      source.pathname,
+    )
   ) {
     throw new Error(
       'Restore rehearsal requires the local Communications fixture database.',
     );
+  }
+
+  const container = process.env.ECOGRAND_PG_RESTORE_CONTAINER;
+  if (container && !/^[a-f0-9]{12,64}$/.test(container)) {
+    throw new Error('Invalid disposable PostgreSQL container.');
   }
 
   const restoredName =
@@ -34,6 +47,50 @@ async function withSyntheticPostgresRestore(control, source, bin, verify) {
     '--no-password',
   ];
   const run = (program, args) => {
+    if (container) {
+      // CI uses the server's own client binaries inside its disposable container.
+      const localConnection = [
+        '--host',
+        '127.0.0.1',
+        '--port',
+        '5432',
+        '--username',
+        decodeURIComponent(source.username),
+        '--no-password',
+      ];
+      const filtered = [...args];
+      const fileIndex = filtered.indexOf('--file');
+      if (fileIndex >= 0) filtered.splice(fileIndex, 2);
+      const restoring = program === 'pg_restore';
+      const archiveArg = restoring ? filtered.pop() : undefined;
+      const output = execFileSync(
+        'docker',
+        [
+          'exec',
+          '-i',
+          '-e',
+          'PGPASSWORD',
+          container,
+          program,
+          ...localConnection,
+          ...filtered,
+        ],
+        {
+          env: {
+            ...process.env,
+            PGPASSWORD: decodeURIComponent(source.password),
+            PGCONNECT_TIMEOUT: '5',
+          },
+          input: restoring ? readFileSync(archiveArg) : undefined,
+          maxBuffer: 64 * 1024 * 1024,
+          timeout: 60000,
+          windowsHide: true,
+          stdio: ['pipe', 'pipe', 'pipe'],
+        },
+      );
+      if (!restoring) writeFileSync(archive, output);
+      return;
+    }
     const executable =
       process.platform === 'win32' ? program + '.exe' : program;
     execFileSync(join(bin, executable), [...connection, ...args], {

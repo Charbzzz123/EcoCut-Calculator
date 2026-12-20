@@ -64,3 +64,15 @@ Migration 033 adds a company-scoped runtime overlay for chat records. Imported r
 Run the browser and restore command above. The storage suite exercises bounded synthetic sync pages, monotonic checkpoints, concurrent monthly reservations, invalid signatures, duplicate signed events, transaction rollback, company isolation and held campaign history. The signed endpoint uses an explicitly configured synthetic company and key. The ordinary application still uses SQLite for sync and webhooks. No provider connection or sending is enabled.
 
 The rehearsal accepts a limited normalized event shape. A production webhook receiver needs provider-specific verification and routing, operational key management and a real provider adapter. Reconcile the runtime overlay separately when comparing imported snapshots. The restore test covers the imported baseline and the scoped write tests run after restore.
+
+### Reconcile and restore the pilot stores
+
+Run`.\scripts\local-postgres.ps1 Test -BrowserBooking -RehearseRestore`from the repository root. The test uses disposable PostgreSQL databases and synthetic identities. It clones the imported fixture, repeats all four imports, writes through scoped application paths, checks expected count changes and the unaffected company, and compares the exported reconciliation summary after a logical restore. Runtime chat overlay records are compared separately. Reimport rejects changed imported rows. The browser rehearsal covers the affected workflows and application restarts.
+
+The [route inventory](../architecture/pilot-route-inventory.md) is checked by the storage test suite. Generate it with `node server/scripts/pilot-storage-inventory.cjs` after changing routes.
+
+### Cutover and rollback boundaries
+
+The default application remains on SQLite. Production cutover requires the release owner’s approval and the identity, isolation, provider and recovery gates. Before cutover, stop writers and background dispatch, capture and verify all four SQLite backups together, record the cutoff and company baselines, and rehearse import and reconciliation on an isolated PostgreSQL target. Compare the company summaries and exports, review exceptions, and keep delivery disabled until explicitly authorized.
+
+If validation fails before writes resume, keep the original stores authoritative and discard the isolated target after preserving evidence. If writes have resumed, stop writers and dispatch again, preserve both stores and the post-cutoff changes, reconcile those changes with the owner, and verify the chosen recovery target before reopening access. Do not blindly reimport over changed rows or replay external deliveries. Hosted backup, point-in-time recovery and provider reconciliation require separate release evidence.

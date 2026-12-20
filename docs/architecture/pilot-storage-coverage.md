@@ -24,3 +24,7 @@ Paths in this table are relative to server/src and server where prefixed scripts
 Keep the synthetic routes isolated until the preceding evidence and production authorization gates pass. For a future cutover, stop writes and sending, take coordinated SQLite online backups and a PostgreSQL logical backup, verify restoration in isolation, import with explicit company mapping and compare per-company reports and links. Record the cutover point before enabling writes. Keep pending dispatches held.
 
 If validation fails before writes resume, retain the original stores and restore the rehearsal target from its verified backup. After writes resume, stop writes and sending, preserve both databases and reconcile intervening writes before choosing a recovery point. Do not restart against stale SQLite data or replay external sends blindly. Hosted recovery and provider verification remain separate gates.
+
+### Route inventory and cutover evidence
+
+The [generated route inventory](pilot-route-inventory.md) maps controller routes and worker boundaries to storage and evidence. The [cutover rehearsal](../runbooks/local-postgres.md#reconcile-and-restore-the-pilot-stores) verifies scoped writes and restored summaries on disposable data. Default routes remain on SQLite until the release gates pass.
