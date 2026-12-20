@@ -1,3 +1,4 @@
+import { readHeldCampaignHistory } from './postgres-held-history';
 import {
   Controller,
   Get,
@@ -21,6 +22,22 @@ export class PostgresHeldDispatchesController {
     private readonly verifier: EntraTokenVerifier,
     @Inject(SYNTHETIC_POSTGRES_POOL) private readonly pool: Pool | null,
   ) {}
+
+  @Get('held-dispatches/:campaignId/history')
+  @Header('Cache-Control', 'no-store')
+  async history(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Param('campaignId') campaignId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(authorization);
+    if (!this.pool) throw new ServiceUnavailableException();
+    return readHeldCampaignHistory(
+      this.pool,
+      { ...identity, companyId },
+      campaignId,
+    );
+  }
 
   @Get('held-dispatches')
   @Header('Cache-Control', 'no-store')
