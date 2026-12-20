@@ -1045,6 +1045,14 @@ test(
             app = module.createNestApplication({ logger: false });
             await app.init();
             const restoreBin = process.env.ECOGRAND_PG_RESTORE_TEST_BIN;
+            await workflow.test('validates finance design boundaries on disposable PostgreSQL', async () => {
+              const source = new URL(url);
+              source.pathname = '/' + name;
+              await require('./verify-finance-design.cjs').verifyFinanceDesign({
+                admin, pool, scope, otherCompanyId, control, source,
+                runtimeUrl: databaseUrl.href, restoreBin,
+              });
+            });
             if (restoreBin) {
               await workflow.test('reconciles application writes and exports after logical restore', async () => {
                 const source = new URL(url);
