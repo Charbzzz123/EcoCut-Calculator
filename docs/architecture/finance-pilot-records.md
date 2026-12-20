@@ -1,6 +1,6 @@
 # Finance pilot records
 
-FIN-10 design proposal. No PostgreSQL finance schema or live Finance API is implied. Reuse the [approved examples](../finance-and-equipment.md), [contract rules](../finance-contract-income.md) and synthetic [balance](../../server/src/finance/contract-balance.ts) and [store](../../server/src/finance/contract-store.ts) tests.
+FIN-10 design approved by the owner. No PostgreSQL finance schema or live Finance API is implied. Reuse the [approved examples](../finance-and-equipment.md), [contract rules](../finance-contract-income.md) and synthetic [balance](../../server/src/finance/contract-balance.ts) and [store](../../server/src/finance/contract-store.ts) tests.
 
 ## Proposed records
 
@@ -22,6 +22,22 @@ Use PostgreSQL bigint cents and validate integer bounds at API boundaries. Pilot
 
 Use a company-scoped retry key and canonical request fingerprint. In one transaction lock the contract or bill, check current balance and refundable amount, validate references, append the posting and store the retry result. Enforce a unique company/retry key and return the original result for identical requests. Reject changed payloads under the same key. Serialize competing requests on the affected record. Link reversals to original postings and require a reason. Reverse linked refunds before reversing their payment. Never edit posted history. Approved amendments may create a credit due.
 
+## Proposed storage boundaries
+
+Use a separate finance schema with company RLS and a non-owner runtime role. Every business foreign key includes the company ID. The API resolves the active owner membership inside the transaction. Keep migration ownership and runtime grants separate.
+
+| Area               | Proposed keys and controls                                                                                                                                                          |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accounts           | Company and account ID, kind, dated opening posting. Keep opening postings separate from income and expense.                                                                        |
+| Contracts          | Company and contract ID, unique company and job ID, original agreed cents. Reference the existing job key. Append amendments and cancellations in posting order.                    |
+| Posting            | Company and posting ID, account reference, signed cents, effective date, actor and recorded time. A transfer has two different accounts and equal opposite legs in one transaction. |
+| Allocation         | Company, contract and posting references. Enforce one contract per payment for the pilot. Refunds and reversals reference their original posting and contract.                      |
+| Bills and expenses | Company and record ID, supplier reference when supplied, category and optional job or asset reference. Settlements link to one bill and account posting.                            |
+| Inventory          | Company and item ID, company-owned category and optional roster reference. Preserve lifecycle history and link purchase or repair costs once.                                       |
+| Retry              | Unique company and retry key, canonical fingerprint and result reference. Store with the posting in the same transaction.                                                           |
+
+Serialize writes on the affected contract or bill. Lock transfer accounts in stable ID order. Check membership again for each request. Deny direct cross-company references with composite foreign keys as well as RLS. Store monetary values as integer cents and reject values outside the API safe integer range.
+
 ## Acceptance probes
 
 - Two companies cannot read, link, change or export each other’s records, including by direct ID. Revocation denies the next request.
@@ -32,4 +48,4 @@ Use a company-scoped retry key and canonical request fingerprint. In one transac
 
 ## Decisions remaining
 
-Confirm account opening and transfer conventions, bill reference uniqueness, asset categories and retention with the owner before implementation. Split tenders use separate account postings in one transaction under FIN-13. Multiple-contract allocations, tax automation, payroll and external payment processing require later decisions. Validate the proposed schema and role grants with disposable migration and restore tests before claiming FIN-10 complete.
+The owner approved dated opening postings, paired transfer legs, supplier-scoped bill reference uniqueness when provided, and owner-created asset categories. Retention periods remain subject to company policy and accountant review before live data. Split tenders use separate account postings in one transaction under FIN-13. Multiple-contract allocations, tax automation, payroll and external payment processing require later decisions. The [disposable design probe](../../server/postgres/tests/finance-design-probe.sql) and [verification](../../server/scripts/verify-finance-design.cjs) test account balances, transfers, duplicate bills, company boundaries and logical restore. The probe is not a deployment migration. Full posting concurrency, refunds, allocation rollback and production migration grants still require implementation tests in the following tasks. FIN-10 is design only.

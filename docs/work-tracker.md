@@ -1,6 +1,6 @@
 # Work tracker
 
-**Next engineering task — PROD-3E.** Prove final two-company isolation after the remaining dependencies. Local evidence uses synthetic data.
+**Next engineering task — FIN-11.** Build the contract and payment workflow after the approved FIN-10 design. PROD-3E waits for FIN-13 and INV-3. Local evidence uses synthetic data.
 
 [Completed work and local evidence](history/0003-work-tracker-2026-12-16.md) · [Earlier PostgreSQL progress](history/0002-prod-4e-progress-2026-12-10.md) · [Roadmap](production-roadmap.md) · [Release checklist](release-checklist.md)
 
@@ -56,7 +56,7 @@ Start FIN-10 with fictional data alongside 4E. Build each following task through
 
 | ID | Depends on | Acceptance example |
 | --- | --- | --- |
-| FIN-10 | FIN-2, PROD-3B | [Record design drafted](architecture/finance-pilot-records.md). Define company-owned PostgreSQL accounts, contract terms, bills, payment allocations, expenses and inventory links. Use exact CAD cents, date, actor, retry key and linked corrections. Reject cross-company references and concurrent duplicate submissions. Verify migrations and restore. |
+| FIN-10 | FIN-2, PROD-3B | [Design approved](architecture/finance-pilot-records.md). Disposable PostgreSQL probe and logical restore passed for accounts, transfers, duplicate bills and company isolation. Define company-owned PostgreSQL accounts, contract terms, bills, payment allocations, expenses and inventory links. Use exact CAD cents, date, actor, retry key and linked corrections. Reject cross-company references and concurrent duplicate submissions. Verify migrations and restore. |
 | FIN-11 | FIN-10, FIN-3, FIN-4, PROD-3D | An accepted job links to one confirmed contract. From Finance or client history, find completed jobs with unpaid balances across seasons. Confirm the job date, service and balance before applying payment. A deposit and a later payment update only that contract once. Cash activity uses the payment date and the job stays completed. Derive partial, overdue, paid, overpaid and refund states from dated entries. Keep secondary filters and cancellation history under More. Preserve prior terms. Require a reason and history for any approved write-off. |
 | INV-1 | FIN-10, FIN-6, PROD-3D | Home and Finance open the same Inventory register. Owners create company categories and items, edit optional details under Advanced (including employee assignment), see age when known and find unassigned tools. Sold and retired items remain searchable. |
 | FIN-12 | FIN-10, FIN-5, INV-1 | Enter a paid expense or upcoming supplier bill with category, due date, reference and optional job or asset. Show due soon, overdue and remaining amounts. Partial settlement changes cash once. Link actual provider charges once per invoice, separating estimates from booked expenses. Reconcile charges including Quo messaging/API, email, Places, Entra and hosting to usage estimates. |
