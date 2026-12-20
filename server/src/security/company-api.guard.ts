@@ -28,6 +28,15 @@ export class CompanyApiGuard implements CanActivate {
       context.getClass(),
     ]);
     if (access === 'public') return true;
+    if (access === 'authenticated') {
+      const request = context.switchToHttp().getRequest<Request>();
+      await this.verifier.verifyAuthorization(request.headers.authorization);
+      context
+        .switchToHttp()
+        .getResponse<Response>()
+        .setHeader('Cache-Control', 'no-store');
+      return true;
+    }
     // New routes are denied by default. Legacy stores have no company boundary.
     if (access !== 'company-owner') throw new ForbiddenException();
     context

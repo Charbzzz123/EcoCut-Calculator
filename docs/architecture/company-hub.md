@@ -1,0 +1,23 @@
+# EcoGrand company hub
+
+PROD-3D adds the company picker and access administration to the deployed API and web build. The local SQLite development workflows remain available in the development build. The production hub opens company-scoped Client Book, opportunities and crew views. It supports warm-lead creation, acceptance, local booking, crew assignment, job completion and early clock-out. Other legacy screens and provider actions remain unavailable in the deployed build.
+
+## Identity and deployment
+
+Configure the public `ecogrand-identity.json` served at the web origin. It contains only public application settings. The checked-in file disables sign-in. Supply the approved client ID, HTTPS CIAM authority, matching known authority and delegated API scope, then enable sign-in. Register `/hub/callback` and the origin's `/hub` logout redirect with the identity provider. Configure the matching API audience and discovery URL on the server. Never put secrets in the web file.
+
+Apply [034_company_hub.sql](../../server/postgres/migrations/034_company_hub.sql) with the migration administrator after the earlier migrations. The migration requires permission to assume `ecogrand_access_admin` and grant schema privileges. Keep the application login restricted to `ecogrand_runtime`.
+
+Provision the EcoCut and EcoAir company records and the verified owner's identity through the controlled access administration process. As the access administrator, insert the owner's user ID into `crm_access.access_managers` after independently verifying the issuer and subject. The singleton index permits one access manager. This authority is independent of company membership. The runtime login cannot insert managers or edit memberships directly. Keep the administrative credential outside the API.
+
+## Access requests
+
+A verified user can request a company. A request never grants access. Duplicate pending requests are idempotent, and each user can create up to three requests in a rolling 24-hour period. The access manager can approve or deny requests and revoke active memberships. Each action is recorded in `crm_access.access_audit`. Approval grants the owner role for the pilot. Employee permissions remain pending a separate policy.
+
+The API resolves issuer and subject from the access token. Database functions use transaction-local identity and a narrowly privileged administration role. The picker refreshes memberships from the API. Workspace changes cancel previous requests and clear displayed data and forms. Each protected data operation checks membership again.
+
+## Verification
+
+Run `npm run test:hub:e2e` for the isolated browser rehearsal and `.\scripts\local-postgres.ps1 Test -RehearseRestore` for database and API checks. The browser fixture replaces identity only in the explicit `hub-rehearsal` build. Never deploy that build. The normal production build uses real MSAL and the server's Entra verifier.
+
+The rehearsal covers synthetic sign-in, company switching with a late response, access requests, approval, revocation, rate limits, client history, local booking and crew assignment and completion. Live Entra redirects, hosted TLS, actual company provisioning and provider integrations remain deployment checks. Final isolation testing stays under PROD-3E.

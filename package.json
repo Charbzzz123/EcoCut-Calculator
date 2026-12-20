@@ -27,7 +27,8 @@
     "clean": "rimraf dist coverage server/dist server/coverage --glob \"server/data/*.json\"",
     "prepare": "husky",
     "ls": "lint-staged --config lint-staged.config.mjs",
-    "tui": "vitest --ui --coverage"
+    "tui": "vitest --ui --coverage",
+    "test:hub:e2e": "playwright test --config playwright.hub.config.ts"
   },
   "prettier": {
     "printWidth": 100,

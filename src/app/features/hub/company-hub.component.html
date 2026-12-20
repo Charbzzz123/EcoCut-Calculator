@@ -1,0 +1,106 @@
+<main class="hub">
+  <header class="hub-header">
+    <div class="brand"><span class="mark" aria-hidden="true">E</span> EcoGrand CRM</div>
+    @if (auth.state() === 'signed-in') {
+      <div class="account">
+        <span>{{ auth.accountName() }}</span
+        ><button type="button" (click)="signOut()">Sign out</button>
+      </div>
+    }
+  </header>
+  @switch (auth.state()) {
+    @case ('loading') {
+      <p role="status">Preparing sign-in…</p>
+    }
+    @case ('signed-out') {
+      <section class="panel">
+        <h1>Sign in to EcoGrand CRM</h1>
+        <p>Use your work account to access your companies.</p>
+        <button class="primary" type="button" (click)="signIn()">Sign in</button>
+      </section>
+    }
+    @case ('unconfigured') {
+      <section class="panel">
+        <h1>Sign-in is not configured</h1>
+        <p role="status">Ask your administrator to configure EcoGrand identity.</p>
+      </section>
+    }
+    @case ('error') {
+      <section class="panel">
+        <h1>Sign-in unavailable</h1>
+        <p role="alert">Check your identity configuration or try again.</p>
+        <button type="button" (click)="signIn()">Try sign-in again</button>
+      </section>
+    }
+    @case ('signed-in') {
+      <section aria-labelledby="companies-heading">
+        <h1 id="companies-heading">Choose a company</h1>
+        <p>Select a workspace or request access.</p>
+        @if (list(); as data) {
+          <div class="cards">
+            @for (company of data.companies; track company.id) {
+              <article class="panel">
+                <h2>{{ company.name }}</h2>
+                @if (company.role === 'owner') {
+                  <a class="primary" [routerLink]="['/hub/workspace', company.id, 'clients']"
+                    >Open workspace</a
+                  >
+                } @else if (company.role) {
+                  <p>Membership approved. Workspace permissions are awaiting activation.</p>
+                } @else if (company.pending) {
+                  <p role="status">Access request pending</p>
+                } @else {
+                  <button type="button" [disabled]="busy()" (click)="request(company.id)">
+                    Request access
+                  </button>
+                }
+              </article>
+            } @empty {
+              <p>No companies are available.</p>
+            }
+          </div>
+          @if (data.canManage && administration(); as admin) {
+            <section class="panel administration" aria-labelledby="access-heading">
+              <h2 id="access-heading">Manage access</h2>
+              <h3>Pending requests</h3>
+              @for (item of admin.requests; track item.id) {
+                <div class="item">
+                  <span>{{ item.subject }} · {{ item.companyName }}</span>
+                  <button type="button" [disabled]="busy()" (click)="review(item.id, true)">
+                    Approve
+                  </button>
+                  <button type="button" [disabled]="busy()" (click)="review(item.id, false)">
+                    Deny
+                  </button>
+                </div>
+              } @empty {
+                <p>No pending requests.</p>
+              }
+              <h3>Active memberships</h3>
+              @for (member of admin.members; track member.companyId + member.userId) {
+                <div class="item">
+                  <span>{{ member.subject }} · {{ member.companyName }} · {{ member.role }}</span>
+                  <button
+                    type="button"
+                    [disabled]="busy()"
+                    (click)="revoke(member.companyId, member.userId)"
+                  >
+                    Revoke
+                  </button>
+                </div>
+              } @empty {
+                <p>No active memberships.</p>
+              }
+            </section>
+          }
+        } @else if (!error()) {
+          <p role="status">Loading companies…</p>
+        }
+        @if (error()) {
+          <p role="alert">{{ error() }}</p>
+          <button type="button" (click)="reload()">Retry</button>
+        }
+      </section>
+    }
+  }
+</main>

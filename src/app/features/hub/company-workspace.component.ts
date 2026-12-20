@@ -1,0 +1,504 @@
+import { BrandBannerComponent } from '../../shared/ui/brand-banner/brand-banner.component';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import {
+  catchError,
+  combineLatest,
+  EMPTY,
+  expand,
+  reduce,
+  from,
+  map,
+  Subject,
+  startWith,
+  switchMap,
+  takeUntil,
+  tap,
+} from 'rxjs';
+import {
+  BookingState,
+  ClientDetail,
+  HubApiService,
+  HubCompany,
+  WorkspacePage,
+} from './hub-api.service';
+import { HubAuthService } from './hub-auth.service';
+
+type Section = 'clients' | 'jobs' | 'crew' | 'runs';
+const sections: Section[] = ['clients', 'jobs', 'crew', 'runs'];
+
+@Component({
+  selector: 'app-company-workspace',
+  standalone: true,
+  imports: [FormsModule, RouterLink, BrandBannerComponent],
+  templateUrl: './company-workspace.component.html',
+  styleUrl: './company-hub.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class CompanyWorkspaceComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly api = inject(HubApiService);
+  private readonly auth = inject(HubAuthService);
+  private readonly destroy = inject(DestroyRef);
+  private readonly refresh = new Subject<void>();
+  private readonly reloadRoute = new Subject<void>();
+  private readonly cancel = new Subject<void>();
+  private readonly bookingRequests = new Subject<string>();
+  private readonly clientRequests = new Subject<{ id: string; after?: string }>();
+  protected readonly clientDetail = signal<{ id: string; data: ClientDetail } | null>(null);
+  protected readonly runDraft = signal<{
+    id: string;
+    label: string;
+    address: string;
+    start: string;
+    end: string;
+  } | null>(null);
+  protected readonly crewOptions = signal<{ id: string; name: string }[]>([]);
+  protected readonly selectedCrew = signal<Set<string>>(new Set());
+  protected readonly runAction = signal<{ id: string; action: 'end' | 'clock-out' } | null>(null);
+  protected runNote = '';
+  protected readonly newCrew = { firstName: '', lastName: '', phone: '', role: '', hourlyRate: 0 };
+  protected readonly booking = signal<{ id: string; state: BookingState } | null>(null);
+  protected readonly bookingForm = { start: '', end: '' };
+  protected readonly companies = signal<HubCompany[]>([]);
+  protected readonly company = signal<HubCompany | null>(null);
+  protected readonly section = signal<Section>('clients');
+  protected readonly page = signal<WorkspacePage | null>(null);
+  protected readonly error = signal('');
+  protected readonly loading = signal(true);
+  protected readonly saving = signal(false);
+  protected readonly sections = sections;
+  protected readonly lead = {
+    firstName: '',
+    lastName: '',
+    address: '',
+    phone: '',
+    email: '',
+    jobType: '',
+    jobValue: '',
+  };
+  private submission: { payload: string; key: string } | null = null;
+
+  constructor() {
+    this.clientRequests
+      .pipe(
+        switchMap(({ id, after }) => {
+          const company = this.company();
+          this.clientDetail.set(null);
+          if (!company) return EMPTY;
+          return this.api.client(company.id, id, after).pipe(
+            takeUntil(this.cancel),
+            map((data) => ({ id, data })),
+            catchError(() => {
+              this.error.set('Client history could not be loaded.');
+              return EMPTY;
+            }),
+          );
+        }),
+        takeUntilDestroyed(this.destroy),
+      )
+      .subscribe((value) => this.clientDetail.set(value));
+    this.bookingRequests
+      .pipe(
+        switchMap((id) => {
+          const company = this.company();
+          this.booking.set(null);
+          if (!company) return EMPTY;
+          return this.api.booking(company.id, id).pipe(
+            takeUntil(this.cancel),
+            catchError(() => {
+              this.error.set('Booking could not be loaded. Refresh and try again.');
+              return EMPTY;
+            }),
+            map((state) => ({ id, state })),
+          );
+        }),
+        takeUntilDestroyed(this.destroy),
+      )
+      .subscribe((value) => {
+        this.booking.set(value);
+        this.bookingForm.start = this.localTime(value.state.calendar?.start);
+        this.bookingForm.end = this.localTime(value.state.calendar?.end);
+      });
+    combineLatest([
+      this.route.paramMap,
+      this.route.queryParamMap,
+      this.reloadRoute.pipe(startWith(undefined)),
+    ])
+      .pipe(
+        map(([params, query]) => ({
+          id: params.get('companyId') ?? '',
+          section: params.get('section') as Section,
+          cursor: query.get('after') ?? undefined,
+        })),
+        tap(({ section }) => {
+          this.cancel.next();
+          this.page.set(null);
+          this.booking.set(null);
+          this.clientDetail.set(null);
+          this.company.set(null);
+          this.companies.set([]);
+          this.error.set('');
+          this.loading.set(true);
+          this.saving.set(false);
+          this.submission = null;
+          Object.assign(this.lead, {
+            firstName: '',
+            lastName: '',
+            address: '',
+            phone: '',
+            email: '',
+            jobType: '',
+            jobValue: '',
+          });
+          if (sections.includes(section)) this.section.set(section);
+        }),
+        switchMap(({ id, section, cursor }) => {
+          if (!sections.includes(section)) {
+            this.error.set('Unknown workspace section.');
+            this.loading.set(false);
+            return EMPTY;
+          }
+          return from(this.auth.initialize()).pipe(
+            switchMap(() => {
+              if (this.auth.state() !== 'signed-in') {
+                void this.router.navigateByUrl('/hub');
+                return EMPTY;
+              }
+              return this.api.companies();
+            }),
+            switchMap((list) => {
+              const company = list.companies.find((c) => c.id === id && c.role === 'owner');
+              if (!company) {
+                this.error.set('You do not have access to this workspace.');
+                this.loading.set(false);
+                return EMPTY;
+              }
+              this.companies.set(list.companies.filter((c) => c.role === 'owner'));
+              this.company.set(company);
+              return this.refresh.pipe(
+                // Initial load and subsequent successful changes use the same scoped request.
+                startWith(undefined),
+                switchMap(() => {
+                  this.page.set(null);
+                  this.loading.set(true);
+                  this.error.set('');
+                  return this.api.workspace(id, section, cursor);
+                }),
+              );
+            }),
+            catchError(() => {
+              this.page.set(null);
+              this.error.set(
+                'Workspace data could not be loaded. Check your access and try again.',
+              );
+              this.loading.set(false);
+              return EMPTY;
+            }),
+          );
+        }),
+        takeUntilDestroyed(this.destroy),
+      )
+      .subscribe((page) => {
+        this.page.set(page);
+        this.loading.set(false);
+      });
+  }
+
+  protected changeCompany(event: Event) {
+    const id = (event.target as HTMLSelectElement).value;
+    void this.router.navigate(['/hub/workspace', id, this.section()]);
+  }
+  protected nextPage() {
+    const cursor = this.page()?.nextCursor;
+    if (cursor)
+      void this.router.navigate([], { relativeTo: this.route, queryParams: { after: cursor } });
+  }
+  protected firstPage() {
+    void this.router.navigate([], { relativeTo: this.route, queryParams: {} });
+  }
+  protected retry() {
+    this.reloadRoute.next();
+  }
+  protected label(record: Record<string, unknown>): string {
+    const form = record['form'] as Record<string, unknown> | undefined;
+    return String(
+      record['displayLabel'] ||
+        record['fullName'] ||
+        (form
+          ? [form['firstName'], form['lastName'], form['jobType']].filter(Boolean).join(' · ')
+          : '') ||
+        record['id'] ||
+        record['clientId'] ||
+        'Record',
+    );
+  }
+  protected canStart(record: Record<string, unknown>) {
+    const calendar = record['calendar'] as { start?: string; end?: string } | undefined;
+    const execution = record['execution'] as { status?: string } | undefined;
+    return (
+      this.section() === 'jobs' &&
+      record['salesStatus'] === 'accepted' &&
+      !!calendar?.start &&
+      !!calendar.end &&
+      !['running', 'completed'].includes(execution?.status ?? '')
+    );
+  }
+  protected openRun(record: Record<string, unknown>) {
+    const company = this.company();
+    const calendar = record['calendar'] as { start: string; end: string } | undefined;
+    const form = record['form'] as { address?: string } | undefined;
+    if (!company || !calendar) return;
+    this.runDraft.set({
+      id: this.entryId(record),
+      label: this.label(record),
+      address: form?.address ?? '',
+      start: calendar.start,
+      end: calendar.end,
+    });
+    this.selectedCrew.set(new Set());
+    this.crewOptions.set([]);
+    this.error.set('');
+    this.api
+      .workspace(company.id, 'crew')
+      .pipe(
+        expand((page) =>
+          page.nextCursor ? this.api.workspace(company.id, 'crew', page.nextCursor) : EMPTY,
+        ),
+        reduce((all, page) => [...all, ...page.records], [] as Record<string, unknown>[]),
+        takeUntil(this.cancel),
+        takeUntilDestroyed(this.destroy),
+      )
+      .subscribe({
+        next: (rows) =>
+          this.crewOptions.set(
+            rows
+              .filter((r) => r['status'] === 'active')
+              .map((r) => ({
+                id: String(r['id']),
+                name: String(r['fullName']),
+              })),
+          ),
+        error: () => this.error.set('Crew could not be loaded. Close and try again.'),
+      });
+  }
+  protected selectCrew(id: string, event: Event) {
+    const next = new Set(this.selectedCrew());
+    if ((event.target as HTMLInputElement).checked) next.add(id);
+    else next.delete(id);
+    this.selectedCrew.set(next);
+  }
+  protected startRun() {
+    const company = this.company();
+    const draft = this.runDraft();
+    if (!company || !draft || !this.selectedCrew().size || this.saving()) return;
+    this.saving.set(true);
+    this.error.set('');
+    this.api
+      .startRun(company.id, {
+        jobLabel: draft.label,
+        address: draft.address,
+        scheduledStart: draft.start,
+        scheduledEnd: draft.end,
+        employeeIds: [...this.selectedCrew()],
+        jobEntryId: draft.id,
+        startImmediately: true,
+      })
+      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.runDraft.set(null);
+          this.refresh.next();
+        },
+        error: () => {
+          this.saving.set(false);
+          this.runDraft.set(null);
+          this.error.set('Start could not be confirmed. Check job history before retrying.');
+          this.refresh.next();
+        },
+      });
+  }
+  protected openRunAction(record: Record<string, unknown>, action: 'end' | 'clock-out') {
+    this.runNote = '';
+    this.runAction.set({ id: this.entryId(record), action });
+  }
+  protected canFinish(record: Record<string, unknown>) {
+    return this.section() === 'runs' && !!record['runStartedAt'] && !record['runEndedAt'];
+  }
+  protected finishRun() {
+    const company = this.company();
+    const action = this.runAction();
+    if (!company || !action || this.saving()) return;
+    this.saving.set(true);
+    this.error.set('');
+    this.api
+      .finishRun(company.id, action.id, action.action, this.runNote)
+      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.runAction.set(null);
+          this.refresh.next();
+        },
+        error: () => {
+          this.saving.set(false);
+          this.runAction.set(null);
+          this.error.set('The action could not be confirmed. Refresh history before retrying.');
+          this.refresh.next();
+        },
+      });
+  }
+  protected addCrew() {
+    const company = this.company();
+    if (!company || this.saving()) return;
+    this.saving.set(true);
+    this.error.set('');
+    this.api
+      .addCrew(company.id, { ...this.newCrew })
+      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          Object.assign(this.newCrew, {
+            firstName: '',
+            lastName: '',
+            phone: '',
+            role: '',
+            hourlyRate: 0,
+          });
+          this.refresh.next();
+        },
+        error: () => {
+          this.saving.set(false);
+          this.error.set('Profile could not be confirmed. Check the roster before retrying.');
+          this.refresh.next();
+        },
+      });
+  }
+  private localTime(value?: string) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  protected canBook(record: Record<string, unknown>) {
+    const calendar = record['calendar'] as { eventId?: string } | undefined;
+    const execution = record['execution'] as { status?: string } | undefined;
+    return (
+      this.section() === 'jobs' &&
+      record['salesStatus'] === 'accepted' &&
+      !calendar?.eventId &&
+      !['running', 'completed'].includes(execution?.status ?? '') &&
+      typeof record['id'] === 'string'
+    );
+  }
+  protected openClient(id: string, after?: string) {
+    this.error.set('');
+    this.clientRequests.next({ id, after });
+  }
+  protected closeClient() {
+    this.clientDetail.set(null);
+  }
+  protected openBooking(id: string) {
+    this.error.set('');
+    this.bookingRequests.next(id);
+  }
+  protected closeBooking() {
+    this.booking.set(null);
+  }
+  protected saveBooking() {
+    const company = this.company();
+    const booking = this.booking();
+    const start = new Date(this.bookingForm.start);
+    const end = new Date(this.bookingForm.end);
+    if (!company || !booking || this.saving()) return;
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end) {
+      this.error.set('Choose a valid start and end time.');
+      return;
+    }
+    this.saving.set(true);
+    this.error.set('');
+    this.api
+      .saveBooking(company.id, booking.id, booking.state, start.toISOString(), end.toISOString())
+      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.booking.set(null);
+          this.refresh.next();
+        },
+        error: () => {
+          this.saving.set(false);
+          this.error.set('Booking could not be confirmed. Reload it before retrying.');
+          this.booking.set(null);
+          this.refresh.next();
+        },
+      });
+  }
+  protected canAccept(record: Record<string, unknown>) {
+    return (
+      this.section() === 'jobs' &&
+      record['salesStatus'] === 'open' &&
+      typeof record['id'] === 'string'
+    );
+  }
+  protected entryId(record: Record<string, unknown>) {
+    return String(record['id'] ?? record['clientId'] ?? '');
+  }
+  protected createLead() {
+    const company = this.company();
+    if (!company || this.saving()) return;
+    const payload = JSON.stringify(this.lead);
+    if (this.submission?.payload !== payload)
+      this.submission = { payload, key: crypto.randomUUID() };
+    this.saving.set(true);
+    this.error.set('');
+    this.api
+      .createLead(company.id, { ...this.lead }, this.submission.key)
+      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.submission = null;
+          Object.assign(this.lead, {
+            firstName: '',
+            lastName: '',
+            address: '',
+            phone: '',
+            email: '',
+            jobType: '',
+            jobValue: '',
+          });
+          this.refresh.next();
+        },
+        error: () => {
+          this.saving.set(false);
+          this.error.set(
+            'Lead could not be confirmed. Retry the same details to reuse the request key.',
+          );
+        },
+      });
+  }
+  protected accept(id: string) {
+    const company = this.company();
+    if (!company || this.saving()) return;
+    this.saving.set(true);
+    this.api
+      .accept(company.id, id)
+      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.refresh.next();
+        },
+        error: () => {
+          this.saving.set(false);
+          this.error.set('The opportunity could not be accepted. Refresh and try again.');
+        },
+      });
+  }
+}

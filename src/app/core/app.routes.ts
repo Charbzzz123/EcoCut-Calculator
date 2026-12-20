@@ -1,8 +1,10 @@
+import { environment } from '../../environments/environment';
+import { hubRoutes } from '../features/hub/hub.routes';
 import { Routes } from '@angular/router';
 import { demoRoutes } from '../../environments/demo-routes.js';
 import { HomeShellComponent } from '../features/home/home-shell.component.js';
 
-export const routes: Routes = [
+const localRoutes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
   {
     path: 'home',
@@ -58,3 +60,5 @@ export const routes: Routes = [
   ...demoRoutes,
   { path: '**', redirectTo: 'home' },
 ];
+
+export const routes: Routes = environment.production ? hubRoutes : localRoutes;

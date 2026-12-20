@@ -849,6 +849,7 @@ test(
         ),
       );
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '033_scoped_chat_rehearsal.sql'), 'utf8'));
+      await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '034_company_hub.sql'), 'utf8'));
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -1060,6 +1061,7 @@ test(
                   otherCompanyId,
                   ownerId,
                   ownerToken: await issueToken(scope.subject),
+                  requesterToken: await issueToken('hub-requester'),
                   unexpiringToken: await new SignJWT({ scp: 'access_as_user' })
                     .setProtectedHeader({ alg: 'RS256' })
                     .setIssuer(scope.issuer)
