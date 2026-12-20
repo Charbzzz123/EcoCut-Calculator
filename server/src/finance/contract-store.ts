@@ -12,10 +12,11 @@ interface NewContract {
   acceptedOn: string;
 }
 
-type DatedChange = ContractChange & { effectiveOn: string; note?: string };
+type SyntheticChange = Exclude<ContractChange, { kind: 'writeoff' }>;
+type DatedChange = SyntheticChange & { effectiveOn: string; note?: string };
 interface ChangeRow {
   id: string;
-  kind: ContractChange['kind'];
+  kind: SyntheticChange['kind'];
   cents: number | null;
   targetId: string | null;
   effectiveOn: string;

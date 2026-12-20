@@ -10,16 +10,16 @@ export const COMPANY_LOGIN_PRIVILEGES_SQL = `
           AND NOT EXISTS (SELECT FROM pg_roles runtime WHERE runtime.rolname='ecogrand_runtime'
             AND (runtime.rolcanlogin OR runtime.rolsuper OR runtime.rolcreatedb OR runtime.rolcreaterole OR runtime.rolreplication OR runtime.rolbypassrls
               OR EXISTS (SELECT FROM pg_auth_members m WHERE m.member=runtime.oid)))
-          AND NOT EXISTS (SELECT FROM pg_namespace n WHERE n.nspname IN ('crm_access','crm_entries','crm_crew','crm_usage','crm_communications')
+          AND NOT EXISTS (SELECT FROM pg_namespace n WHERE n.nspname IN ('crm_access','crm_entries','crm_crew','crm_usage','crm_communications','crm_finance')
             AND pg_has_role(session_user,n.nspowner,'MEMBER'))
           AND NOT EXISTS (SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-            WHERE n.nspname IN ('crm_access','crm_entries','crm_crew','crm_usage','crm_communications')
+            WHERE n.nspname IN ('crm_access','crm_entries','crm_crew','crm_usage','crm_communications','crm_finance')
               AND pg_has_role(session_user,p.proowner,'MEMBER'))
           AND NOT EXISTS (SELECT FROM pg_auth_members m JOIN pg_roles parent ON parent.oid=m.roleid
             WHERE m.member=r.oid AND parent.rolname <> 'ecogrand_runtime')
           AND NOT EXISTS (SELECT FROM pg_database d WHERE d.datname=current_database() AND pg_has_role(session_user,d.datdba,'MEMBER'))
           AND NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname IN ('crm_access','crm_entries','crm_crew','crm_usage','crm_communications')
+            WHERE n.nspname IN ('crm_access','crm_entries','crm_crew','crm_usage','crm_communications','crm_finance')
               AND pg_has_role(session_user,c.relowner,'MEMBER')) AS safe
         FROM pg_roles r WHERE r.rolname=session_user
       `;

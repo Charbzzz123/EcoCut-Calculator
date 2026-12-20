@@ -1,0 +1,101 @@
+import { expect, test } from '@playwright/test';
+
+const company = '00000000-0000-4000-8000-000000000001';
+test('owner records a contract and retries a payment without duplicating it', async ({ page }) => {
+  let account: Record<string, unknown> | null = null;
+  let contract: Record<string, unknown> | null = null;
+  const paymentIds: string[] = [];
+  const job = {
+    jobId: 'job-1',
+    label: 'Sample trim',
+    acceptedAt: '2026-01-01T12:00:00Z',
+    contractId: null as string | null,
+  };
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    if (path === '/api/hub/companies')
+      return route.fulfill({
+        json: {
+          canManage: false,
+          companies: [
+            { id: company, slug: 'ecocut', name: 'EcoCut', role: 'owner', pending: false },
+          ],
+        },
+      });
+    if (path === '/api/entries/postgres/companies/' + company)
+      return route.fulfill({
+        json: {
+          records: [{ id: job.jobId, displayLabel: job.label, salesStatus: 'accepted' }],
+          nextCursor: null,
+        },
+      });
+    const base = '/api/finance/postgres/companies/' + company;
+    if (path === base + '/jobs')
+      return route.fulfill({ json: { records: [job], nextCursor: null } });
+    if (path === base + '/job') return route.fulfill({ json: job });
+    if (path === base + '/accounts') {
+      if (route.request().method() === 'GET')
+        return route.fulfill({ json: account ? [account] : [] });
+      const body = route.request().postDataJSON();
+      account = { ...body, openingCents: String(body.openingCents) };
+      return route.fulfill({ status: 201, json: { id: body.id } });
+    }
+    if (path === base + '/contracts') {
+      const body = route.request().postDataJSON();
+      job.contractId = body.id;
+      contract = {
+        ...body,
+        history: [],
+        balance: {
+          status: 'active',
+          agreedCents: body.agreedCents,
+          receivedCents: 0,
+          outstandingCents: body.agreedCents,
+          creditDueCents: 0,
+        },
+      };
+      return route.fulfill({ status: 201, json: contract });
+    }
+    if (path.endsWith('/changes')) {
+      const body = route.request().postDataJSON();
+      paymentIds.push(body.id);
+      if (paymentIds.length === 1) return route.fulfill({ status: 503 });
+      contract = {
+        ...contract,
+        history: [{ ...body, cents: String(body.cents) }],
+        balance: {
+          status: 'active',
+          agreedCents: 100000,
+          receivedCents: 25000,
+          outstandingCents: 75000,
+          creditDueCents: 0,
+        },
+      };
+      return route.fulfill({ status: 201, json: contract });
+    }
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('link', { name: 'Open workspace' }).click();
+  await page.getByRole('link', { name: 'Finance' }).click();
+  await page.getByText('Add account', { exact: true }).click();
+  await page.getByLabel('Account name').fill('Bank');
+  await page.getByLabel('Account type', { exact: true }).selectOption('bank');
+  await page.getByRole('button', { name: 'Save account' }).click();
+  await expect(page.getByText(/Bank · bank/)).toBeVisible();
+  await page.getByRole('button', { name: 'Sample trim' }).click();
+  await page.getByLabel('Agreed amount (CAD)').fill('1000.00');
+  await page.getByRole('button', { name: 'Confirm contract' }).click();
+  await page
+    .getByLabel('Account', { exact: true })
+    .selectOption((account as unknown as { id: string }).id);
+  await page.getByLabel('Amount (CAD)', { exact: true }).fill('250.00');
+  await page.getByRole('button', { name: 'Record change' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByRole('button', { name: 'Record change' }).click();
+  await expect(page.getByText('Partially paid', { exact: true })).toBeVisible();
+  expect(paymentIds).toHaveLength(2);
+  expect(paymentIds[0]).toBe(paymentIds[1]);
+});

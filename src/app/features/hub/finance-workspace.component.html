@@ -1,0 +1,250 @@
+<main class="hub">
+  <header class="hub-header">
+    <a class="brand" routerLink="/hub"
+      ><span class="mark" aria-hidden="true">E</span> EcoGrand CRM</a
+    >
+    <a [routerLink]="['/hub/workspace', companyId(), 'jobs']">Workspace jobs</a>
+    <a routerLink="/hub">Company hub</a>
+  </header>
+  <h1>Finance · Contracts and payments</h1>
+  @if (companyName()) {
+    <p>Company: {{ companyName() }}</p>
+  }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (message()) {
+    <p role="status">{{ message() }}</p>
+  }
+  @if (ready()) {
+    <section class="panel administration">
+      <h2>Money accounts</h2>
+      <ul>
+        @for (account of accounts(); track account.id) {
+          <li>
+            {{ account.name }} · {{ account.kind }} · Opening {{ dollars(account.openingCents) }} on
+            {{ account.openingOn }}
+          </li>
+        } @empty {
+          <li>Add an account before recording a payment.</li>
+        }
+      </ul>
+      <details>
+        <summary>Add account</summary>
+        <form #accountForm="ngForm" (ngSubmit)="addAccount()" class="lead-form">
+          <label
+            >Account name
+            <input name="accountName" [(ngModel)]="form.accountName" required maxlength="100"
+          /></label>
+          <label
+            >Type
+            <select name="accountKind" aria-label="Account type" [(ngModel)]="form.accountKind">
+              <option value="cash">Cash</option>
+              <option value="bank">Bank</option>
+              <option value="card">Card</option>
+            </select></label
+          >
+          <label
+            >Opening amount (CAD)
+            <input name="opening" [(ngModel)]="form.opening" required inputmode="decimal"
+          /></label>
+          <label
+            >Opening date <input type="date" name="openingOn" [(ngModel)]="form.openingOn" required
+          /></label>
+          <button type="submit" class="primary" [disabled]="accountForm.invalid || busy()">
+            Save account
+          </button>
+        </form>
+      </details>
+    </section>
+    <section class="panel administration">
+      <h2>Accepted jobs</h2>
+      <form (ngSubmit)="load()" class="lead-form">
+        <label
+          >Find a job across seasons <input name="search" [(ngModel)]="form.search" maxlength="100"
+        /></label>
+        <label
+          ><input type="checkbox" name="outstanding" [(ngModel)]="form.outstanding" /> Outstanding
+          only</label
+        >
+        <button type="submit" [disabled]="busy()">Search</button>
+      </form>
+      <ul>
+        @for (job of jobs(); track job.jobId) {
+          <li>
+            <button type="button" [disabled]="busy()" (click)="openJob(job.jobId)">
+              {{ job.label }}
+            </button>
+            ·
+            {{
+              job.calendar?.start?.slice(0, 10) ||
+                job.acceptedAt?.slice(0, 10) ||
+                'Date unavailable'
+            }}
+            · {{ job.contractId ? 'Contract recorded' : 'Needs contract' }}
+          </li>
+        } @empty {
+          <li>No matching accepted jobs.</li>
+        }
+      </ul>
+      @if (next(); as cursor) {
+        <button type="button" [disabled]="busy()" (click)="load(cursor)">Next page</button>
+      }
+    </section>
+    <section class="panel administration">
+      <h2>Cash activity</h2>
+      <form (ngSubmit)="loadCash()" class="lead-form">
+        <label
+          >From <input type="date" name="cashFrom" [(ngModel)]="form.cashFrom" required
+        /></label>
+        <label>To <input type="date" name="cashTo" [(ngModel)]="form.cashTo" required /></label>
+        <button type="submit" [disabled]="busy()">Show activity</button>
+      </form>
+      @if (cash(); as activity) {
+        <p>Net cash movement {{ dollars(activity.totalCents) }}</p>
+        <ul>
+          @for (row of activity.records; track row.id) {
+            <li>
+              {{ row.effectiveOn }} · {{ row.accountName }} · {{ dollars(row.cents) }}
+              <button type="button" (click)="openJob(row.jobId)">Open contract</button>
+            </li>
+          } @empty {
+            <li>No activity in this period.</li>
+          }
+        </ul>
+        @if (activity.nextOffset !== null) {
+          <button type="button" (click)="loadCash(activity.nextOffset)">Next activity page</button>
+        }
+      }
+    </section>
+    @if (selected(); as job) {
+      <section class="panel administration" aria-label="Contract details">
+        <h2>{{ job.label }}</h2>
+        @if (contract(); as c) {
+          <p>
+            <strong>{{ status(c) }}</strong>
+          </p>
+          <p>
+            Agreed {{ dollars(c.balance.agreedCents) }} · Received
+            {{ dollars(c.balance.receivedCents) }} · Outstanding
+            {{ dollars(c.balance.outstandingCents) }} · Credit due
+            {{ dollars(c.balance.creditDueCents) }}
+          </p>
+          @if (c.balance.writtenOffCents) {
+            <p>Written off {{ dollars(c.balance.writtenOffCents) }}</p>
+          }
+          <p>Accepted {{ c.acceptedOn }} · Due {{ c.dueOn || 'No due date' }}</p>
+          <h3>History</h3>
+          <ol>
+            @for (entry of c.history; track entry.id) {
+              <li>
+                {{ entry.effectiveOn }} · {{ entry.kind }}
+                @if (entry.cents !== null) {
+                  · {{ dollars(entry.cents) }}
+                }
+                @if (entry.note) {
+                  · {{ entry.note }}
+                }
+              </li>
+            } @empty {
+              <li>No changes yet.</li>
+            }
+          </ol>
+          <form #changeForm="ngForm" (ngSubmit)="postChange()" class="lead-form">
+            <h3>Record a change</h3>
+            <label
+              >Action
+              <select
+                name="kind"
+                aria-label="Action"
+                [(ngModel)]="form.kind"
+                (ngModelChange)="form.targetId = ''; form.amount = ''; form.note = ''"
+              >
+                <option value="payment">Payment</option>
+                <option value="refund">Refund</option>
+                <option value="amend">Change agreed amount</option>
+                <option value="writeoff">Write off balance</option>
+                <option value="reverse">Reverse an entry</option>
+                <option value="cancel">Cancel contract</option>
+              </select></label
+            >
+            @if (['payment', 'refund', 'amend', 'writeoff'].includes(form.kind)) {
+              <label
+                >{{ form.kind === 'amend' ? 'New agreed amount (CAD)' : 'Amount (CAD)' }}
+                <input name="amount" [(ngModel)]="form.amount" required inputmode="decimal"
+              /></label>
+            }
+            @if (['payment', 'refund'].includes(form.kind)) {
+              <label
+                >Account
+                <select name="account" aria-label="Account" [(ngModel)]="form.accountId" required>
+                  <option value="">Choose account</option>
+                  @for (account of accounts(); track account.id) {
+                    <option [value]="account.id">{{ account.name }}</option>
+                  }
+                </select></label
+              >
+            }
+            @if (['refund', 'reverse'].includes(form.kind)) {
+              <label
+                >Original entry
+                <select
+                  name="target"
+                  aria-label="Original entry"
+                  [(ngModel)]="form.targetId"
+                  required
+                >
+                  <option value="">Choose entry</option>
+                  @for (entry of c.history; track entry.id) {
+                    @if (
+                      entry.kind === 'payment' ||
+                      (form.kind === 'reverse' &&
+                        (entry.kind === 'refund' || entry.kind === 'writeoff'))
+                    ) {
+                      <option [value]="entry.id">
+                        {{ entry.effectiveOn }} · {{ entry.kind }} ·
+                        {{ entry.cents ? dollars(entry.cents) : '' }}
+                      </option>
+                    }
+                  }
+                </select></label
+              >
+            }
+            <label
+              >Effective date
+              <input type="date" name="effective" [(ngModel)]="form.effectiveOn" required
+            /></label>
+            <label
+              >Reason or note
+              <input
+                name="note"
+                [(ngModel)]="form.note"
+                maxlength="1000"
+                [required]="['amend', 'writeoff', 'reverse', 'cancel'].includes(form.kind)"
+            /></label>
+            <button type="submit" class="primary" [disabled]="changeForm.invalid || busy()">
+              Record change
+            </button>
+          </form>
+        } @else {
+          <form #contractForm="ngForm" (ngSubmit)="createContract()" class="lead-form">
+            <label
+              >Agreed amount (CAD)
+              <input name="agreed" [(ngModel)]="form.agreed" required inputmode="decimal"
+            /></label>
+            <label
+              >Accepted date
+              <input type="date" name="acceptedOn" [(ngModel)]="form.acceptedOn" required
+            /></label>
+            <label
+              >Due date (optional) <input type="date" name="dueOn" [(ngModel)]="form.dueOn"
+            /></label>
+            <button type="submit" class="primary" [disabled]="contractForm.invalid || busy()">
+              Confirm contract
+            </button>
+          </form>
+        }
+      </section>
+    }
+  }
+</main>

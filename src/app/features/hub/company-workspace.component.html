@@ -28,6 +28,7 @@
           >{{ item }}</a
         >
       }
+      <a [routerLink]="['/hub/workspace', active.id, 'finance']">Finance</a>
     </nav>
     <section class="panel administration">
       <h2>
@@ -141,7 +142,16 @@
           <h4>Job history</h4>
           <ul>
             @for (job of selectedClient.data.history; track job.entryId) {
-              <li>{{ job.displayLabel }} · {{ job.salesStatus }} · {{ job.jobValue }}</li>
+              <li>
+                {{ job.displayLabel }} · {{ job.salesStatus }} · {{ job.jobValue }}
+                @if (job.salesStatus === 'accepted') {
+                  <a
+                    [routerLink]="['/hub/workspace', company()?.id, 'finance']"
+                    [queryParams]="{ job: job.entryId }"
+                    >Contract and payments</a
+                  >
+                }
+              </li>
             } @empty {
               <li>No job history.</li>
             }
@@ -183,6 +193,13 @@
               <span>{{ label(record) }}</span>
               @if (section() === 'clients') {
                 <button type="button" (click)="openClient(entryId(record))">View history</button>
+              }
+              @if (section() === 'jobs' && record['salesStatus'] === 'accepted') {
+                <a
+                  [routerLink]="['/hub/workspace', active.id, 'finance']"
+                  [queryParams]="{ job: entryId(record) }"
+                  >Contract and payments</a
+                >
               }
               @if (canStart(record)) {
                 <button type="button" [disabled]="saving()" (click)="openRun(record)">

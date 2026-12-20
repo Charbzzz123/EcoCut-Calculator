@@ -9,6 +9,7 @@ const target = join(
   'pilot-route-inventory.md',
 );
 const groups = {
+  'finance-contracts.controller.ts': ['crm_finance', 'Owner-scoped PostgreSQL', 'verify-finance-contracts.cjs'],
   'entries.controller.ts': [
     'entries.db',
     'SQLite default',
@@ -96,6 +97,7 @@ function inventory() {
     'addresses',
     'communications',
     'storage',
+    'finance',
   ]) {
     for (const file of readdirSync(join(root, 'src', dir))
       .filter((f) => f.endsWith('.controller.ts'))

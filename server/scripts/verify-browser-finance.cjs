@@ -1,0 +1,104 @@
+const assert = require('node:assert/strict');
+const { join } = require('node:path');
+const { Pool } = require('pg');
+const { chromium, expect } = require('@playwright/test');
+const { readFileSync } = require('node:fs');
+
+async function verifyBrowserFinance({
+  Test,
+  EntraTokenVerifier,
+  SYNTHETIC_POSTGRES_POOL,
+  verifyAuthorization,
+  databaseUrl,
+  ownerToken,
+  scope,
+  admin,
+}) {
+  const pool = new Pool({ connectionString: databaseUrl.href });
+  let app, browser;
+  try {
+    const module = await Test.createTestingModule({
+      imports: [
+        require('../src/auth/auth.module').AuthModule,
+        require('../src/postgres/synthetic-postgres.module')
+          .SyntheticPostgresModule,
+        require('../src/hub/company-hub.module').CompanyHubModule,
+        require('../src/finance/finance-contracts.module')
+          .FinanceContractsModule,
+      ],
+      providers: [
+        {
+          provide: require('@nestjs/core').APP_GUARD,
+          useClass: require('../src/security/company-api.guard')
+            .CompanyApiGuard,
+        },
+      ],
+    })
+      .overrideProvider(SYNTHETIC_POSTGRES_POOL)
+      .useValue(pool)
+      .overrideProvider(EntraTokenVerifier)
+      .useValue({ verifyAuthorization })
+      .compile();
+    app = module.createNestApplication({ logger: false });
+    app.setGlobalPrefix('api');
+    const root = join(__dirname, '../../dist/hub-rehearsal/browser');
+    const index = readFileSync(join(root, 'index.html'), 'utf8');
+    app.useStaticAssets(root, { index: false });
+    app
+      .getHttpAdapter()
+      .getInstance()
+      .get(
+        ['/', '/hub', '/hub/callback', '/hub/workspace/:companyId/:section'],
+        (_req, res) => res.send(index),
+      );
+    await app.listen(0, '127.0.0.1');
+    const origin = await app.getUrl();
+    browser = await chromium.launch();
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      if (!url.pathname.startsWith('/api/')) return route.continue();
+      return route.continue({
+        headers: {
+          ...route.request().headers(),
+          authorization: 'Bearer ' + ownerToken,
+        },
+      });
+    });
+    await page.goto(origin + '/');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.locator('a[href="/hub/workspace/'+scope.companyId+'/clients"]').click();
+    await page.getByRole('link', { name: 'Finance' }).click();
+    await page.getByRole('button', { name: 'Synthetic trim' }).click();
+    await expect(
+      page.getByText('Outstanding', { exact: false }).first(),
+    ).toBeVisible();
+    await page
+      .getByLabel('Account', { exact: true })
+      .selectOption({ label: 'Bank' });
+    await page.getByLabel('Amount (CAD)', { exact: true }).fill('100.00');
+    await page.getByLabel('Effective date').fill('2026-03-03');
+    await page.getByRole('button', { name: 'Record change' }).click();
+    await expect(page.getByRole('status')).toContainText('Change recorded');
+    await page.getByLabel('From', { exact: true }).fill('2026-03-01');
+    await page.getByLabel('To', { exact: true }).fill('2026-03-31');
+    await page.getByRole('button', { name: 'Show activity' }).click();
+    await expect(page.getByText(/Net cash movement/)).toBeVisible();
+    const result = await admin.query(
+      `SELECT count(*)::int AS n FROM crm_finance.changes
+      WHERE company_id=$1 AND effective_on='2026-03-03' AND kind='payment'`,
+      [scope.companyId],
+    );
+    assert.equal(result.rows[0].n, 1);
+    assert.deepEqual(errors, []);
+    await page.close();
+  } finally {
+    if (browser) await browser.close();
+    if (app) await app.close();
+    else await pool.end();
+  }
+}
+module.exports = { verifyBrowserFinance };

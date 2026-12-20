@@ -1,0 +1,364 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { catchError, combineLatest, EMPTY, from, Subject, switchMap, takeUntil, tap } from 'rxjs';
+import { HubApiService } from './hub-api.service';
+import { HubAuthService } from './hub-auth.service';
+
+interface Account {
+  id: string;
+  name: string;
+  kind: string;
+  openingCents: string;
+  openingOn: string;
+}
+interface Job {
+  jobId: string;
+  label: string;
+  acceptedAt: string | null;
+  calendar?: { start?: string };
+  contractId: string | null;
+}
+interface Change {
+  id: string;
+  kind: string;
+  cents: string | null;
+  targetId: string | null;
+  accountId: string | null;
+  effectiveOn: string;
+  note: string | null;
+}
+interface Contract {
+  id: string;
+  jobId: string;
+  agreedCents: number;
+  acceptedOn: string;
+  dueOn: string | null;
+  history: Change[];
+  balance: {
+    status: string;
+    agreedCents: number;
+    receivedCents: number;
+    outstandingCents: number;
+    creditDueCents: number;
+    writtenOffCents?: number;
+  };
+}
+interface CashRow {
+  id: string;
+  jobId: string;
+  effectiveOn: string;
+  accountName: string;
+  cents: string;
+}
+interface CashPage {
+  records: CashRow[];
+  totalCents: string;
+  nextOffset: number | null;
+}
+interface JobsPage {
+  records: Job[];
+  nextCursor: string | null;
+}
+function today() {
+  const d = new Date();
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+function money(value: string): number | null {
+  if (!/^\d{1,13}(\.\d{1,2})?$/.test(value.trim())) return null;
+  const [whole, fraction = ''] = value.trim().split('.');
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+@Component({
+  selector: 'app-finance-workspace',
+  standalone: true,
+  imports: [FormsModule, RouterLink],
+  templateUrl: './finance-workspace.component.html',
+  styleUrl: './company-hub.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class FinanceWorkspaceComponent {
+  private readonly api = inject(HubApiService);
+  private readonly auth = inject(HubAuthService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroy = inject(DestroyRef);
+  private readonly cancel = new Subject<void>();
+  private keys = new Map<string, { payload: string; id: string }>();
+  protected readonly companyId = signal('');
+  protected readonly companyName = signal('');
+  protected readonly accounts = signal<Account[]>([]);
+  protected readonly jobs = signal<Job[]>([]);
+  protected readonly next = signal<string | null>(null);
+  protected readonly selected = signal<Job | null>(null);
+  protected readonly contract = signal<Contract | null>(null);
+  protected readonly error = signal('');
+  protected readonly message = signal('');
+  protected readonly busy = signal(false);
+  protected readonly ready = signal(false);
+  protected readonly cash = signal<CashPage | null>(null);
+  protected readonly form = {
+    search: '',
+    outstanding: false,
+    cashFrom: today().slice(0, 7) + '-01',
+    cashTo: today(),
+    accountName: '',
+    accountKind: 'cash',
+    opening: '0.00',
+    openingOn: today(),
+    agreed: '',
+    acceptedOn: today(),
+    dueOn: '',
+    kind: 'payment',
+    amount: '',
+    accountId: '',
+    targetId: '',
+    effectiveOn: today(),
+    note: '',
+  };
+  constructor() {
+    combineLatest([this.route.paramMap, this.route.queryParamMap])
+      .pipe(
+        tap(() => {
+          this.cancel.next();
+          this.keys.clear();
+          this.accounts.set([]);
+          this.jobs.set([]);
+          this.next.set(null);
+          this.cash.set(null);
+          this.companyName.set('');
+          this.selected.set(null);
+          this.contract.set(null);
+          this.ready.set(false);
+          this.error.set('');
+          this.message.set('');
+          this.busy.set(false);
+          Object.assign(this.form, {
+            search: '',
+            outstanding: false,
+            cashFrom: today().slice(0, 7) + '-01',
+            cashTo: today(),
+            accountName: '',
+            accountKind: 'cash',
+            opening: '0.00',
+            openingOn: today(),
+            agreed: '',
+            acceptedOn: today(),
+            dueOn: '',
+            kind: 'payment',
+            amount: '',
+            accountId: '',
+            targetId: '',
+            effectiveOn: today(),
+            note: '',
+          });
+        }),
+        switchMap(([params, query]) => {
+          const id = params.get('companyId') ?? '';
+          this.companyId.set(id);
+          return from(this.auth.initialize()).pipe(
+            switchMap(() => this.api.companies()),
+            switchMap((list) => {
+              const company = list.companies.find((c) => c.id === id && c.role === 'owner');
+              if (!company) {
+                this.error.set('You do not have access to this workspace.');
+                return EMPTY;
+              }
+              if (this.auth.state() !== 'signed-in') {
+                void this.router.navigateByUrl('/hub');
+                return EMPTY;
+              }
+              this.companyName.set(company.name);
+              this.ready.set(true);
+              this.load();
+              const job = query.get('job');
+              if (job) this.openJob(job);
+              return EMPTY;
+            }),
+            catchError(() => {
+              this.error.set('Finance could not be loaded. Return to the hub and retry.');
+              return EMPTY;
+            }),
+          );
+        }),
+        takeUntilDestroyed(this.destroy),
+      )
+      .subscribe({
+        error: () => this.error.set('Finance could not be loaded. Return to the hub and retry.'),
+      });
+    void this.auth.initialize();
+  }
+  private base() {
+    return '/finance/postgres/companies/' + encodeURIComponent(this.companyId());
+  }
+  private request<T>(source: import('rxjs').Observable<T>, success: (value: T) => void) {
+    this.busy.set(true);
+    this.error.set('');
+    this.message.set('');
+    source.pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy)).subscribe({
+      next: (value) => {
+        this.busy.set(false);
+        success(value);
+      },
+      error: () => {
+        this.busy.set(false);
+        this.error.set('Could not complete the request. Check the details and retry.');
+      },
+    });
+  }
+  protected load(after?: string) {
+    const query = new URLSearchParams();
+    if (after) query.set('after', after);
+    if (this.form.outstanding) query.set('outstanding', 'true');
+    if (this.form.search.trim()) query.set('search', this.form.search.trim());
+    this.request(this.api.get<JobsPage>(this.base() + '/jobs?' + query.toString()), (page) => {
+      this.jobs.set(page.records);
+      this.next.set(page.nextCursor);
+    });
+    this.api
+      .get<Account[]>(this.base() + '/accounts')
+      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+      .subscribe({
+        next: (a) => this.accounts.set(a),
+        error: () => this.error.set('Accounts could not be loaded.'),
+      });
+  }
+  protected loadCash(offset = 0) {
+    const query = new URLSearchParams({
+      from: this.form.cashFrom,
+      to: this.form.cashTo,
+      offset: String(offset),
+    });
+    this.request(
+      this.api.get<CashPage>(this.base() + '/cash-activity?' + query.toString()),
+      (page) => this.cash.set(page),
+    );
+  }
+  private key(operation: string, payload: unknown) {
+    const serialized = JSON.stringify(payload);
+    const prior = this.keys.get(operation);
+    if (prior?.payload === serialized) return prior.id;
+    const id = crypto.randomUUID();
+    this.keys.set(operation, { payload: serialized, id });
+    return id;
+  }
+  protected addAccount() {
+    const openingCents = money(this.form.opening);
+    if (openingCents === null) {
+      this.error.set('Enter a valid opening amount.');
+      return;
+    }
+    const payload = {
+      name: this.form.accountName,
+      kind: this.form.accountKind,
+      openingCents,
+      openingOn: this.form.openingOn,
+    };
+    const id = this.key('account', payload);
+    this.request(this.api.post(this.base() + '/accounts', { ...payload, id }), () => {
+      this.keys.delete('account');
+      this.form.accountName = '';
+      this.form.opening = '0.00';
+      this.load();
+      this.message.set('Account saved.');
+    });
+  }
+  protected openJob(id: string) {
+    this.request(this.api.get<Job>(this.base() + '/job?id=' + encodeURIComponent(id)), (job) => {
+      this.selected.set(job);
+      this.contract.set(null);
+      this.form.agreed = '';
+      this.form.dueOn = '';
+      this.form.acceptedOn = job.acceptedAt?.slice(0, 10) || today();
+      if (job.contractId) this.openContract(job.contractId);
+    });
+  }
+  private openContract(id: string) {
+    this.request(
+      this.api.get<Contract>(this.base() + '/contracts/' + encodeURIComponent(id)),
+      (c) => {
+        this.contract.set(c);
+      },
+    );
+  }
+  protected createContract() {
+    const job = this.selected();
+    const agreedCents = money(this.form.agreed);
+    if (!job || agreedCents === null) {
+      this.error.set('Enter a valid agreed amount.');
+      return;
+    }
+    const payload = {
+      jobId: job.jobId,
+      agreedCents,
+      acceptedOn: this.form.acceptedOn,
+      dueOn: this.form.dueOn || null,
+    };
+    const id = this.key('contract', payload);
+    this.request(this.api.post<Contract>(this.base() + '/contracts', { ...payload, id }), (c) => {
+      this.keys.delete('contract');
+      this.contract.set(c);
+      this.selected.set({ ...job, contractId: c.id });
+      this.jobs.update((jobs) =>
+        jobs.map((item) => (item.jobId === job.jobId ? { ...item, contractId: c.id } : item)),
+      );
+      this.message.set('Contract saved.');
+    });
+  }
+  protected postChange() {
+    const c = this.contract();
+    if (!c) return;
+    const kind = this.form.kind;
+    const cents = ['payment', 'refund', 'amend', 'writeoff'].includes(kind)
+      ? money(this.form.amount)
+      : null;
+    if (['payment', 'refund', 'amend', 'writeoff'].includes(kind) && cents === null) {
+      this.error.set('Enter a valid amount.');
+      return;
+    }
+    const payload = {
+      kind,
+      cents,
+      targetId: ['refund', 'reverse'].includes(kind) ? this.form.targetId : null,
+      accountId: ['payment', 'refund'].includes(kind) ? this.form.accountId : null,
+      effectiveOn: this.form.effectiveOn,
+      note: this.form.note || null,
+    };
+    const id = this.key('change:' + c.id, payload);
+    this.request(
+      this.api.post<Contract>(this.base() + '/contracts/' + c.id + '/changes', { ...payload, id }),
+      (updated) => {
+        this.keys.delete('change:' + c.id);
+        this.contract.set(updated);
+        Object.assign(this.form, { amount: '', targetId: '', note: '', kind: 'payment' });
+        this.cash.set(null);
+        this.message.set('Change recorded.');
+      },
+    );
+  }
+  protected dollars(cents: number | string) {
+    const value = BigInt(cents);
+    const absolute = value < 0n ? -value : value;
+    const whole = absolute / 100n;
+    const signed = value < 0n ? (whole === 0n ? -0 : -whole) : whole;
+    const fraction = String(absolute % 100n).padStart(2, '0');
+    return new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' })
+      .formatToParts(signed)
+      .map((part) => (part.type === 'fraction' ? fraction : part.value))
+      .join('');
+  }
+  protected status(c: Contract) {
+    if (c.balance.status === 'canceled') return 'Canceled';
+    if (c.balance.creditDueCents) return 'Credit due';
+    if (!c.balance.outstandingCents)
+      return c.balance.writtenOffCents ? 'Settled with write-off' : 'Paid';
+    if (c.dueOn && c.dueOn < today()) return 'Overdue';
+    return c.balance.receivedCents ? 'Partially paid' : 'Unpaid';
+  }
+}

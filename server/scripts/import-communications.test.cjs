@@ -850,6 +850,7 @@ test(
       );
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '033_scoped_chat_rehearsal.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '034_company_hub.sql'), 'utf8'));
+      await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '035_finance_contracts.sql'), 'utf8'));
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -988,6 +989,7 @@ test(
             })(FixtureEntriesModule);
             const module = await Test.createTestingModule({
               imports: [
+                require('../src/finance/finance-contracts.module').FinanceContractsModule,
                 EmployeesModule,
                 PostgresEntriesModule,
                 PostgresCommunicationsModule,
@@ -6350,6 +6352,14 @@ test(
             await workflow.test('scoped chat writes, replay, limits and held history', () =>
               require('./verify-postgres-chat-writes.cjs').verifyChatWrites({pool,admin,scope,otherCompanyId,app,ownerToken}),
             );
+            await workflow.test('finance contracts serialize payments, preserve corrections and restore', async () => {
+              const source = new URL(url);
+              source.pathname = '/' + name;
+              await require('./verify-finance-contracts.cjs').verifyFinanceContracts({
+                app, admin, pool, scope, otherCompanyId, ownerToken, unknownToken,
+                control, source, runtimeUrl: databaseUrl.href, restoreBin,
+              });
+            });
             if (process.env.ECOGRAND_PG_BROWSER_BOOKING === '1') {
               await workflow.test(
                 'Client Book quota fallback, Calendar, crew restart, Chats and held campaigns',
@@ -6381,6 +6391,14 @@ test(
                   });
                 },
               );
+            }
+            if (process.env.ECOGRAND_PG_BROWSER_BOOKING === '1') {
+              await workflow.test('finance browser writes through the scoped API and PostgreSQL', async () => {
+                await require('./verify-browser-finance.cjs').verifyBrowserFinance({
+                  Test, EntraTokenVerifier, SYNTHETIC_POSTGRES_POOL, databaseUrl, ownerToken, scope, admin,
+                  verifyAuthorization: (header) => verifyAccessToken(extractBearerToken(header), {issuer: scope.issuer}, audience, async () => publicKey),
+                });
+              });
             }
           } finally {
             if (app) await app.close();
