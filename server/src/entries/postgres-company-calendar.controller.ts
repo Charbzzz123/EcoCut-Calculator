@@ -1,3 +1,4 @@
+import { CompanyOwnerApi, DisabledInDeployment } from '../security/api-access';
 import {
   Controller,
   Get,
@@ -17,6 +18,7 @@ import { parsePageQuery } from '../postgres/pagination';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import { listPostgresLocalBookings } from './postgres-local-calendar';
 
+@CompanyOwnerApi()
 @Controller('calendar/postgres/companies/:companyId')
 export class PostgresCompanyCalendarController {
   constructor(
@@ -26,6 +28,7 @@ export class PostgresCompanyCalendarController {
   ) {}
 
   @Get('events')
+  @DisabledInDeployment()
   async list(
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,

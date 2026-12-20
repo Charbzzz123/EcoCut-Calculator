@@ -223,7 +223,7 @@ async function verifyIsolatedStorageCutover(f) {
       const writer = new Client({ connectionString: writerUrl.href });
       const runtimeUrl = new URL(f.runtimeUrl);
       runtimeUrl.pathname = source.pathname;
-      const pool = new Pool({ connectionString: runtimeUrl.href });
+      const pool = new Pool({ connectionString: runtimeUrl.href, max: 1 });
       let app;
       try {
         await admin.connect();
@@ -240,6 +240,105 @@ async function verifyIsolatedStorageCutover(f) {
           .compile();
         app = module.createNestApplication({ logger: false });
         await app.init();
+        const guardPool = new Pool({
+          connectionString: runtimeUrl.href,
+          max: 1,
+        });
+        const {
+          COMPANY_LOGIN_PRIVILEGES_SQL,
+        } = require('../src/postgres/company-postgres.config.ts');
+        assert.equal(
+          (await guardPool.query(COMPANY_LOGIN_PRIVILEGES_SQL)).rows[0]?.safe,
+          true,
+        );
+        assert.equal(
+          (await admin.query(COMPANY_LOGIN_PRIVILEGES_SQL)).rows[0]?.safe,
+          false,
+        );
+        let productionApp;
+        try {
+          const {
+            ProductionApiModule,
+          } = require('../src/production-api.module.ts');
+          const productionModule = await f.Test.createTestingModule({
+            imports: [ProductionApiModule],
+          })
+            .overrideProvider(f.poolToken)
+            .useValue(guardPool)
+            .overrideProvider(f.verifier)
+            .useValue({ verifyAuthorization: f.verifyAuthorization })
+            .compile();
+          productionApp = productionModule.createNestApplication({
+            logger: false,
+          });
+          await productionApp.init();
+          const call = (method, path) =>
+            request(productionApp.getHttpServer())[method](path);
+          const path =
+            '/storage/postgres/companies/' +
+            f.scope.companyId +
+            '/reconciliation';
+          await call('get', path).expect(401);
+          await call('get', path).auth(f.unexpiringToken, { type: 'bearer' }).expect(401);
+          const writePath =
+            '/communications/postgres/companies/' +
+            f.scope.companyId +
+            '/suppressions/unsubscribe';
+          await call('post', writePath).send({}).expect(401);
+          await call('post', writePath)
+            .auth(f.ownerToken, { type: 'bearer' })
+            .send({})
+            .expect(400);
+          await call('get', path)
+            .auth(f.ownerToken, { type: 'bearer' })
+            .expect(200);
+          await call(
+            'get',
+            '/storage/postgres/companies/' +
+              f.otherCompanyId +
+              '/reconciliation',
+          )
+            .auth(f.ownerToken, { type: 'bearer' })
+            .set('x-operator-role', 'owner')
+            .expect(403);
+          await call('get', '/employees/roster')
+            .auth(f.ownerToken, { type: 'bearer' })
+            .expect(404);
+          await call(
+            'post',
+            '/communications/postgres/companies/' +
+              f.scope.companyId +
+              '/chat-rehearsal/reserve',
+          )
+            .auth(f.ownerToken, { type: 'bearer' })
+            .expect(404);
+          await call(
+            'get',
+            '/calendar/postgres/companies/' + f.scope.companyId + '/events',
+          )
+            .auth(f.ownerToken, { type: 'bearer' })
+            .expect(403);
+          await admin.query(
+            'UPDATE crm_access.memberships SET revoked_at=now() WHERE company_id=$1 AND user_id=$2',
+            [f.scope.companyId, f.ownerId],
+          );
+          try {
+            await call('get', path)
+              .auth(f.ownerToken, { type: 'bearer' })
+              .expect(403);
+          } finally {
+            await admin.query(
+              'UPDATE crm_access.memberships SET revoked_at=NULL WHERE company_id=$1 AND user_id=$2',
+              [f.scope.companyId, f.ownerId],
+            );
+          }
+          await call('get', path)
+            .auth(f.ownerToken, { type: 'bearer' })
+            .expect(200);
+        } finally {
+          if (productionApp) await productionApp.close();
+          else await guardPool.end();
+        }
         await verifyStorageCutover({
           ...f,
           app,

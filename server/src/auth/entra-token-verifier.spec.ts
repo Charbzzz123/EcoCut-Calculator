@@ -71,6 +71,7 @@ describe('Entra access-token validation', () => {
         issuer,
         audience,
         algorithms: ['RS256'],
+        requiredClaims: ['exp', 'sub'],
         clockTolerance: 5,
       }),
     );

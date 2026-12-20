@@ -1,3 +1,4 @@
+import { CompanyOwnerApi, DisabledInDeployment } from '../security/api-access';
 import {
   BadRequestException,
   Body,
@@ -44,6 +45,7 @@ import { parseBookingRevision } from './dto/parse-booking-revision';
 import { parseLocalBookingChange } from './dto/parse-local-booking-change';
 import { listPostgresEntries, readPostgresEntry } from './postgres-entries';
 
+@CompanyOwnerApi()
 @Controller('entries/postgres/companies/:companyId')
 export class PostgresEntriesController {
   constructor(
@@ -154,6 +156,7 @@ export class PostgresEntriesController {
   }
 
   @Get(':entryId/calendar/verification')
+  @DisabledInDeployment()
   async verifyBooking(
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
@@ -184,6 +187,7 @@ export class PostgresEntriesController {
   }
 
   @Post(':entryId/calendar/cancellation-requests')
+  @DisabledInDeployment()
   async previewBookingCancellation(
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
@@ -204,6 +208,7 @@ export class PostgresEntriesController {
 
   @Post(':entryId/calendar/cancellation-requests/:requestId/confirm')
   @HttpCode(200)
+  @DisabledInDeployment()
   async confirmBookingCancellation(
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
@@ -226,6 +231,7 @@ export class PostgresEntriesController {
 
   @Post(':entryId/calendar/cancellation-requests/:requestId/execute')
   @HttpCode(200)
+  @DisabledInDeployment()
   async executeBookingCancellation(
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,

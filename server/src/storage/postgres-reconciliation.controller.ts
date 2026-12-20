@@ -1,3 +1,4 @@
+import { CompanyOwnerApi } from '../security/api-access';
 import {
   Controller,
   Get,
@@ -86,6 +87,7 @@ interface ReconciliationSummary {
   };
 }
 
+@CompanyOwnerApi()
 @Controller('storage/postgres/companies/:companyId')
 export class PostgresReconciliationController {
   constructor(

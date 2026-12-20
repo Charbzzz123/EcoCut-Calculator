@@ -1,3 +1,4 @@
+import { CompanyOwnerApi } from '../security/api-access';
 import {
   BadRequestException,
   Body,
@@ -25,6 +26,7 @@ import {
   recordPostgresSuppressions,
 } from './postgres-suppression-writes';
 
+@CompanyOwnerApi()
 @Controller('communications/postgres/companies/:companyId')
 export class PostgresSuppressionsController {
   constructor(
