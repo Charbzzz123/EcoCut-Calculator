@@ -1,0 +1,199 @@
+<main class="hub">
+  <header class="hub-header">
+    <a class="brand" routerLink="/hub"
+      ><span class="mark" aria-hidden="true">E</span> EcoGrand CRM</a
+    >
+    <a [routerLink]="['/hub/workspace', companyId(), 'clients']">Workspace</a>
+    <a [routerLink]="['/hub/workspace', companyId(), 'finance']">Finance</a>
+    <a routerLink="/hub">Company hub</a>
+  </header>
+  <h1>Inventory</h1>
+  @if (companyName()) {
+    <p>Company: {{ companyName() }}</p>
+  }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+    <button type="button" (click)="reload()">Reload</button>
+  }
+  @if (message()) {
+    <p role="status">{{ message() }}</p>
+  }
+  @if (ready()) {
+    <section class="panel administration">
+      <h2>Equipment register</h2>
+      <form (ngSubmit)="loadItems()" class="lead-form">
+        <label>Search name or tag <input name="search" [(ngModel)]="filter.search" /></label>
+        <label
+          >Status
+          <select name="status" [(ngModel)]="filter.status" aria-label="Filter status">
+            <option value="active">Active</option>
+            <option value="out-of-service">Out of service</option>
+            <option value="retired">Retired</option>
+            <option value="sold">Sold</option>
+            <option value="">All equipment</option>
+          </select></label
+        >
+        <label
+          ><input type="checkbox" name="unassigned" [(ngModel)]="filter.unassigned" /> Unassigned
+          only</label
+        >
+        <button type="submit" [disabled]="busy()">Search</button>
+      </form>
+      <button type="button" class="primary" (click)="editItem()">Add equipment</button>
+      <ul class="record-list">
+        @for (item of items().records; track item.id) {
+          <li class="item">
+            <strong>{{ item.name }}</strong> · {{ item.tag }} ·
+            {{ categoryLabel(item.categoryId) }} · {{ item.status }}
+            <span>{{ employeeLabel(item.employeeId) }}</span>
+            <span>Age since manufacture: {{ age(item.manufacturedOn) }}</span>
+            @if (item.acquiredOn) {
+              <span>Time owned: {{ age(item.acquiredOn) }}</span>
+            }
+            <button type="button" (click)="editItem(item)">Edit equipment</button>
+            <button type="button" [disabled]="busy()" (click)="viewHistory(item)">History</button>
+          </li>
+        } @empty {
+          <li>No matching equipment.</li>
+        }
+      </ul>
+      @if (items().nextCursor; as cursor) {
+        <button type="button" (click)="loadItems(cursor)">Next page</button>
+      }
+    </section>
+    @if (editor(); as item) {
+      <section class="panel administration" aria-label="Equipment editor">
+        <h2>{{ item.id ? 'Edit equipment' : 'Add equipment' }}</h2>
+        <form #itemForm="ngForm" (ngSubmit)="saveItem()" class="lead-form">
+          <label>Name <input name="name" [(ngModel)]="item.name" required maxlength="150" /></label>
+          <label
+            >Category
+            <select
+              name="category"
+              [(ngModel)]="item.categoryId"
+              required
+              aria-label="Equipment category"
+            >
+              <option value="">Choose category</option>
+              @for (category of categories(); track category.id) {
+                @if (!category.archived || item.categoryId === category.id) {
+                  <option [value]="category.id">{{ category.name }}</option>
+                }
+              }
+            </select></label
+          >
+          <label
+            >Tracking
+            <select name="tracking" [(ngModel)]="item.tracking" aria-label="Tracking">
+              <option value="individual">Individual</option>
+              <option value="quantity">Quantity</option>
+            </select></label
+          >
+          <label
+            >Status
+            <select name="itemStatus" [(ngModel)]="item.status" aria-label="Equipment status">
+              <option value="active">Active</option>
+              <option value="out-of-service">Out of service</option>
+              <option value="retired">Retired</option>
+              <option value="sold">Sold</option>
+            </select></label
+          >
+          @if (item.status !== originalStatus()) {
+            <label
+              >Reason for status change
+              <input name="reason" [(ngModel)]="reason" required maxlength="1000"
+            /></label>
+          }
+          <details>
+            <summary>Advanced</summary>
+            <label
+              >Asset tag (leave blank to generate)
+              <input name="tag" [(ngModel)]="item.tag" maxlength="100"
+            /></label>
+            <label
+              >Manufactured on
+              <input type="date" name="manufactured" [(ngModel)]="item.manufacturedOn"
+            /></label>
+            <label
+              >Acquired on <input type="date" name="acquired" [(ngModel)]="item.acquiredOn"
+            /></label>
+            <label
+              >Assigned employee
+              <select name="employee" [(ngModel)]="item.employeeId" aria-label="Assigned employee">
+                <option [ngValue]="null">Unassigned</option>
+                @for (employee of employees(); track employee.id) {
+                  @if (employee.active || item.employeeId === employee.id) {
+                    <option [value]="employee.id">{{ employee.name }}</option>
+                  }
+                }
+              </select></label
+            >
+            <label
+              >Serial or VIN <input name="serial" [(ngModel)]="item.serial" maxlength="150"
+            /></label>
+            <label
+              >Location <input name="location" [(ngModel)]="item.location" maxlength="150"
+            /></label>
+            <label>Model <input name="model" [(ngModel)]="item.model" maxlength="150" /></label>
+            <label
+              >Warranty until <input type="date" name="warranty" [(ngModel)]="item.warrantyUntil"
+            /></label>
+            <label
+              >Notes <textarea name="notes" [(ngModel)]="item.notes" maxlength="2000"></textarea>
+            </label>
+          </details>
+          <button type="submit" class="primary" [disabled]="itemForm.invalid || busy()">
+            Save equipment
+          </button>
+          <button type="button" (click)="editor.set(null)">Cancel</button>
+        </form>
+      </section>
+    }
+    @if (history(); as events) {
+      <section class="panel administration" aria-label="Equipment history">
+        <h2>Equipment history</h2>
+        <ol>
+          @for (event of events; track event.revision) {
+            <li>
+              {{ event.recordedAt }} · {{ event.snapshot.name }} · {{ event.snapshot.status }} ·
+              {{ event.reason || 'Record updated' }}
+            </li>
+          }
+        </ol>
+        <button type="button" (click)="history.set(null)">Close history</button>
+      </section>
+    }
+    <section class="panel administration">
+      <h2>Categories</h2>
+      <button type="button" (click)="editCategory()">Add category</button>
+      <ul>
+        @for (category of categories(); track category.id) {
+          <li>
+            {{ category.name }} {{ category.archived ? '· Archived' : '' }}
+            <button type="button" (click)="editCategory(category)">Edit category</button>
+          </li>
+        } @empty {
+          <li>Create a category to add equipment.</li>
+        }
+      </ul>
+      @if (categoryEditor(); as category) {
+        <form #categoryForm="ngForm" (ngSubmit)="saveCategory()" class="lead-form">
+          <label
+            >Category name
+            <input name="categoryName" [(ngModel)]="categoryName" required maxlength="100"
+          /></label>
+          @if (category.id) {
+            <label
+              ><input type="checkbox" name="archived" [(ngModel)]="categoryArchived" />
+              Archived</label
+            >
+          }
+          <button type="submit" class="primary" [disabled]="categoryForm.invalid || busy()">
+            Save category
+          </button>
+          <button type="button" (click)="categoryEditor.set(null)">Cancel</button>
+        </form>
+      }
+    </section>
+  }
+</main>

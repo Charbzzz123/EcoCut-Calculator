@@ -1,3 +1,4 @@
+import { InventoryModule } from './inventory/inventory.module';
 import { FinanceContractsModule } from './finance/finance-contracts.module';
 import { CompanyHubModule } from './hub/company-hub.module';
 import { Module } from '@nestjs/common';
@@ -22,6 +23,7 @@ import { CompanyApiGuard } from './security/company-api.guard';
     AuthModule,
     CompanyHubModule,
     FinanceContractsModule,
+    InventoryModule,
     SyntheticPostgresModule,
     PostgresAddressUsageModule,
     PostgresEntriesModule,

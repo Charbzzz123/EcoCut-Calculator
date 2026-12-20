@@ -851,6 +851,7 @@ test(
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '033_scoped_chat_rehearsal.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '034_company_hub.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '035_finance_contracts.sql'), 'utf8'));
+      await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '036_inventory_register.sql'), 'utf8'));
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -990,6 +991,7 @@ test(
             const module = await Test.createTestingModule({
               imports: [
                 require('../src/finance/finance-contracts.module').FinanceContractsModule,
+                require('../src/inventory/inventory.module').InventoryModule,
                 EmployeesModule,
                 PostgresEntriesModule,
                 PostgresCommunicationsModule,
@@ -6390,6 +6392,12 @@ test(
               await require('./verify-finance-contracts.cjs').verifyFinanceContracts({
                 app, admin, pool, scope, otherCompanyId, ownerToken, unknownToken,
                 control, source, runtimeUrl: databaseUrl.href, restoreBin,
+              });
+            });
+            await workflow.test('inventory register enforces company scope, revisions and history', async () => {
+              const source = new URL(url); source.pathname = '/' + name;
+              await require('./verify-inventory.cjs').verifyInventory({
+                app,admin,pool,scope,otherCompanyId,ownerToken,unknownToken,control,source,runtimeUrl:databaseUrl.href,restoreBin,
               });
             });
             if (process.env.ECOGRAND_PG_BROWSER_BOOKING === '1') {

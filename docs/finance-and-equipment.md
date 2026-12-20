@@ -127,3 +127,13 @@ For job contribution, subtract direct costs from earned job revenue before overh
 - Switching from EcoCut to EcoAir hides every EcoCut item, expense, receipt, and total, including direct links and exports.
 
 Confirm the payroll source, tax treatment and any automated owner distributions before their respective implementation phases.
+
+## PostgreSQL equipment register
+
+INV-1 adds the same owner-scoped Inventory page to the company hub, workspace and Finance. Owners create and rename company categories, archive unused categories, and register individual or quantity-tracked items. An empty tag is generated automatically. Optional details include manufacture and acquisition dates, employee assignment, serial, location, model, warranty and notes.
+
+The register shows age since manufacture and time owned when dates are known. Sold and retired items remain available through status filters. Status changes require a reason and preserve a dated revision history. Archived categories cannot be assigned to new items. An existing item can retain its archived category or inactive employee.
+
+Apply [036_inventory_register.sql](../server/postgres/migrations/036_inventory_register.sql) after 035 using the migration administrator. Runtime access is restricted to active company owners. Edits use revision checks and request IDs to protect against stale changes and repeated submissions.
+
+The disposable PostgreSQL rehearsal covers company isolation, duplicate tags and categories, concurrent edits, history and logical restore. Browser rehearsals exercise category creation and equipment retirement or sale. Maintenance, acquisition costs and sale receipts remain INV-2, and stock movements remain INV-3. No live providers are contacted.
