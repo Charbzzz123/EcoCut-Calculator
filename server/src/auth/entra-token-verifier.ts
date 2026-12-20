@@ -46,6 +46,7 @@ export async function verifyAccessToken(
       issuer: metadata.issuer,
       audience,
       algorithms: ['RS256'],
+      requiredClaims: ['exp', 'sub'],
       clockTolerance: 5,
     }));
   } catch {
@@ -54,7 +55,11 @@ export async function verifyAccessToken(
 
   const scopes =
     typeof payload.scp === 'string' ? payload.scp.split(/\s+/) : [];
-  if (!payload.sub?.trim() || !scopes.includes('access_as_user')) {
+  if (
+    typeof payload.sub !== 'string' ||
+    !payload.sub.trim() ||
+    !scopes.includes('access_as_user')
+  ) {
     throw new UnauthorizedException(
       'The access token does not grant the required API scope.',
     );
@@ -105,7 +110,10 @@ export class EntraTokenVerifier {
   private async loadMetadata(url: URL): Promise<OidcMetadata> {
     let response: Response;
     try {
-      response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      response = await fetch(url, {
+        signal: AbortSignal.timeout(5000),
+        redirect: 'error',
+      });
     } catch {
       throw new ServiceUnavailableException(
         'Entra discovery is temporarily unavailable.',

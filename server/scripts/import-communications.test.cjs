@@ -1051,16 +1051,36 @@ test(
                 const writerUrl = new URL(databaseUrl.href);
                 writerUrl.username = login;
                 await require('./verify-storage-cutover.cjs').verifyIsolatedStorageCutover({
-                  control,source,runtimeUrl:databaseUrl.href,writerUrl:writerUrl.href,restoreBin,
-                  scope,otherCompanyId,ownerId,ownerToken:await issueToken(scope.subject),Test,
-                  modules:[PostgresEntriesModule,PostgresAddressUsageModule,PostgresCommunicationsModule,PostgresReconciliationModule],
-                  AuthModule:require('../src/auth/auth.module').AuthModule,
-                  SyntheticPostgresModule:require('../src/postgres/synthetic-postgres.module').SyntheticPostgresModule,
-                  poolToken:SYNTHETIC_POSTGRES_POOL, verifier:EntraTokenVerifier,
-                  verifyAuthorization:(header)=>verifyAccessToken(extractBearerToken(header),{issuer:scope.issuer},audience,async()=>publicKey),
-                  employeeController:require('../src/employees/postgres-job-runs.controller').PostgresJobRunsController,
-                  employeeService:require('../src/employees/postgres-job-runs.service').PostgresJobRunsService,
-                  loaders:(db)=>[()=>importAddressUsage(db,mapping,address),()=>importEntries(db,company,entries),()=>importCrew(db,company,crew),()=>importCommunications(db,company,snapshot)],
+                  control,
+                  source,
+                  runtimeUrl: databaseUrl.href,
+                  writerUrl: writerUrl.href,
+                  restoreBin,
+                  scope,
+                  otherCompanyId,
+                  ownerId,
+                  ownerToken: await issueToken(scope.subject),
+                  unexpiringToken: await new SignJWT({ scp: 'access_as_user' })
+                    .setProtectedHeader({ alg: 'RS256' })
+                    .setIssuer(scope.issuer)
+                    .setSubject(scope.subject)
+                    .setAudience(audience)
+                    .sign(privateKey),
+                  Test,
+                  modules: [PostgresEntriesModule, PostgresAddressUsageModule, PostgresCommunicationsModule, PostgresReconciliationModule],
+                  AuthModule: require('../src/auth/auth.module').AuthModule,
+                  SyntheticPostgresModule: require('../src/postgres/synthetic-postgres.module').SyntheticPostgresModule,
+                  poolToken: SYNTHETIC_POSTGRES_POOL,
+                  verifier: EntraTokenVerifier,
+                  verifyAuthorization: (header) => verifyAccessToken(extractBearerToken(header), { issuer: scope.issuer }, audience, async () => publicKey),
+                  employeeController: require('../src/employees/postgres-job-runs.controller').PostgresJobRunsController,
+                  employeeService: require('../src/employees/postgres-job-runs.service').PostgresJobRunsService,
+                  loaders: (db) => [
+                    () => importAddressUsage(db, mapping, address),
+                    () => importEntries(db, company, entries),
+                    () => importCrew(db, company, crew),
+                    () => importCommunications(db, company, snapshot),
+                  ],
                 });
               });
               await workflow.test(

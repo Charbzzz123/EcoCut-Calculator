@@ -1,3 +1,4 @@
+import { CompanyOwnerApi } from '../security/api-access';
 import {
   BadRequestException,
   Body,
@@ -53,6 +54,7 @@ function parseSchedulePatch(body: unknown): UpdateScheduledHistoryDto {
   return Object.fromEntries(fields);
 }
 
+@CompanyOwnerApi()
 @Controller('employees/postgres/companies/:companyId')
 export class PostgresJobRunsController {
   constructor(

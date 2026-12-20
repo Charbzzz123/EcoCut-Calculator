@@ -1,3 +1,4 @@
+import { CompanyOwnerApi } from '../security/api-access';
 import {
   Body,
   Controller,
@@ -39,6 +40,7 @@ import {
   parseChatPage,
 } from './postgres-chat-reads';
 
+@CompanyOwnerApi()
 @Controller('communications/postgres/companies/:companyId/chats')
 export class PostgresCommunicationsController {
   constructor(

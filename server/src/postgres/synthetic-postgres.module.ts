@@ -1,6 +1,6 @@
 import { Inject, Injectable, Module, OnModuleDestroy } from '@nestjs/common';
 import type { Pool } from 'pg';
-import { createSyntheticPostgresPool } from './synthetic-postgres.config';
+import { createCompanyPostgresPool } from './company-postgres.config';
 
 export const SYNTHETIC_POSTGRES_POOL = Symbol('SYNTHETIC_POSTGRES_POOL');
 
@@ -19,7 +19,7 @@ class SyntheticPostgresLifecycle implements OnModuleDestroy {
   providers: [
     {
       provide: SYNTHETIC_POSTGRES_POOL,
-      useFactory: createSyntheticPostgresPool,
+      useFactory: createCompanyPostgresPool,
     },
     SyntheticPostgresLifecycle,
   ],

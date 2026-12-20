@@ -1,3 +1,4 @@
+import { CompanyOwnerApi } from '../security/api-access';
 import {
   BadRequestException,
   Body,
@@ -33,6 +34,7 @@ import {
 
 const clientIdPattern = /^[a-f0-9]{64}$/;
 
+@CompanyOwnerApi()
 @Controller('clients/postgres/companies/:companyId')
 export class PostgresClientsController {
   constructor(

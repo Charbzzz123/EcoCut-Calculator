@@ -1,3 +1,4 @@
+import { CompanyOwnerApi } from '../security/api-access';
 import {
   BadRequestException,
   Body,
@@ -25,6 +26,7 @@ import {
   reservePostgresAddressRequest,
 } from './postgres-addresses.repository';
 
+@CompanyOwnerApi()
 @Controller('addresses/postgres/companies/:companyId')
 export class PostgresAddressUsageController {
   constructor(

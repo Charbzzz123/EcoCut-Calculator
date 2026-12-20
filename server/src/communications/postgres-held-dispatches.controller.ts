@@ -1,3 +1,4 @@
+import { CompanyOwnerApi } from '../security/api-access';
 import { readHeldCampaignHistory } from './postgres-held-history';
 import {
   Controller,
@@ -16,6 +17,7 @@ import { withOwnerCompanyTransaction } from '../postgres/company-transaction';
 import { parseOffsetPage } from '../postgres/pagination';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 
+@CompanyOwnerApi()
 @Controller('communications/postgres/companies/:companyId')
 export class PostgresHeldDispatchesController {
   constructor(

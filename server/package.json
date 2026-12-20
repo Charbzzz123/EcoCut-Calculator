@@ -11,7 +11,7 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
+    "start:prod": "node dist/production-main",
     "migrate:data-paths": "node scripts/migrate-sqlite-data-paths.cjs",
     "backup:data": "node scripts/backup-sqlite-data.cjs",
     "restore:data": "node scripts/restore-sqlite-data.cjs",

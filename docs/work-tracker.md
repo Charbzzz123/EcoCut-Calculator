@@ -1,6 +1,6 @@
 # Work tracker
 
-**Next engineering task — PROD-3C.** Enforce identity, membership and company scope on the API. The default app still uses SQLite. PostgreSQL evidence here is synthetic.
+**Next engineering task — PROD-3D.** Build the company hub and picker after the PROD-3C review and merge. Local evidence uses synthetic data.
 
 [Completed work and local evidence](history/0003-work-tracker-2026-12-16.md) · [Earlier PostgreSQL progress](history/0002-prod-4e-progress-2026-12-10.md) · [Roadmap](production-roadmap.md) · [Release checklist](release-checklist.md)
 
@@ -42,7 +42,7 @@ For each row use disposable PostgreSQL, two companies, API integration tests and
 | ----- | -- | ------ | ---- | ---------- | ---------- |
 | 1 | PROD-3A | Parallel, password and API token tested | [Test tenant](runbooks/entra-external-id-test-setup.md) | Test accounts only | Verify billing and actual MFA enforcement with a test account and sign-in evidence. Confirm supported authenticator TOTP or record a blocker. Keep SMS off. Test invalid and expired tokens and logout. |
 | 2 | PROD-3B | Completed locally | Company, identity and membership schema | — | Existing basis for 4A–D and FIN-10. |
-| 3 | PROD-3C | Not started | Enforce identity, membership, and company scope on the API | PROD-3A, PROD-3B, PROD-4E.5 | Disable test identities in deployed builds. Every private read/write, search, export, linked record, webhook, and background job uses verified identity and active membership; role/company headers are ignored; pooled DB connections cannot leak the prior request's company context; revocation takes effect on the next protected request. |
+| 3 | PROD-3C | Passed locally. [Company API authorization](architecture/company-api-authorization.md) covers deployed route boundaries, verified identity, membership, revocation and restricted PostgreSQL access. Live deployment verification remains open. | Enforce identity, membership, and company scope on the API | PROD-3A, PROD-3B, PROD-4E.5 | Disable test identities in deployed builds. Every private read/write, search, export, linked record, webhook, and background job uses verified identity and active membership; role/company headers are ignored; pooled DB connections cannot leak the prior request's company context; revocation takes effect on the next protected request. |
 | 4 | PROD-3D | Not started | Add the EcoGrand CRM hub and company picker | PROD-3C | Replace the temporary login page with accessible sign-in, retry, access pending, denial and sign-out states. Show every company the signed-in user can access, including when they have just one. EcoCut keeps its branding and existing workflow. Add EcoAir as a separate workspace. Switching clears old data, caches, and in-flight requests. Only Charbel can grant or revoke membership. Each user can have one pending request per company. Requests are rate-limited and audited. Only an approved membership grants access. |
 | 5 | PROD-3E | Not started | Prove company isolation before real-data pilot | PROD-3C, PROD-3D, FIN-13, INV-3 | Start tests at 3C. Final two-company tests prove allowed and denied reads/writes/search/exports/links with a disposable PostgreSQL database and production-like runtime role; include revocation, background work, pooled connections, and browser switching. Use synthetic records. No real-data pilot before evidence passes. |
 
