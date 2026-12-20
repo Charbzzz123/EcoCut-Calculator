@@ -16,7 +16,7 @@ Paths in this table are relative to server/src and server where prefixed scripts
 
 ## Remaining evidence
 
-- 4E.4 requires company-scoped read-only Chats, links, checkpoints, signed webhook replay, provider limits and held Broadcast history under failure and retry. No live traffic or delivery.
+- 4E.4 [read checks](../runbooks/local-postgres.md#communications-read-checks) cover Chats, linked clients, unchanged imported checkpoints and held inventory. Remaining work includes company-scoped sync and webhook writes, signed replay, provider limits and held campaign history under failure and retry.
 - 4E.5 requires repeat import, app writes, per-company reports and export across all four stores, followed by logical restore and comparison against expected changes. Existing reconciliation scripts alone cannot establish normal UI coverage.
 
 ## Cutover and rollback

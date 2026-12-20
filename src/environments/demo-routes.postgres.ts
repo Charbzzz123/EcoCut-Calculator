@@ -9,4 +9,18 @@ export const demoRoutes: Routes = [
         (m) => m.LocalBookingsTestComponent,
       ),
   },
+  {
+    path: 'communications/chats/postgres/:companyId',
+    loadComponent: () =>
+      import('../app/features/communications/postgres-chats-route.component.js').then(
+        (m) => m.PostgresChatsRouteComponent,
+      ),
+  },
+  {
+    path: 'communications/broadcast/postgres/:companyId/held',
+    loadComponent: () =>
+      import('../app/features/communications/postgres-held-broadcast.component.js').then(
+        (m) => m.PostgresHeldBroadcastComponent,
+      ),
+  },
 ];

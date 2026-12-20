@@ -24,6 +24,7 @@ async function startApi(fixture) {
   try {
     const module = await Test.createTestingModule({
       imports: [
+        fixture.PostgresCommunicationsModule,
         PostgresEntriesModule,
         require('../src/auth/auth.module.ts').AuthModule,
         require('../src/postgres/synthetic-postgres.module.ts')
@@ -66,6 +67,8 @@ async function startApi(fixture) {
         '/jobs/start',
         '/employees/manage',
         '/rehearsal/bookings',
+        '/communications/chats/postgres/' + scope.companyId,
+        '/communications/broadcast/postgres/' + scope.companyId + '/held',
       ],
       (_req, res) => res.send(index),
     );
@@ -97,7 +100,13 @@ async function verifyBrowserBooking(fixture) {
         if (url.pathname === '/api/addresses/suggest') return route.continue();
         if (!url.pathname.startsWith('/api/')) return route.continue();
         if (
-          !['entries', 'clients', 'employees', 'calendar'].some((resource) =>
+          ![
+            'entries',
+            'clients',
+            'employees',
+            'calendar',
+            'communications',
+          ].some((resource) =>
             url.pathname.startsWith(
               '/api/' + resource + '/postgres/companies/' + scope.companyId,
             ),
@@ -247,6 +256,10 @@ async function verifyBrowserBooking(fixture) {
         return page;
       },
     });
+    await require('./verify-browser-communications.cjs').verifyBrowserCommunications(
+      page,
+      fixture,
+    );
     assert.deepEqual(unexpected, []);
   } finally {
     await browser.close();

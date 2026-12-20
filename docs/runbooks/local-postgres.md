@@ -50,3 +50,9 @@ The same command continues through Start Next Job with the accepted warm lead. C
 Run the Client Book command above and `npm.cmd --prefix server run test -- --runInBand company-calendar.service.spec addresses.service.spec`. A fake autocomplete timeout consumes one attempt. The next query reaches the one-request cap without another provider call. The operator enters the address manually. The bookings screen reads the moved job in UTC after restart.
 
 The same storage suite tests local creation, revision-checked updates, cancellation, retries and sales reopening. Linked cancellation uses a fake Calendar service. An unrelated job, unconfirmed request or stale event cannot delete the event. A failed conditional delete retains the booking for retry. The service tests simulate a timeout and check the event ID, exact ETag and disabled provider retries. No Google event is created, updated or deleted externally. Hosted sign-in, live provider behavior and the default SQLite screens remain separate.
+
+### Communications read checks
+
+The same browser command opens the imported synthetic conversation, checks the linked client and refreshes the thread. It revokes the disposable owner's membership, verifies that held campaigns are hidden, then restores access and retries. Only the held campaign ID appears. The test checks that the browser made no writes and that the imported sync cursor and webhook event key stayed unchanged.
+
+Run `npm.cmd --prefix server run test -- --runInBand communications-chats.service.spec communications-chats.repository.spec postgres-chat-reads.spec` for related unit coverage. The ordinary sync and webhook paths still use the SQLite repository. The PostgreSQL runtime has read access to imported records under migration 024. Advancing a checkpoint and recording a signed replay require a scoped write path and independent isolation and rollback checks. Do not enable deliveries for this rehearsal.
