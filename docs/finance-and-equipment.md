@@ -149,3 +149,13 @@ For Quo messaging/API, email, Places, Entra and hosting, enter the provider invo
 For example, enter a CAD 40 Quo invoice against a CAD 35 estimate. Pay CAD 15 from a bank account. The bill has CAD 25 remaining, the cash activity shows CAD 15 out, and the estimate difference is CAD 5. Retrying the same payment leaves both totals unchanged. Reverse the payment with a reason to restore the balance and cash.
 
 Migration 037 adds owner-scoped, append-only bills, settlements and retry records. Supplier references are unique within a company and supplier when supplied. Writes check company membership and linked records, and serialize competing payments. The default application still uses SQLite. PostgreSQL verification uses disposable databases and simulated identity.
+
+## PostgreSQL daily cash
+
+Open **Daily cash** from the company hub or **Daily cash and accounts** in Finance. Create cash, bank and card accounts in Finance with dated opening balances. Review balances and activity for a date. Customer balances and unpaid bills shown alongside the date are current balances.
+
+Record a transfer between two accounts, owner funding or withdrawal with a reason. Each transfer produces equal opposite account movements and contributes no income or spending. Card charges reduce the card account balance and a bank payment to the card is a transfer. Use split customer payments to record each tender's account, method and amount together. The entire split rolls back if any tender exceeds the contract balance.
+
+Count physical cash and explain any difference. Saving records the variance as a dated cash adjustment and closes that account through the count date. Later corrections use a later date. Correct a transfer or owner movement with a linked reversal and reason. For example, start with CAD 100 cash and CAD 500 bank, receive CAD 300 cash and CAD 200 by transfer, then deposit CAD 200. The balances are CAD 200 cash and CAD 900 bank. Counting CAD 195 records a CAD 5 shortage.
+
+Migration 038 adds owner-scoped movement, count, tender and retry records and a security-invoker cash ledger view. The ledger derives receipts and supplier spending from existing postings. Disposable PostgreSQL tests cover atomic splits, retries, isolation, count closure and logical restore. Browser checks exercise the count workflow with simulated identity. The default application remains SQLite.

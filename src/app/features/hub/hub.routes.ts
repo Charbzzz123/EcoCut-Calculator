@@ -25,6 +25,11 @@ export const hubRoutes: Routes = [
     title: 'EcoGrand CRM | Supplier expenses',
   },
   {
+    path: 'hub/workspace/:companyId/cash',
+    loadComponent: () => import('./cash-workspace.component').then((m) => m.CashWorkspaceComponent),
+    title: 'EcoGrand CRM | Daily cash',
+  },
+  {
     path: 'hub/workspace/:companyId/finance',
     loadComponent: () =>
       import('./finance-workspace.component').then((m) => m.FinanceWorkspaceComponent),

@@ -60,6 +60,17 @@
         >
         @if (form.accountId) {
           <label
+            >Payment method
+            <select name="billMethod" [(ngModel)]="form.method">
+              <option value="">Unspecified</option>
+              <option value="cash">Cash</option>
+              <option value="e-transfer">E-transfer</option>
+              <option value="card">Card</option>
+              <option value="cheque">Cheque</option>
+              <option value="other">Other</option>
+            </select></label
+          >
+          <label
             >Payment date
             <input type="date" name="paidDate" [(ngModel)]="form.effectiveOn" required
           /></label>
@@ -189,6 +200,17 @@
                 @for (a of accounts(); track a.id) {
                   <option [value]="a.id">{{ a.name }}</option>
                 }
+              </select></label
+            >
+            <label
+              >Payment method
+              <select name="paymentMethod" [(ngModel)]="payment.method">
+                <option value="">Unspecified</option>
+                <option value="cash">Cash</option>
+                <option value="e-transfer">E-transfer</option>
+                <option value="card">Card</option>
+                <option value="cheque">Cheque</option>
+                <option value="other">Other</option>
               </select></label
             >
             <label

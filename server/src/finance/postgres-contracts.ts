@@ -1,3 +1,4 @@
+import { assertCashOpen } from './cash-period';
 import {
   BadRequestException,
   ConflictException,
@@ -58,6 +59,7 @@ interface ContractRow {
   dueOn: string | null;
 }
 export interface ChangeInput {
+  method?: string | null;
   id: string;
   kind: Kind;
   cents: number | null;
@@ -209,8 +211,21 @@ export function financeJobs(
         [scope.companyId, after, search, outstandingOnly],
       )
     ).rows;
+    const records: (JobRow & { outstandingCents?: number })[] = [];
+    for (const row of rows.slice(0, 100)) {
+      records.push(
+        outstandingOnly && row.contractId
+          ? {
+              ...row,
+              outstandingCents: (
+                await contract(c, scope.companyId, row.contractId)
+              ).balance.outstandingCents,
+            }
+          : row,
+      );
+    }
     return {
-      records: rows.slice(0, 100),
+      records,
       nextCursor: rows.length > 100 ? rows[99].jobId : null,
     };
   });
@@ -294,87 +309,111 @@ export function postFinanceChange(
   id: string,
   input: ChangeInput,
 ) {
-  return withOwnerCompanyTransaction(pool, scope, 'write', async (c) => {
-    const current = await contract(c, scope.companyId, id);
-    const prior = current.history.find((h) => h.id === input.id);
-    if (prior) {
-      if (
-        prior.kind !== input.kind ||
-        (prior.cents === null ? null : Number(prior.cents)) !== input.cents ||
-        prior.targetId !== input.targetId ||
-        (input.kind !== 'reverse' && prior.accountId !== input.accountId) ||
-        prior.effectiveOn !== input.effectiveOn ||
-        prior.note !== input.note
-      )
-        throw new ConflictException(
-          'This request already has different details.',
-        );
-      return current;
-    }
+  return withOwnerCompanyTransaction(pool, scope, 'write', (c) =>
+    postFinanceChangeInTransaction(c, scope, id, input),
+  );
+}
+export async function postFinanceChangeInTransaction(
+  c: PoolClient,
+  scope: CompanyScope,
+  id: string,
+  input: ChangeInput,
+) {
+  const current = await contract(c, scope.companyId, id);
+  const prior = current.history.find((h) => h.id === input.id);
+  if (prior && (input.kind === 'payment' || input.kind === 'refund')) {
+    const m = await c.query<{ method: string }>(
+      'SELECT method FROM crm_finance.payment_tenders WHERE company_id=$1 AND change_id=$2',
+      [scope.companyId, input.id],
+    );
+    if ((m.rows[0]?.method ?? null) !== (input.method ?? null))
+      throw new ConflictException(
+        'Payment method differs from the original request.',
+      );
+  }
+  if (prior) {
     if (
-      (
+      prior.kind !== input.kind ||
+      (prior.cents === null ? null : Number(prior.cents)) !== input.cents ||
+      prior.targetId !== input.targetId ||
+      (input.kind !== 'reverse' && prior.accountId !== input.accountId) ||
+      prior.effectiveOn !== input.effectiveOn ||
+      prior.note !== input.note
+    )
+      throw new ConflictException(
+        'This request already has different details.',
+      );
+    return current;
+  }
+  if (
+    (
+      await c.query(
+        'SELECT 1 FROM crm_finance.changes WHERE company_id=$1 AND id=$2',
+        [scope.companyId, input.id],
+      )
+    ).rowCount
+  )
+    throw new ConflictException('This request belongs to another contract.');
+  let accountId = input.accountId;
+  if (input.kind === 'reverse')
+    accountId =
+      current.history.find((h) => h.id === input.targetId)?.accountId ?? null;
+  if (
+    input.kind === 'payment' ||
+    input.kind === 'refund' ||
+    (input.kind === 'reverse' && accountId)
+  ) {
+    if (
+      !accountId ||
+      !(
         await c.query(
-          'SELECT 1 FROM crm_finance.changes WHERE company_id=$1 AND id=$2',
-          [scope.companyId, input.id],
+          'SELECT 1 FROM crm_finance.accounts WHERE company_id=$1 AND id=$2 AND opening_on <= $3',
+          [scope.companyId, accountId, input.effectiveOn],
         )
       ).rowCount
     )
-      throw new ConflictException('This request belongs to another contract.');
-    let accountId = input.accountId;
-    if (input.kind === 'reverse')
-      accountId =
-        current.history.find((h) => h.id === input.targetId)?.accountId ?? null;
-    if (
-      input.kind === 'payment' ||
-      input.kind === 'refund' ||
-      (input.kind === 'reverse' && accountId)
-    ) {
-      if (
-        !accountId ||
-        !(
-          await c.query(
-            'SELECT 1 FROM crm_finance.accounts WHERE company_id=$1 AND id=$2',
-            [scope.companyId, accountId],
-          )
-        ).rowCount
-      )
-        throw new BadRequestException('Choose an account in this company.');
-    }
-    const change = replay({
-      ...input,
-      cents: input.cents === null ? null : String(input.cents),
-      accountId,
-      recordedAt: new Date(),
-    });
-    try {
-      calculateContractBalance(current.agreedCents, [
-        ...current.history.map(replay),
-        change,
-      ]);
-    } catch (error) {
-      throw new ConflictException(
-        error instanceof Error ? error.message : 'Invalid change.',
-      );
-    }
-    await c.query(
-      `INSERT INTO crm_finance.changes(company_id,contract_id,id,position,kind,cents,target_id,account_id,effective_on,note,actor_id)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [
-        scope.companyId,
-        id,
-        input.id,
-        current.history.length + 1,
-        input.kind,
-        input.cents,
-        input.targetId,
-        accountId,
-        input.effectiveOn,
-        input.note,
-        await actor(c),
-      ],
-    );
-    return contract(c, scope.companyId, id);
+      throw new BadRequestException('Choose an account in this company.');
+  }
+  await assertCashOpen(c, scope.companyId, accountId, input.effectiveOn);
+  const change = replay({
+    ...input,
+    cents: input.cents === null ? null : String(input.cents),
+    accountId,
+    recordedAt: new Date(),
   });
+  try {
+    calculateContractBalance(current.agreedCents, [
+      ...current.history.map(replay),
+      change,
+    ]);
+  } catch (error) {
+    throw new ConflictException(
+      error instanceof Error ? error.message : 'Invalid change.',
+    );
+  }
+  await c.query(
+    `INSERT INTO crm_finance.changes(company_id,contract_id,id,position,kind,cents,target_id,account_id,effective_on,note,actor_id)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [
+      scope.companyId,
+      id,
+      input.id,
+      current.history.length + 1,
+      input.kind,
+      input.cents,
+      input.targetId,
+      accountId,
+      input.effectiveOn,
+      input.note,
+      await actor(c),
+    ],
+  );
+  if (input.method)
+    await c.query(
+      'INSERT INTO crm_finance.payment_tenders(company_id,change_id,method,actor_id) VALUES($1,$2,$3,$4)',
+      [scope.companyId, input.id, input.method, await actor(c)],
+    );
+  return contract(c, scope.companyId, id);
 }
 
 export function financeJob(pool: Pool, scope: CompanyScope, jobId: string) {
@@ -404,27 +443,11 @@ export function financeCashActivity(
   return withOwnerCompanyTransaction(pool, scope, 'read', async (c) => {
     const rows = (
       await c.query<CashRow>(
-        `WITH activity AS (
-      SELECT x.id,x.contract_id AS "contractId",f.job_id AS "jobId",x.effective_on::text AS "effectiveOn",x.account_id AS "accountId",a.name AS "accountName",
-      CASE x.kind WHEN 'payment' THEN x.cents WHEN 'refund' THEN -x.cents
-        WHEN 'reverse' THEN CASE target.kind WHEN 'payment' THEN -target.cents WHEN 'refund' THEN target.cents END END AS cents
-      FROM crm_finance.changes x JOIN crm_finance.contracts f ON (f.company_id,f.id)=(x.company_id,x.contract_id)
-      JOIN crm_finance.accounts a ON (a.company_id,a.id)=(x.company_id,x.account_id)
-      LEFT JOIN crm_finance.changes target ON (target.company_id,target.contract_id,target.id)=(x.company_id,x.contract_id,x.target_id)
-      WHERE x.company_id=$1 AND x.effective_on BETWEEN $2::date AND $3::date
-        AND (x.kind IN ('payment','refund') OR (x.kind='reverse' AND target.kind IN ('payment','refund')))
-    ) SELECT id,"contractId","jobId","effectiveOn","accountId","accountName",cents::text,
-       (sum(cents) OVER())::text AS total, count(*) OVER()::text AS count
-       FROM (
-         SELECT * FROM activity
-         UNION ALL
-         SELECT x.id,NULL::uuid AS "contractId",NULL::text AS "jobId",
-           x.effective_on::text AS "effectiveOn",x.account_id AS "accountId",a.name AS "accountName",
-           CASE x.kind WHEN 'payment' THEN -x.cents ELSE x.cents END AS cents
-         FROM crm_finance.bill_settlements x
-         JOIN crm_finance.accounts a ON (a.company_id,a.id)=(x.company_id,x.account_id)
-         WHERE x.company_id=$1 AND x.effective_on BETWEEN $2::date AND $3::date
-       ) all_activity ORDER BY "effectiveOn","contractId",id LIMIT 101 OFFSET $4`,
+        `SELECT l.id,l.contract_id AS "contractId",l.job_id AS "jobId",l.effective_on::text AS "effectiveOn",
+ l.account_id AS "accountId",a.name AS "accountName",l.cents::text,l.source,l.method,
+ (sum(l.cents) OVER())::text AS total,count(*) OVER()::text AS count
+ FROM crm_finance.cash_ledger l JOIN crm_finance.accounts a ON (a.company_id,a.id)=(l.company_id,l.account_id)
+ WHERE l.company_id=$1 AND l.effective_on BETWEEN $2::date AND $3::date ORDER BY l.effective_on,l.id LIMIT 101 OFFSET $4`,
         [scope.companyId, from, to, offset],
       )
     ).rows;

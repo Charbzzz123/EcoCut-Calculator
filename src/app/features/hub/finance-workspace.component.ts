@@ -118,6 +118,7 @@ export class FinanceWorkspaceComponent {
     kind: 'payment',
     amount: '',
     accountId: '',
+    method: '',
     targetId: '',
     effectiveOn: today(),
     note: '',
@@ -154,6 +155,7 @@ export class FinanceWorkspaceComponent {
             kind: 'payment',
             amount: '',
             accountId: '',
+            method: '',
             targetId: '',
             effectiveOn: today(),
             note: '',
@@ -327,6 +329,7 @@ export class FinanceWorkspaceComponent {
       cents,
       targetId: ['refund', 'reverse'].includes(kind) ? this.form.targetId : null,
       accountId: ['payment', 'refund'].includes(kind) ? this.form.accountId : null,
+      method: ['payment', 'refund'].includes(kind) ? this.form.method || null : null,
       effectiveOn: this.form.effectiveOn,
       note: this.form.note || null,
     };
@@ -336,7 +339,13 @@ export class FinanceWorkspaceComponent {
       (updated) => {
         this.keys.delete('change:' + c.id);
         this.contract.set(updated);
-        Object.assign(this.form, { amount: '', targetId: '', note: '', kind: 'payment' });
+        Object.assign(this.form, {
+          amount: '',
+          targetId: '',
+          note: '',
+          method: '',
+          kind: 'payment',
+        });
         this.cash.set(null);
         this.message.set('Change recorded.');
       },

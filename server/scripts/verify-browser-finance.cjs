@@ -168,6 +168,40 @@ async function verifyBrowserFinance({
       .selectOption({ label: 'Bank' });
     await page.getByRole('button', { name: 'Record payment' }).click();
     await expect(page.getByText(/Remaining.*25.00/).first()).toBeVisible();
+    await page.getByRole('link', { name: 'Finance', exact: true }).click();
+    await page.getByRole('link', { name: 'Daily cash and accounts' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Daily cash and accounts' }),
+    ).toBeVisible();
+    await page.evaluate(async (company) => {
+      const response = await fetch(
+        '/api/finance/postgres/companies/' + company + '/accounts',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: crypto.randomUUID(),
+            name: 'Browser cash drawer',
+            kind: 'cash',
+            openingCents: 2000,
+            openingOn: '2026-01-01',
+          }),
+        },
+      );
+      if (!response.ok) throw Error('Cash fixture failed');
+    }, scope.companyId);
+    await page.getByRole('button', { name: 'Show day' }).click();
+    await expect(page.getByText(/Browser cash drawer · cash/)).toBeVisible();
+    await page
+      .getByLabel('Cash account')
+      .selectOption({ label: 'Browser cash drawer' });
+    await page.getByLabel('Counted CAD').fill('19.00');
+    await page.getByLabel('Variance explanation').fill('Count shortage');
+    await page
+      .getByRole('button', { name: 'Save count and adjustment' })
+      .click();
+    await expect(page.getByRole('status')).toContainText('Saved');
+    await expect(page.getByText(/Count shortage/).first()).toBeVisible();
     assert.deepEqual(errors, []);
     await page.close();
   } finally {

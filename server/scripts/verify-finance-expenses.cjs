@@ -102,6 +102,7 @@ async function verifyFinanceExpenses({
     billId: bill.id,
     accountId: account,
     cents: 1500,
+    method: 'e-transfer',
     effectiveOn: '2026-01-10',
   });
   await post(payment).expect(201);
@@ -151,6 +152,7 @@ async function verifyFinanceExpenses({
       200,
     )
   ).body;
+  assert.equal(cash.records.find(r=>r.id===payment.id).method,'e-transfer');
   const ids = new Set([payment.id, reverse.id, paid.id]);
   assert.equal(cash.records.filter((r) => ids.has(r.id)).length, 3);
   assert.equal(
