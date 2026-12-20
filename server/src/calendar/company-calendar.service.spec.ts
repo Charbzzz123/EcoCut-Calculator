@@ -188,6 +188,11 @@ describe('CompanyCalendarService', () => {
         { calendarId: 'cut-id', eventId: booking.eventId, sendUpdates: 'none' },
         { headers: { 'If-Match': event.etag }, retry: false, timeout: 5000 },
       );
+      remove.mockRejectedValueOnce({ code: 'ETIMEDOUT' });
+      await expect(
+        service.deleteVerifiedSyntheticBooking(cut, target),
+      ).rejects.toThrow(BadGatewayException);
+      expect(remove).toHaveBeenCalledTimes(2);
       remove.mockRejectedValueOnce({ response: { status: 412 } });
       await expect(
         service.deleteVerifiedSyntheticBooking(cut, target),

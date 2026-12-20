@@ -1083,6 +1083,11 @@ async function verifyOpportunityCreation({
           .expect(201)
       ).body.id,
   });
+  // These guard-only rows have no employee history payload for the browser.
+  await admin.query(
+    "DELETE FROM crm_crew.history WHERE company_id = $1 AND id IN ('sales-outcome-fixture', 'local-booking-crew-fixture')",
+    [companyId],
+  );
 }
 
 module.exports = { verifyOpportunityCreation };

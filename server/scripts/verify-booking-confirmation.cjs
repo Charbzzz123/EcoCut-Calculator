@@ -203,10 +203,16 @@ async function verifyBookingConfirmation({
   assert.equal(calendarFixture.deletions.length, 0);
   calendarFixture.revision = revision;
 
-  calendarFixture.deleteError = new BadGatewayException('Mock delete outage');
+  calendarFixture.deleteError = new BadGatewayException('Mock delete timeout');
   await execute(first.requestId).expect(502);
   assert.ok((await execution()).started_at);
   assert.equal((await execution()).completed_at, null);
+  const pending = await admin.query(
+    'SELECT calendar FROM crm_entries.jobs WHERE company_id = $1 AND opportunity_id = $2',
+    [companyId, entryId],
+  );
+  assert.deepEqual(pending.rows, [{ calendar: booking }]);
+  assert.equal(calendarFixture.deletions.length, 1);
   calendarFixture.deleteError = new ConflictException('Mock stale event');
   await execute(first.requestId).expect(409);
   assert.equal((await execution()).completed_at, null);

@@ -42,6 +42,10 @@
                 {
                   "replace": "src/environments/environment.ts",
                   "with": "src/environments/environment.postgres.ts"
+                },
+                {
+                  "replace": "src/environments/demo-routes.ts",
+                  "with": "src/environments/demo-routes.postgres.ts"
                 }
               ]
             },

@@ -434,7 +434,9 @@ async function insertCrewHours(
 
 async function loadEntries(client: PoolClient, companyId: string) {
   const { rows } = await client.query<{ entry: StoredEntry }>(
-    `SELECT o.legacy_entry || jsonb_build_object('execution', j.execution, 'calendar', j.calendar) AS entry
+    `SELECT o.legacy_entry || jsonb_build_object(
+       'salesStatus', o.sales_status, 'execution', j.execution, 'calendar', j.calendar
+     ) AS entry
      FROM crm_entries.opportunities o
      LEFT JOIN crm_entries.jobs j ON (j.company_id, j.opportunity_id) = (o.company_id, o.id)
      WHERE o.company_id = $1`,

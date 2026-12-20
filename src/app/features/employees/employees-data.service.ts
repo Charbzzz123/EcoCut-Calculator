@@ -1,3 +1,5 @@
+import { DOCUMENT } from '@angular/common';
+import { rehearsalCompany, rehearsalPages } from '../../shared/postgres-rehearsal';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -24,18 +26,27 @@ import type {
 @Injectable({ providedIn: 'root' })
 export class EmployeesDataService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = `${environment.apiBaseUrl}/employees`;
+  private readonly baseUrl = environment.postgresRehearsal
+    ? environment.apiBaseUrl + '/employees/postgres/companies/' + rehearsalCompany(inject(DOCUMENT))
+    : environment.apiBaseUrl + '/employees';
+
+  private list<T>(collection: string): Promise<T[]> {
+    const url = this.baseUrl + '/' + collection;
+    return environment.postgresRehearsal
+      ? rehearsalPages<T>(this.http, url)
+      : firstValueFrom(this.http.get<T[]>(url));
+  }
 
   async listEmployees(): Promise<EmployeeRosterRecord[]> {
-    return firstValueFrom(this.http.get<EmployeeRosterRecord[]>(`${this.baseUrl}/roster`));
+    return this.list('roster');
   }
 
   async listHoursEntries(): Promise<EmployeeHoursRecord[]> {
-    return firstValueFrom(this.http.get<EmployeeHoursRecord[]>(`${this.baseUrl}/hours`));
+    return this.list('hours');
   }
 
   async listJobHistoryEntries(): Promise<EmployeeJobHistoryRecord[]> {
-    return firstValueFrom(this.http.get<EmployeeJobHistoryRecord[]>(`${this.baseUrl}/history`));
+    return this.list('history');
   }
 
   async listStartNextJobReadiness(): Promise<EmployeeStartNextJobReadiness[]> {
@@ -45,9 +56,7 @@ export class EmployeesDataService {
   }
 
   async listLoggedJobOptions(): Promise<EmployeeLoggedJobOption[]> {
-    return firstValueFrom(
-      this.http.get<EmployeeLoggedJobOption[]>(`${this.baseUrl}/job-options`),
-    );
+    return firstValueFrom(this.http.get<EmployeeLoggedJobOption[]>(`${this.baseUrl}/job-options`));
   }
 
   async createStartNextJobAssignment(
@@ -107,10 +116,7 @@ export class EmployeesDataService {
     );
   }
 
-  async removeJobHistoryEntry(
-    entryId: string,
-    actorRole: EmployeeOperatorRole,
-  ): Promise<void> {
+  async removeJobHistoryEntry(entryId: string, actorRole: EmployeeOperatorRole): Promise<void> {
     await firstValueFrom(
       this.http.delete<void>(`${this.baseUrl}/history/${entryId}`, {
         headers: this.operatorHeaders(actorRole),
