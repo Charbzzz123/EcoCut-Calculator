@@ -26,7 +26,7 @@ async function verifyFinanceContracts({
   await admin.query(
     `INSERT INTO crm_entries.opportunities(company_id,id,client_id,sales_status,created_at,status_changed_at,accepted_at,legacy_entry)
     SELECT company_id,$2,client_id,'accepted',now(),now(),now(),legacy_entry || jsonb_build_object('displayLabel','Synthetic trim')
-    FROM crm_entries.opportunities WHERE company_id=$1 ORDER BY id LIMIT 1`,
+    FROM crm_entries.opportunities WHERE company_id=$1 AND jsonb_typeof(legacy_entry->'form')='object' ORDER BY id LIMIT 1`,
     [scope.companyId, jobId],
   );
   await admin.query(

@@ -6352,14 +6352,6 @@ test(
             await workflow.test('scoped chat writes, replay, limits and held history', () =>
               require('./verify-postgres-chat-writes.cjs').verifyChatWrites({pool,admin,scope,otherCompanyId,app,ownerToken}),
             );
-            await workflow.test('finance contracts serialize payments, preserve corrections and restore', async () => {
-              const source = new URL(url);
-              source.pathname = '/' + name;
-              await require('./verify-finance-contracts.cjs').verifyFinanceContracts({
-                app, admin, pool, scope, otherCompanyId, ownerToken, unknownToken,
-                control, source, runtimeUrl: databaseUrl.href, restoreBin,
-              });
-            });
             if (process.env.ECOGRAND_PG_BROWSER_BOOKING === '1') {
               await workflow.test(
                 'Client Book quota fallback, Calendar, crew restart, Chats and held campaigns',
@@ -6392,6 +6384,14 @@ test(
                 },
               );
             }
+            await workflow.test('finance contracts serialize payments, preserve corrections and restore', async () => {
+              const source = new URL(url);
+              source.pathname = '/' + name;
+              await require('./verify-finance-contracts.cjs').verifyFinanceContracts({
+                app, admin, pool, scope, otherCompanyId, ownerToken, unknownToken,
+                control, source, runtimeUrl: databaseUrl.href, restoreBin,
+              });
+            });
             if (process.env.ECOGRAND_PG_BROWSER_BOOKING === '1') {
               await workflow.test('finance browser writes through the scoped API and PostgreSQL', async () => {
                 await require('./verify-browser-finance.cjs').verifyBrowserFinance({
