@@ -29,6 +29,7 @@
           >{{ item }}</a
         >
       }
+      <a [routerLink]="['/hub/workspace', active.id, 'follow-ups']">Follow-ups</a>
       <a [routerLink]="['/hub/workspace', active.id, 'finance']">Finance</a>
       <a [routerLink]="['/hub/workspace', active.id, 'inventory']">Inventory</a>
     </nav>

@@ -856,6 +856,7 @@ test(
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '038_cash_accounts.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '039_equipment_lifecycle.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '040_stock_movements.sql'), 'utf8'));
+      await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '041_opportunity_follow_ups.sql'), 'utf8'));
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -6436,6 +6437,9 @@ test(
             });
             await workflow.test('company dashboard derives scoped work and stock counts',async()=>{
               await require('./verify-dashboard.cjs').verifyDashboard({app,scope,ownerToken,unknownToken});
+            });
+            await workflow.test('follow-up queue preserves scoped history and retries',async()=>{
+              await require('./verify-follow-ups.cjs').verifyFollowUps({app,pool,scope,otherCompanyId,ownerToken,unknownToken});
             });
             await workflow.test('production routes, RLS, revocation and pooled connections isolate companies',async()=>{
               await require('./verify-company-isolation.cjs').verifyCompanyIsolation({
