@@ -15,6 +15,7 @@ This page is the entry point for product, engineering, and release information. 
 | How do I run disposable PostgreSQL storage tests?                    | [Local PostgreSQL runbook](runbooks/local-postgres.md)                      | Local synthetic database                                |
 | How do I back up and restore the local databases?                    | [SQLite backup and restore](runbooks/sqlite-backup-restore.md)              | Verified local backup and safe restore                  |
 | How do I set up a non-production Entra sign-in proof?                | [Entra External ID test setup](runbooks/entra-external-id-test-setup.md)    | PROD-3A setup; synthetic identities only                |
+| How is company isolation tested?                                     | [Company isolation rehearsal](architecture/company-isolation.md)            | Disposable PostgreSQL and browser evidence              |
 | How will the hosted CRM work?                                        | [Production architecture](architecture/production-target.md)                | Target design and release evidence                      |
 | What must happen before a live release?                              | [Production roadmap](production-roadmap.md)                                 | Ordered gates and exit criteria                         |
 | What data and cost does each external service handle?                | [Provider boundary review](provider-boundaries.md)                          | Inventory and operational review                        |

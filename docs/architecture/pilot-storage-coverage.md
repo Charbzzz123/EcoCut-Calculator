@@ -36,3 +36,7 @@ Owner-scoped PostgreSQL Finance and Inventory routes use migrations 035–039. T
 ### Stock movements
 
 Migration 040 adds owner-scoped quantity units and append-only movements. The disposable rehearsal verifies concurrent issue rejection, retry identity, returns, reversals, isolation and logical restore. The simulated browser covers setup, opening, use and low stock after reload. See server/scripts/verify-stock.cjs and verify-browser-finance.cjs.
+
+## Company isolation
+
+[PROD-3E](company-isolation.md) exercises the production API module and runtime PostgreSQL role with two synthetic companies. Hosted and staging verification remains separate.

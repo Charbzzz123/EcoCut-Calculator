@@ -6428,6 +6428,12 @@ test(
               const source=new URL(url);source.pathname='/'+name;
               await require('./verify-equipment-lifecycle.cjs').verifyEquipmentLifecycle({app,pool,scope,otherCompanyId,ownerToken,unknownToken,control,source,runtimeUrl:databaseUrl.href,restoreBin});
             });
+            await workflow.test('production routes, RLS, revocation and pooled connections isolate companies',async()=>{
+              await require('./verify-company-isolation.cjs').verifyCompanyIsolation({
+                admin,scope,ownerId,otherCompanyId,ownerToken,unknownToken,runtimeUrl:databaseUrl.href,
+                verifyAuthorization:header=>verifyAccessToken(extractBearerToken(header),{issuer:scope.issuer},audience,async()=>publicKey)
+              });
+            });
           } finally {
             if (app) await app.close();
             else await pool.end();
