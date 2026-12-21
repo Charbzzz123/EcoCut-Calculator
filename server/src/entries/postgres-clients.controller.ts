@@ -24,7 +24,10 @@ import {
   parseClientContactPatch,
 } from './dto/parse-client-contact';
 import { updatePostgresClientContact } from './postgres-client-contact';
-import { parseClientSearch } from './dto/parse-client-search';
+import {
+  parseClientSearch,
+  parseClientFilters,
+} from './dto/parse-client-search';
 import {
   findPostgresClientMatch,
   listPostgresClients,
@@ -50,6 +53,10 @@ export class PostgresClientsController {
     @Query('limit') rawLimit: unknown,
     @Query('after') after: unknown,
     @Query('q') rawSearch: unknown,
+    @Query('relationship') relationship: unknown,
+    @Query('open') open: unknown,
+    @Query('schedule') schedule: unknown,
+    @Query('service') service: unknown,
   ) {
     const identity = await this.verifier.verifyAuthorization(authorization);
     if (!this.pool) throw new ServiceUnavailableException();
@@ -63,6 +70,7 @@ export class PostgresClientsController {
       {
         ...page,
         ...parseClientSearch(rawSearch),
+        ...parseClientFilters(relationship, open, schedule, service),
       },
     );
   }

@@ -21,3 +21,7 @@ The API resolves issuer and subject from the access token. Database functions us
 Run `npm run test:hub:e2e` for the isolated browser rehearsal and `.\scripts\local-postgres.ps1 Test -RehearseRestore` for database and API checks. The browser fixture replaces identity only in the explicit `hub-rehearsal` build. Never deploy that build. The normal production build uses real MSAL and the server's Entra verifier.
 
 The rehearsal covers synthetic sign-in, company switching with a late response, access requests, approval, revocation, rate limits, client history, local booking and crew assignment and completion. Live Entra redirects, hosted TLS, actual company provisioning and provider integrations remain deployment checks. Final isolation testing stays under PROD-3E.
+
+## Client Book filters
+
+The Client Book filters by relationship, open opportunities, To schedule and service or job type. Filters apply before pagination and the matching count covers the whole result. Service search matches any opportunity for the client. Open and To schedule filters can match different opportunities. Clear filters restores the full company directory.

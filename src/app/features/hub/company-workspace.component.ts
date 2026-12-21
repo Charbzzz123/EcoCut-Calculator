@@ -43,6 +43,7 @@ export class CompanyWorkspaceComponent {
   private readonly api = inject(HubApiService);
   private readonly auth = inject(HubAuthService);
   private readonly destroy = inject(DestroyRef);
+  protected filters = { q: '', relationship: '', open: false, schedule: false, service: '' };
   private readonly refresh = new Subject<void>();
   private readonly reloadRoute = new Subject<void>();
   private readonly cancel = new Subject<void>();
@@ -133,8 +134,23 @@ export class CompanyWorkspaceComponent {
           id: params.get('companyId') ?? '',
           section: params.get('section') as Section,
           cursor: query.get('after') ?? undefined,
+          filters: {
+            q: query.get('q') || '',
+            relationship: query.get('relationship') || '',
+            open: query.get('open') || '',
+            schedule: query.get('schedule') || '',
+            service: query.get('service') || '',
+          },
         })),
-        tap(({ section }) => {
+        tap(({ section, filters }) => {
+          if (section === 'clients')
+            this.filters = {
+              q: filters.q,
+              relationship: filters.relationship,
+              open: filters.open === '1',
+              schedule: filters.schedule === '1',
+              service: filters.service,
+            };
           this.cancel.next();
           this.page.set(null);
           this.booking.set(null);
@@ -156,7 +172,7 @@ export class CompanyWorkspaceComponent {
           });
           if (sections.includes(section)) this.section.set(section);
         }),
-        switchMap(({ id, section, cursor }) => {
+        switchMap(({ id, section, cursor, filters }) => {
           if (!sections.includes(section)) {
             this.error.set('Unknown workspace section.');
             this.loading.set(false);
@@ -186,7 +202,12 @@ export class CompanyWorkspaceComponent {
                   this.page.set(null);
                   this.loading.set(true);
                   this.error.set('');
-                  return this.api.workspace(id, section, cursor);
+                  return this.api.workspace(
+                    id,
+                    section,
+                    cursor,
+                    Object.fromEntries(Object.entries(filters).filter(([, v]) => !!v)),
+                  );
                 }),
               );
             }),
@@ -215,10 +236,35 @@ export class CompanyWorkspaceComponent {
   protected nextPage() {
     const cursor = this.page()?.nextCursor;
     if (cursor)
-      void this.router.navigate([], { relativeTo: this.route, queryParams: { after: cursor } });
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { after: cursor },
+        queryParamsHandling: 'merge',
+      });
   }
   protected firstPage() {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: {} });
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { after: null },
+      queryParamsHandling: 'merge',
+    });
+  }
+  protected applyFilters() {
+    const f = this.filters;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        q: f.q.trim() || null,
+        relationship: f.relationship || null,
+        open: f.open ? '1' : null,
+        schedule: f.schedule ? '1' : null,
+        service: f.service.trim() || null,
+      },
+    });
+  }
+  protected clearFilters() {
+    this.filters = { q: '', relationship: '', open: false, schedule: false, service: '' };
+    this.applyFilters();
   }
   protected retry() {
     this.reloadRoute.next();

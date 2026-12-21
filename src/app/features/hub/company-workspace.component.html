@@ -41,6 +41,40 @@
               : 'Crew roster'
         }}
       </h2>
+      @if (section() === 'clients') {
+        <form class="lead-form" (ngSubmit)="applyFilters()">
+          <label
+            >Search clients <input name="clientSearch" [(ngModel)]="filters.q" maxlength="256"
+          /></label>
+          <label
+            >Relationship
+            <select
+              aria-label="Relationship"
+              name="relationship"
+              [(ngModel)]="filters.relationship"
+            >
+              <option value="">All relationships</option>
+              <option value="customer">Customer</option>
+              <option value="lead">Lead</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </label>
+          <label
+            ><input type="checkbox" name="open" [(ngModel)]="filters.open" /> Open
+            opportunities</label
+          >
+          <label
+            ><input type="checkbox" name="schedule" [(ngModel)]="filters.schedule" /> To
+            schedule</label
+          >
+          <label
+            >Service or job type
+            <input name="service" [(ngModel)]="filters.service" maxlength="100"
+          /></label>
+          <button type="submit" class="primary">Apply filters</button>
+          <button type="button" (click)="clearFilters()">Clear filters</button>
+        </form>
+      }
       @if (section() === 'jobs') {
         <details>
           <summary>Add warm lead</summary>
@@ -188,11 +222,18 @@
         </section>
       }
       @if (page(); as data) {
+        @if (section() === 'clients' && data.total !== undefined) {
+          <p role="status">{{ data.total }} matching clients</p>
+        }
         <ul class="record-list">
           @for (record of data.records; track $index) {
             <li class="item">
               <span>{{ label(record) }}</span>
               @if (section() === 'clients') {
+                <span
+                  >{{ record['relationshipStatus'] }} · {{ record['openOpportunityCount'] }} open ·
+                  {{ record['toScheduleCount'] }} to schedule</span
+                >
                 <button type="button" (click)="openClient(entryId(record))">View history</button>
               }
               @if (section() === 'jobs' && record['salesStatus'] === 'accepted') {
@@ -231,7 +272,13 @@
               }
             </li>
           } @empty {
-            <li>No records found.</li>
+            <li>
+              {{
+                section() === 'clients'
+                  ? 'No matching clients. Try clearing filters.'
+                  : 'No records found.'
+              }}
+            </li>
           }
         </ul>
         <div class="account">

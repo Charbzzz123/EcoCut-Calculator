@@ -89,36 +89,58 @@ function toClientSummary(row: ClientRow): ClientSummary {
 export function listPostgresClients(
   pool: Pool,
   scope: CompanyScope,
-  page: PageQuery & { term: string | null; digits: string | null },
+  page: PageQuery & {
+    term: string | null;
+    digits: string | null;
+    relationship?: 'lead' | 'customer' | 'inactive';
+    open?: boolean;
+    schedule?: boolean;
+    service?: string | null;
+  },
 ) {
   return withOwnerCompanyTransaction(pool, scope, 'read', async (client) => {
+    const source = `FROM crm_entries.clients AS client
+      ${clientRollup}
+      WHERE client.company_id=$1
+      AND ($2::text IS NULL OR
+        strpos(lower(concat_ws(' ',client.contact->>'firstName',client.contact->>'lastName')),lower($2))>0
+        OR strpos(lower(client.contact->>'address'),lower($2))>0
+        OR strpos(lower(client.contact->>'phone'),lower($2))>0
+        OR strpos(lower(client.contact->>'email'),lower($2))>0
+        OR ($3::text IS NOT NULL AND (
+          strpos(regexp_replace(client.contact->>'phone','[^0-9]','','g'),$3)>0 OR
+          strpos(regexp_replace(client.contact->>'email','[^0-9]','','g'),$3)>0)))
+      AND ($4::text IS NULL OR CASE WHEN totals.accepted_count>0 THEN 'customer'
+        WHEN totals.open_count>0 THEN 'lead' ELSE 'inactive' END=$4)
+      AND (NOT $5::boolean OR totals.open_count>0)
+      AND (NOT $6::boolean OR totals.to_schedule_count>0)
+      AND ($7::text IS NULL OR EXISTS (
+        SELECT FROM crm_entries.opportunities o WHERE o.company_id=client.company_id AND o.client_id=client.id
+        AND strpos(lower(o.legacy_entry->'form'->>'jobType'),lower($7))>0
+      ))`;
+    const values = [
+      scope.companyId,
+      page.term,
+      page.digits,
+      page.relationship ?? null,
+      page.open ?? false,
+      page.schedule ?? false,
+      page.service ?? null,
+    ];
+    const total = (
+      await client.query<{ n: number }>(
+        'SELECT count(*)::int AS n ' + source,
+        values,
+      )
+    ).rows[0].n;
     const { rows } = await client.query<ClientRow>(
-      `SELECT client.id, client.contact, totals.*
-       FROM (
-         SELECT company_id, id, contact
-         FROM crm_entries.clients
-         WHERE company_id = $1 AND ($2::text IS NULL OR id > $2)
-           AND (
-             $4::text IS NULL
-             OR strpos(lower(concat_ws(' ', contact->>'firstName', contact->>'lastName')), lower($4)) > 0
-             OR strpos(lower(contact->>'address'), lower($4)) > 0
-             OR strpos(lower(contact->>'phone'), lower($4)) > 0
-             OR strpos(lower(contact->>'email'), lower($4)) > 0
-             OR ($5::text IS NOT NULL AND (
-               strpos(regexp_replace(contact->>'phone', '[^0-9]', '', 'g'), $5) > 0
-               OR strpos(regexp_replace(contact->>'email', '[^0-9]', '', 'g'), $5) > 0
-             ))
-           )
-         ORDER BY id
-         LIMIT $3
-       ) AS client
-       ${clientRollup}
-       ORDER BY client.id`,
-      [scope.companyId, page.after, page.limit + 1, page.term, page.digits],
+      `SELECT client.id,client.contact,totals.* ${source}
+      AND ($8::text IS NULL OR client.id>$8) ORDER BY client.id LIMIT $9`,
+      [...values, page.after, page.limit + 1],
     );
-    const records = rows.slice(0, page.limit).map(toClientSummary);
     return {
-      records,
+      records: rows.slice(0, page.limit).map(toClientSummary),
+      total,
       nextCursor: rows.length > page.limit ? rows[page.limit - 1].id : null,
     };
   });
