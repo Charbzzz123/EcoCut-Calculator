@@ -1,0 +1,167 @@
+<main class="hub">
+  <header class="hub-header">
+    <a class="brand" routerLink="/hub"
+      ><span class="mark" aria-hidden="true">E</span> EcoGrand CRM</a
+    >
+    <a [routerLink]="['/hub/workspace', company(), 'inventory']">Inventory</a>
+    <a routerLink="/hub">Company hub</a>
+  </header>
+  <h1>Stock movements</h1>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+    <button type="button" (click)="reload()">Reload</button>
+  }
+  @if (message()) {
+    <p role="status">{{ message() }}</p>
+  }
+  @if (data(); as register) {
+    <section class="panel administration">
+      <h2>Quantity stock</h2>
+      <ul class="record-list">
+        @for (item of register.items; track item.id) {
+          <li class="item">
+            <strong>{{ item.name }}</strong> · {{ item.tag }}
+            @if (item.unit) {
+              <span>{{ fmt(item.balance) }} {{ item.unit }}</span>
+              @if (low(item)) {
+                <span>Low stock</span>
+              }
+            } @else {
+              <span>Setup required</span>
+            }
+            <button type="button" (click)="select(item.id)">Open stock</button>
+          </li>
+        } @empty {
+          <li>No quantity items. Add one in Inventory.</li>
+        }
+      </ul>
+    </section>
+    @if (current(); as item) {
+      <section class="panel administration">
+        <h2>{{ item.name }}</h2>
+        <form class="lead-form" (ngSubmit)="submit()">
+          @if (!item.unit) {
+            <label
+              >Unit <input name="unit" required maxlength="30" [(ngModel)]="form.unit"
+            /></label>
+            <label
+              >Low stock level
+              <input name="minimum" required inputmode="decimal" [(ngModel)]="form.minimum"
+            /></label>
+            <button class="primary" [disabled]="busy()">Set up stock</button>
+          } @else {
+            <label
+              >Movement
+              <select aria-label="Movement" name="kind" [(ngModel)]="form.kind">
+                @if (!history().length) {
+                  <option value="opening">Opening</option>
+                }
+                @if (history().length) {
+                  <option value="receipt">Receipt</option>
+                  <option value="use">Use</option>
+                  <option value="return">Return</option>
+                  <option value="adjustment">Adjustment</option>
+                  <option value="reversal">Reverse a movement</option>
+                }
+              </select>
+            </label>
+            <label
+              >Date <input type="date" name="date" required [(ngModel)]="form.effectiveOn"
+            /></label>
+            @if (form.kind !== 'reversal') {
+              <label
+                >Quantity ({{ item.unit }})
+                <input name="quantity" required inputmode="decimal" [(ngModel)]="form.quantity"
+              /></label>
+            }
+            @if (form.kind === 'adjustment') {
+              <label
+                >Direction
+                <select name="direction" [(ngModel)]="form.direction">
+                  <option value="increase">Increase</option>
+                  <option value="decrease">Decrease</option>
+                </select></label
+              >
+            }
+            @if (form.kind === 'use') {
+              <label
+                >Job
+                <select name="job" [(ngModel)]="form.jobId">
+                  <option value="">None</option>
+                  @for (job of register.jobs; track job.id) {
+                    <option [value]="job.id">{{ job.id }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >Repair
+                <select name="repair" [(ngModel)]="form.repairId">
+                  <option value="">None</option>
+                  @for (repair of register.repairs; track repair.id) {
+                    <option [value]="repair.id">
+                      {{ repair.name }} · {{ repair.description }}
+                    </option>
+                  }
+                </select></label
+              >
+            }
+            @if (form.kind === 'receipt') {
+              <label
+                >Existing expense
+                <select name="expense" [(ngModel)]="form.expenseId">
+                  <option value="">None</option>
+                  @for (expense of register.expenses; track expense.id) {
+                    <option [value]="expense.id">{{ expense.description }}</option>
+                  }
+                </select></label
+              >
+            }
+            @if (form.kind === 'return' || form.kind === 'reversal') {
+              <label
+                >Original movement
+                <select name="target" required [(ngModel)]="form.targetId">
+                  <option value="">Select</option>
+                  @for (m of history(); track m.id) {
+                    @if (form.kind === 'reversal' ? m.kind !== 'reversal' : m.kind === 'use') {
+                      <option [value]="m.id">
+                        {{ m.effectiveOn }} · {{ m.kind }} · {{ fmt(m.delta) }} · {{ m.id }}
+                      </option>
+                    }
+                  }
+                </select></label
+              >
+            }
+            <label
+              >Reason <input name="reason" required maxlength="1000" [(ngModel)]="form.reason"
+            /></label>
+            <button class="primary" [disabled]="busy()">Save movement</button>
+          }
+        </form>
+        <h3>Movement history</h3>
+        <ul class="record-list">
+          @for (m of history(); track m.id) {
+            <li class="item">
+              <strong>{{ m.kind }}</strong> · {{ m.effectiveOn }} · {{ fmt(m.delta) }}
+              {{ item.unit }}
+              <span>{{ m.reason }}</span>
+              @if (m.jobId) {
+                <span>Job {{ m.jobId }}</span>
+              }
+              @if (m.repairId) {
+                <span>Repair {{ m.repairId }}</span>
+              }
+              @if (m.expenseId) {
+                <span>Expense {{ m.expenseId }}</span>
+              }
+              @if (m.targetId) {
+                <span>Original {{ m.targetId }}</span>
+              }
+            </li>
+          } @empty {
+            <li>No movements yet.</li>
+          }
+        </ul>
+      </section>
+    }
+  }
+</main>

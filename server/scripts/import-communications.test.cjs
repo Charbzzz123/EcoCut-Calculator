@@ -855,6 +855,7 @@ test(
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '037_supplier_bills.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '038_cash_accounts.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '039_equipment_lifecycle.sql'), 'utf8'));
+      await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '040_stock_movements.sql'), 'utf8'));
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -6418,6 +6419,10 @@ test(
             await workflow.test('cash accounts reconcile transfers, split tenders and counts', async () => {
               const source=new URL(url);source.pathname='/'+name;
               await require('./verify-finance-cash.cjs').verifyFinanceCash({app,pool,scope,otherCompanyId,ownerToken,unknownToken,control,source,runtimeUrl:databaseUrl.href,restoreBin});
+            });
+            await workflow.test('stock movements serialize, reconcile and restore',async()=>{
+              const source=new URL(url);source.pathname='/'+name;
+              await require('./verify-stock.cjs').verifyStock({app,pool,scope,otherCompanyId,ownerToken,unknownToken,control,source,runtimeUrl:databaseUrl.href,restoreBin});
             });
             await workflow.test('equipment work, linked costs, sales and corrections restore',async()=>{
               const source=new URL(url);source.pathname='/'+name;

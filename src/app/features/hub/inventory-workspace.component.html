@@ -39,6 +39,7 @@
         >
         <button type="submit" [disabled]="busy()">Search</button>
       </form>
+      <a [routerLink]="['/hub/workspace', companyId(), 'stock']">Stock movements</a>
       <a [routerLink]="['/hub/workspace', companyId(), 'equipment']">Service reminders</a>
       <button type="button" class="primary" (click)="editItem()">Add equipment</button>
       <ul class="record-list">

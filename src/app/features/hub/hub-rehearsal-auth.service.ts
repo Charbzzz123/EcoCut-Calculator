@@ -10,17 +10,24 @@ export class HubAuthService {
   private account = '';
   async initialize(): Promise<void> {
     if (this.state() !== 'loading') return;
-    this.state.set('signed-out');
+    const saved = sessionStorage.getItem('hub-fixture-signed-in');
+    if (saved) {
+      this.account = saved;
+      this.accountName.set(saved);
+      this.state.set('signed-in');
+    } else this.state.set('signed-out');
     return Promise.resolve();
   }
   async signIn(): Promise<void> {
     this.account = sessionStorage.getItem('hub-fixture-account') ?? 'manager';
+    sessionStorage.setItem('hub-fixture-signed-in', this.account);
     this.accountName.set(this.account);
     this.state.set('signed-in');
     return Promise.resolve();
   }
   async signOut(): Promise<void> {
     this.account = '';
+    sessionStorage.removeItem('hub-fixture-signed-in');
     this.accountName.set('');
     this.state.set('signed-out');
     return Promise.resolve();

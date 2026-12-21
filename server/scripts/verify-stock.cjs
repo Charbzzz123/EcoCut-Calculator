@@ -1,0 +1,71 @@
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const {Pool}=require('pg');
+const request=require('supertest');
+const {withOwnerCompanyTransaction}=require('../src/postgres/company-transaction.ts');
+const {withSyntheticPostgresRestore}=require('./synthetic-postgres-restore.cjs');
+
+async function verifyStock({app,pool,scope,otherCompanyId,ownerToken,unknownToken,control,source,runtimeUrl,restoreBin}) {
+  const inv='/inventory/postgres/companies/'+scope.companyId;
+  const base=inv+'/stock';
+  const call=(method,path,token=ownerToken)=>request(app.getHttpServer())[method](path).auth(token,{type:'bearer'});
+  const category=(await call('post',inv+'/categories').send({requestId:randomUUID(),data:{name:'Stock supplies',archived:false}}).expect(201)).body;
+  const item=(await call('post',inv+'/items').send({requestId:randomUUID(),data:{name:'Fuel',tag:'',categoryId:category.id,tracking:'quantity',status:'active'}}).expect(201)).body;
+  const post=(b)=>call('post',base+'/'+item.id+'/commands').send(b);
+  const setup={id:randomUUID(),kind:'setup',unit:'litres',minimum:2000};
+  await post(setup).expect(201);
+  await post(setup).expect(201);
+  await post({...setup,unit:'boxes'}).expect(409);
+  const movement=(kind,quantity,extra={})=>({id:randomUUID(),kind,quantity,effectiveOn:'2026-01-01',reason:'Synthetic stock test',...extra});
+  const opening=movement('opening',10000);
+  await post(opening).expect(201);
+  await post(movement('opening',1000)).expect(409);
+  const issue1=movement('use',7000,{jobId:null});
+  const issue2=movement('use',7000);
+  const results=await Promise.all([post(issue1),post(issue2)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+  const issued=results[0].status===201?issue1:issue2;
+  await post(issued).expect(201);
+  await post({...issued,quantity:6000}).expect(409);
+  const returned=movement('return',2000,{targetId:issued.id});
+  await post(returned).expect(201);
+  await post(movement('return',6000,{targetId:issued.id})).expect(409);
+  await post(movement('reversal',null,{targetId:issued.id})).expect(409);
+  await post(movement('reversal',null,{targetId:returned.id})).expect(201);
+  await post(movement('reversal',null,{targetId:issued.id})).expect(201);
+  await post(movement('receipt',5000)).expect(201);
+  await post(movement('adjustment',1000,{direction:'decrease'})).expect(201);
+  await post(movement('receipt',1000,{effectiveOn:'2025-12-31'})).expect(409);
+  await post(movement('adjustment',1000,{direction:'decrease',reason:''})).expect(400);
+  const register=(await call('get',base).expect(200)).body;
+  assert.equal(register.items.find(i=>i.id===item.id).balance,'14000');
+  assert.equal(register.movements.filter(m=>m.itemId===item.id).length,7);
+  const equipment=(await call('post',inv+'/items').send({requestId:randomUUID(),data:{name:'Stock repair asset',tag:'',categoryId:category.id,tracking:'individual',status:'active'}}).expect(201)).body;
+  const repairId=randomUUID();
+  await call('post',inv+'/lifecycle/'+equipment.id+'/commands').send({id:repairId,kind:'work',data:{kind:'repair',workedOn:'2026-01-01',description:'Synthetic repair'}}).expect(201);
+  await post(movement('use',1000,{repairId})).expect(201);
+  assert.ok(register.jobs.length,'Fixture must include a job');
+  await post(movement('use',1000,{jobId:register.jobs[0].id})).expect(201);
+  await post(movement('use',1000,{jobId:register.jobs[0].id,repairId})).expect(400);
+  const fin='/finance/postgres/companies/'+scope.companyId;
+  const expenseCategory=randomUUID(),expenseId=randomUUID();
+  await call('post',fin+'/expenses/commands').send({id:expenseCategory,kind:'category',data:{name:'Stock purchases'}}).expect(201);
+  await call('post',fin+'/expenses/commands').send({id:expenseId,kind:'bill',data:{categoryId:expenseCategory,supplier:'Stock supplier',description:'Stock delivery',reference:'ST-1',dueOn:'2026-01-01',cents:1000}}).expect(201);
+  await post(movement('receipt',3000,{expenseId})).expect(201);
+  await post(movement('receipt',3000,{expenseId})).expect(409);
+  await call('post',inv+'/lifecycle/'+equipment.id+'/commands').send({id:randomUUID(),kind:'work',data:{kind:'repair',workedOn:'2026-01-01',description:'Duplicate expense',expenseId}}).expect(409);
+  await call('get',base,unknownToken).expect(403);
+  await call('get',base.replace(scope.companyId,otherCompanyId)).expect(403);
+  await call('post',base.replace(scope.companyId,otherCompanyId)+'/'+item.id+'/commands').send(setup).expect(403);
+  await assert.rejects(withOwnerCompanyTransaction(pool,scope,'write',c=>c.query('DELETE FROM crm_inventory.stock_movements')),{code:'42501'});
+  if(restoreBin) await withSyntheticPostgresRestore(control,source,restoreBin,async restored=>{
+    const url=new URL(runtimeUrl);url.pathname=restored.pathname;
+    const p=new Pool({connectionString:url.href,max:1});
+    try {
+      const rows=await withOwnerCompanyTransaction(p,scope,'read',async c=>(await c.query('SELECT count(*)::int AS n,sum(delta)::text AS balance FROM crm_inventory.stock_movements WHERE company_id=$1 AND item_id=$2',[scope.companyId,item.id])).rows);
+      assert.deepEqual(rows[0],{n:10,balance:'15000'});
+      assert.equal((await p.query('SELECT * FROM crm_inventory.stock_movements')).rowCount,0);
+    } finally { await p.end(); }
+  });
+}
+module.exports={verifyStock};

@@ -186,6 +186,15 @@ export function lifecycleCommand(
         });
       }
       if (expense) {
+        if (
+          (
+            await c.query(
+              `SELECT 1 FROM crm_inventory.stock_movements m WHERE company_id=$1 AND expense_id=$2 AND NOT EXISTS(SELECT FROM crm_inventory.stock_movements r WHERE r.company_id=m.company_id AND r.kind='reversal' AND r.target_id=m.id)`,
+              [company, expense],
+            )
+          ).rowCount
+        )
+          throw new ConflictException('Expense already linked to stock.');
         const bill = await c.query<{ asset_id: string | null }>(
           'SELECT asset_id FROM crm_finance.bills WHERE company_id=$1 AND id=$2',
           [company, expense],

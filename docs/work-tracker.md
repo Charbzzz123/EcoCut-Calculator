@@ -1,6 +1,6 @@
 # Work tracker
 
-**Next engineering task — INV-3.** INV-2, FIN-13, FIN-12 and INV-1 passed locally. PROD-3E waits for FIN-13 and INV-3. Local evidence uses synthetic data.
+**Next engineering task — PROD-3E.** INV-3 adds stock movement evidence alongside INV-2 and FIN-13. Local evidence uses synthetic data. FIN-14 follows the company isolation gate.
 
 [Completed work and local evidence](history/0003-work-tracker-2026-12-16.md) · [Earlier PostgreSQL progress](history/0002-prod-4e-progress-2026-12-10.md) · [Roadmap](production-roadmap.md) · [Release checklist](release-checklist.md)
 
@@ -62,7 +62,7 @@ Start FIN-10 with fictional data alongside 4E. Build each following task through
 | FIN-12 | FIN-10, FIN-5, INV-1 | Passed locally. [Supplier bills and expenses](finance-and-equipment.md#postgresql-supplier-bills) support paid expenses, partial settlement, linked reversals, provider invoice reconciliation and cash activity. Enter a paid expense or upcoming supplier bill with category, due date, reference and optional job or asset. Show due soon, overdue and remaining amounts. Partial settlement changes cash once. Link actual provider charges once per invoice, separating estimates from booked expenses. Reconcile charges including Quo messaging/API, email, Places, Entra and hosting to usage estimates. |
 | FIN-13 | FIN-11, FIN-12 | Passed locally. [Daily cash and accounts](finance-and-equipment.md#postgresql-daily-cash) covers split tenders, transfers, owner movements and counted cash. Track physical cash separately from bank and card accounts. Record opening amounts, methods, split tenders, transfers, owner movements and counted cash with explained variances. Transfers never count as income or expense. The daily Finance view drills into receipts, payments, upcoming bills, customer balances and actual spending. |
 | INV-2 | INV-1, FIN-12, FIN-13 | Passed locally. [Equipment lifecycle](finance-and-equipment.md#postgresql-equipment-lifecycle) covers linked costs, service, downtime, sales, receipts and corrections. Link purchases and repairs to one cost each. Log free service, simple next-service dates and downtime. Retirement stops reminders. Sales track agreed price and later receipts separately. Verify correction history. |
-| INV-3 | INV-2 | Record opening quantities, receipts, use, returns and explained adjustments by item and unit. Block duplicate or concurrent over-issue. Show low stock. Link usage to a job or repair without repeating the purchase. |
+| INV-3 | INV-2 | Passed locally. [Stock movements](finance-and-equipment.md#postgresql-stock-movements) cover PostgreSQL and browser rehearsal. Record opening quantities, receipts, use, returns and explained adjustments by item and unit. Block duplicate or concurrent over-issue. Show low stock. Link usage to a job or repair without repeating the purchase. |
 | FIN-14 | FIN-13, INV-2, INV-3, PROD-3E | Run the [owner pilot acceptance example](finance-and-equipment.md#owner-pilot-acceptance-example) through desktop and mobile browsers backed by PostgreSQL. Verify denied access, retries, restart and restored balances. Feed evidence into PROD-7 and PROD-7B before PROD-8. Repeat company isolation on all new routes and links. |
 
 ## In Progress / Backlog
