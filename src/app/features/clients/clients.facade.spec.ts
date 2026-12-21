@@ -1,3 +1,4 @@
+import { ActionDialogService } from '@shared/ui/action-dialog.service.js';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
@@ -218,7 +219,7 @@ describe('ClientsFacade', () => {
       firstName: 'Alexis',
     });
 
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = vi.spyOn(ActionDialogService.prototype, 'confirm').mockResolvedValue(true);
     await facade.handleClientDelete();
     expect(repository.deleteClient).toHaveBeenCalledWith('alex@example.com');
     confirmSpy.mockRestore();
@@ -257,7 +258,7 @@ describe('ClientsFacade', () => {
 
   it('cancels client deletion when confirm is dismissed', async () => {
     await facade.openClientDrawer(baseClients[0]);
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirmSpy = vi.spyOn(ActionDialogService.prototype, 'confirm').mockResolvedValue(false);
     await facade.handleClientDelete();
     expect(repository.deleteClient).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
@@ -285,7 +286,7 @@ describe('ClientsFacade', () => {
     });
     expect(repository.updateEntry).not.toHaveBeenCalled();
 
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirmSpy = vi.spyOn(ActionDialogService.prototype, 'confirm').mockResolvedValue(false);
     await facade.deleteHistoryEntry(clientDetail.history[0]);
     expect(repository.deleteEntry).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
@@ -325,7 +326,7 @@ describe('ClientsFacade', () => {
     await facade.openClientDrawer(baseClients[0]);
     repository.updateClient.mockRejectedValueOnce(new Error('fail'));
     await facade.handleClientUpdate({ firstName: 'Err' });
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = vi.spyOn(ActionDialogService.prototype, 'confirm').mockResolvedValue(true);
     repository.deleteClient.mockRejectedValueOnce(new Error('boom'));
     await facade.handleClientDelete();
     confirmSpy.mockRestore();
@@ -357,7 +358,7 @@ describe('ClientsFacade', () => {
 
   it('deletes history entries', async () => {
     await facade.openClientDrawer(baseClients[0]);
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = vi.spyOn(ActionDialogService.prototype, 'confirm').mockResolvedValue(true);
     await facade.deleteHistoryEntry(clientDetail.history[0] as ClientHistoryEntry);
     expect(repository.deleteEntry).toHaveBeenCalledWith('job-1');
     confirmSpy.mockRestore();
@@ -386,7 +387,7 @@ describe('ClientsFacade', () => {
   });
 
   it('does not change an opportunity when its status confirmation is cancelled', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirmSpy = vi.spyOn(ActionDialogService.prototype, 'confirm').mockResolvedValue(false);
     await facade.changeSalesStatus(clientDetail.history[0], 'not-proceeding');
     expect(repository.updateSalesStatus).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
@@ -394,7 +395,7 @@ describe('ClientsFacade', () => {
 
   it('shows an operator-facing error if sales status update fails', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = vi.spyOn(ActionDialogService.prototype, 'confirm').mockResolvedValue(true);
     repository.updateSalesStatus.mockRejectedValueOnce(new Error('offline'));
     await facade.changeSalesStatus(clientDetail.history[0], 'not-proceeding');
     expect(facade.salesStatusError()).toContain('Check your connection');
@@ -413,7 +414,7 @@ describe('ClientsFacade', () => {
       form: clientDetail.history[0].form!,
       hedges: clientDetail.history[0].hedges,
     });
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirmSpy = vi.spyOn(ActionDialogService.prototype, 'confirm').mockResolvedValue(true);
     repository.deleteEntry.mockRejectedValueOnce(new Error('delete-fail'));
     await facade.deleteHistoryEntry(clientDetail.history[0]);
     confirmSpy.mockRestore();

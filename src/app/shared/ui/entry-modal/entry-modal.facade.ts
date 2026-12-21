@@ -1,3 +1,4 @@
+import { ActionDialogService } from '@shared/ui/action-dialog.service.js';
 import {
   Directive,
   ElementRef,
@@ -96,7 +97,7 @@ export abstract class EntryModalFacade implements OnDestroy {
     if (value) queueMicrotask(() => value.nativeElement.focus());
   }
 
-  protected handleDialogKeydown(event: KeyboardEvent): void {
+  protected async handleDialogKeydown(event: KeyboardEvent): Promise<void> {
     if (event.defaultPrevented) return;
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -108,7 +109,12 @@ export abstract class EntryModalFacade implements OnDestroy {
       if (
         !this.savePending &&
         (this.form.dirty || hedgesChanged) &&
-        !window.confirm('Discard the changes to this entry?')
+        !(await this.dialogs.confirm({
+          title: 'Discard changes?',
+          message: 'Discard the changes to this entry?',
+          confirmLabel: 'Discard changes',
+          destructive: true,
+        }))
       )
         return;
       this.closeModal();
@@ -150,6 +156,7 @@ export abstract class EntryModalFacade implements OnDestroy {
   @ViewChild('canvasHost', { static: false }) private canvasHost?: ElementRef<HTMLElement>;
   private _timelineGrid?: ElementRef<HTMLElement>;
 
+  private readonly dialogs = inject(ActionDialogService);
   private readonly fb = inject(NonNullableFormBuilder);
 
   readonly form = this.fb.group({
@@ -619,13 +626,16 @@ export abstract class EntryModalFacade implements OnDestroy {
     this.panelStore.closePanel(resetSelection);
   }
 
-  protected closeModal(): void {
+  protected async closeModal(): Promise<void> {
     if (this.modalClosing() || this.saving) return;
     if (
       this.savePending &&
-      !window.confirm(
-        'Leave this unfinished save? Check the CRM and calendar before creating the entry again.',
-      )
+      !(await this.dialogs.confirm({
+        title: 'Leave unfinished save?',
+        message: 'Check the CRM and calendar before creating the entry again.',
+        confirmLabel: 'Leave save',
+        destructive: true,
+      }))
     )
       return;
     this.modalClosing.set(true);

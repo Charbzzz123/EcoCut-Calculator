@@ -1,3 +1,4 @@
+import { ActionDialogService } from '@shared/ui/action-dialog.service.js';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
@@ -22,6 +23,7 @@ import { EmployeesFacade } from './employees.facade.js';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ManageEmployeesShellComponent implements OnInit {
+  private readonly dialogs = inject(ActionDialogService);
   protected readonly facade = inject(EmployeesFacade);
   protected readonly workspaceFocus = signal<
     'roster' | 'clock' | 'profile' | 'hours' | 'history' | 'readiness'
@@ -153,10 +155,13 @@ export class ManageEmployeesShellComponent implements OnInit {
     void this.facade.saveHistoryEdit();
   }
 
-  protected removeHistoryEntry(entryId: string): void {
-    const confirmed = globalThis.confirm(
-      'Delete this history entry? This cannot be undone.',
-    );
+  protected async removeHistoryEntry(entryId: string): Promise<void> {
+    const confirmed = await this.dialogs.confirm({
+      title: 'Delete history entry?',
+      message: 'This cannot be undone.',
+      confirmLabel: 'Delete entry',
+      destructive: true,
+    });
     if (!confirmed) {
       return;
     }

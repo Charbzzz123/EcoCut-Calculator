@@ -1,3 +1,4 @@
+import { ActionDialogService } from '@shared/ui/action-dialog.service.js';
 import { Injectable, Signal, WritableSignal, computed, inject, signal } from '@angular/core';
 import { FormControl } from '@angular/forms';
 import { debounceTime, distinctUntilChanged, startWith } from 'rxjs';
@@ -22,11 +23,14 @@ const digitsOnly = (value: string): string => value.replace(/\D/g, '');
 
 @Injectable({ providedIn: 'root' })
 export class ClientsFacade {
+  private readonly dialogs = inject(ActionDialogService);
   private readonly repository = inject(EntryRepositoryService);
   private readonly calendar = inject(CalendarEventsService);
   private readonly homeData = inject(HomeDataService);
 
-  get localBookings(): boolean { return this.repository.localBookings; }
+  get localBookings(): boolean {
+    return this.repository.localBookings;
+  }
   readonly bookingHistory = signal<ClientHistoryEntry | null>(null);
 
   async saveLocalAcceptance(history: ClientHistoryEntry): Promise<void> {
@@ -214,7 +218,12 @@ export class ClientsFacade {
     if (!active) {
       return;
     }
-    const confirmed = window.confirm(`Delete ${active.fullName}? This removes all jobs too.`);
+    const confirmed = await this.dialogs.confirm({
+      title: 'Delete client?',
+      message: 'Delete ' + active.fullName + '? This removes all jobs too.',
+      confirmLabel: 'Delete client',
+      destructive: true,
+    });
     if (!confirmed) {
       return;
     }
@@ -315,7 +324,12 @@ export class ClientsFacade {
   }
 
   async deleteHistoryEntry(history: ClientHistoryEntry): Promise<void> {
-    const confirmed = window.confirm(`Delete job "${history.jobType}"?`);
+    const confirmed = await this.dialogs.confirm({
+      title: 'Delete job?',
+      message: 'Delete job ' + history.jobType + '?',
+      confirmLabel: 'Delete job',
+      destructive: true,
+    });
     if (!confirmed) {
       return;
     }
@@ -351,7 +365,12 @@ export class ClientsFacade {
       salesStatus === 'not-proceeding'
         ? 'Mark this opportunity as not proceeding? It stays in history and stops appearing as open.'
         : 'Reopen this opportunity? It will appear in the open follow-ups again.';
-    const confirmed = window.confirm(confirmation);
+    const confirmed = await this.dialogs.confirm({
+      title: 'Change opportunity status?',
+      message: confirmation,
+      confirmLabel: 'Change status',
+      destructive: salesStatus === 'not-proceeding',
+    });
     if (!confirmed) {
       return;
     }
