@@ -13,8 +13,14 @@ export const hubRoutes: Routes = [
     title: 'EcoGrand CRM | Sign in',
   },
   {
+    path: 'hub/workspace/:companyId/follow-ups',
+    loadComponent: () => import('./follow-ups.component').then((m) => m.FollowUpsComponent),
+    title: 'EcoGrand CRM | Follow-ups',
+  },
+  {
     path: 'hub/workspace/:companyId/home',
-    loadComponent: () => import('./company-dashboard.component').then(m=>m.CompanyDashboardComponent),
+    loadComponent: () =>
+      import('./company-dashboard.component').then((m) => m.CompanyDashboardComponent),
     title: 'EcoGrand CRM | Company dashboard',
   },
   {
@@ -29,7 +35,8 @@ export const hubRoutes: Routes = [
   },
   {
     path: 'hub/workspace/:companyId/stock',
-    loadComponent: () => import('./stock-workspace.component').then(m => m.StockWorkspaceComponent),
+    loadComponent: () =>
+      import('./stock-workspace.component').then((m) => m.StockWorkspaceComponent),
     title: 'EcoGrand CRM | Stock',
   },
   {

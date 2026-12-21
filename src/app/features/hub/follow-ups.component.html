@@ -1,0 +1,139 @@
+<main class="follow-ups">
+  <header>
+    <div>
+      <a [routerLink]="['/hub/workspace', company(), 'home']">Back to dashboard</a>
+      <h1>Client follow-ups</h1>
+      <p>{{ name() }} · Next actions for open opportunities and accepted jobs awaiting a date.</p>
+    </div>
+    <button type="button" (click)="load()" [disabled]="loading() || saving()">Refresh</button>
+  </header>
+  <nav aria-label="Follow-up filters">
+    <button type="button" [attr.aria-pressed]="filter() === 'queue'" (click)="filter.set('queue')">
+      Queue
+    </button>
+    <button type="button" [attr.aria-pressed]="filter() === 'today'" (click)="filter.set('today')">
+      Due today
+    </button>
+    <button
+      type="button"
+      [attr.aria-pressed]="filter() === 'overdue'"
+      (click)="filter.set('overdue')"
+    >
+      Overdue
+    </button>
+    <button
+      type="button"
+      [attr.aria-pressed]="filter() === 'history'"
+      (click)="filter.set('history')"
+    >
+      History
+    </button>
+  </nav>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (loading()) {
+    <p role="status">Loading follow-ups…</p>
+  }
+  @if (!loading() && !visible().length) {
+    <p>No matching follow-ups on this page.</p>
+  }
+  <section aria-label="Follow-up opportunities">
+    @for (row of visible(); track row.id) {
+      <article>
+        <h2>{{ row.clientName }} · {{ row.jobType || 'Opportunity' }}</h2>
+        <p>
+          {{ row.salesStatus }} ·
+          {{
+            row.kind === 'complete'
+              ? 'Completed'
+              : row.kind
+                ? 'Scheduled follow-up'
+                : 'No next action'
+          }}
+        </p>
+        @if (row.action) {
+          <p>{{ row.action }} · Due {{ row.dueOn }}</p>
+        }
+        <div class="actions">
+          @if (row.eligible || (row.kind && row.kind !== 'complete')) {
+            <button type="button" (click)="edit(row)" [disabled]="saving()">
+              {{
+                !row.eligible
+                  ? 'Review follow-up'
+                  : row.kind && row.kind !== 'complete'
+                    ? 'Reschedule'
+                    : 'Set next action'
+              }}
+            </button>
+          }
+          @if (row.revision) {
+            <button type="button" (click)="showHistory(row)" [disabled]="saving()">
+              View history
+            </button>
+          }
+        </div>
+        @if (selected()?.id === row.id && !historyOpen()) {
+          <form (ngSubmit)="save()">
+            @if (row.eligible) {
+              <label
+                >Next action
+                <input name="action" [(ngModel)]="draft.action" required maxlength="200"
+              /></label>
+              <label
+                >Due date
+                <input
+                  name="dueOn"
+                  type="date"
+                  [(ngModel)]="draft.dueOn"
+                  required
+                  min="1900-01-01"
+                  max="9999-12-31"
+              /></label>
+              <label
+                >Notes (optional)
+                <textarea name="notes" [(ngModel)]="draft.notes" maxlength="2000"></textarea>
+              </label>
+            }
+            <div class="actions">
+              @if (row.eligible) {
+                <button type="submit" [disabled]="saving() || !draft.action.trim() || !draft.dueOn">
+                  Save
+                </button>
+              }
+              @if (row.kind && row.kind !== 'complete') {
+                <button type="button" (click)="save(true)" [disabled]="saving()">
+                  Mark complete
+                </button>
+              }
+              <button type="button" (click)="cancel()" [disabled]="saving()">Cancel</button>
+            </div>
+          </form>
+        }
+        @if (selected()?.id === row.id && historyOpen()) {
+          <div class="history">
+            <h3>Follow-up history</h3>
+            @for (event of history(); track event.revision) {
+              <p>
+                {{ event.kind }} · {{ event.action }} · Due {{ event.dueOn }} ·
+                {{ event.recordedAt }}
+              </p>
+              @if (event.notes) {
+                <p>{{ event.notes }}</p>
+              }
+            }
+            @if (before()) {
+              <button type="button" (click)="showHistory(row, true)">Older history</button>
+            }
+            <button type="button" (click)="cancel()">Close history</button>
+          </div>
+        }
+      </article>
+    }
+  </section>
+  @if (cursor()) {
+    <button type="button" (click)="load(true)" [disabled]="loading()">
+      Load more opportunities
+    </button>
+  }
+</main>

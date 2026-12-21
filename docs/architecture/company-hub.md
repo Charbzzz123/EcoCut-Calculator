@@ -31,3 +31,11 @@ The Client Book filters by relationship, open opportunities, To schedule and ser
 The owner opens the dashboard from the company card or workspace navigation. It shows current open opportunities, accepted jobs still to schedule and configured low-stock items from the selected company. Finance and Inventory links open the same company workspace. Loading and failure states keep counts hidden until the request succeeds. Financial estimates and unfinished metrics remain hidden.
 
 The local rehearsal verifies the counts against synthetic changes and checks workspace switching through the production API module. The legacy local home no longer displays sample figures.
+
+## Client follow-ups
+
+Owners can set one next action and due date per open opportunity or accepted job awaiting scheduling. Notes are optional. The queue offers due-today and overdue filters using the browser's local date. Load more opportunities to search additional pages. Completing or rescheduling a follow-up preserves its earlier details in the history. No messages are sent.
+
+PostgreSQL stores append-only events with a revision and request ID. Repeated requests return the original result, and stale edits are rejected. The company transaction checks membership on every request. Migration 041 adds the event table with owner-scoped row security. The default SQLite app remains unchanged.
+
+Verify with `verify-follow-ups.cjs` in the disposable PostgreSQL rehearsal and `e2e-hub/follow-ups.spec.ts` for the simulated browser journey.

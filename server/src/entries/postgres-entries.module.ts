@@ -1,3 +1,4 @@
+import { FollowUpsController } from './follow-ups.controller';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { CompanyCalendarService } from '../calendar/company-calendar.service';
@@ -10,6 +11,7 @@ import { PostgresEntriesController } from './postgres-entries.controller';
   imports: [AuthModule, SyntheticPostgresModule],
   controllers: [
     PostgresEntriesController,
+    FollowUpsController,
     PostgresClientsController,
     PostgresCompanyCalendarController,
   ],
