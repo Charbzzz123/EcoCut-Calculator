@@ -1,6 +1,6 @@
 # Work tracker
 
-**Next engineering task — HOME-1.** CRM-2 adds Client Book filters. FIN-14 remains open for the owner pilot walkthrough when the owner is available. Continue independent work meanwhile. Hosted and staging checks remain before a real-data pilot.
+**Next engineering task — CRM-3.** Agree follow-up fields before migration. FIN-14 remains open for the owner pilot walkthrough when the owner is available. Continue independent work meanwhile. Hosted and staging checks remain before a real-data pilot.
 
 [Completed work and local evidence](history/0003-work-tracker-2026-12-16.md) · [Earlier PostgreSQL progress](history/0002-prod-4e-progress-2026-12-10.md) · [Roadmap](production-roadmap.md) · [Release checklist](release-checklist.md)
 
@@ -104,7 +104,7 @@ After PROD-8. These items do not delay the pilot. Fix any safety or access block
 | CRM-2 | P1 | Passed locally. Client Book filters cover relationship, open opportunities, scheduling and service search, with scoped counts and pagination. | PROD-3E | Filter by relationship, open opportunities, To schedule, and service/job details; counts and empty states match the filtered results; filters are keyboard accessible and clearable |
 | CRM-3 | P1 | Add a client follow-up queue for open and accepted-unscheduled opportunities | CRM-2, agree follow-up fields before migration | Operators can set a next action and due date, see due/overdue work, complete or reschedule it, and retain context notes; no customer messages are sent |
 | UX-DIALOG | P2 | Replace browser-native prompts with accessible themed dialogs | Reuse Add Entry dialog pattern | Delete, status, job completion, clock-out and related note flows use consistent dialogs with clear consequences, focus handling, keyboard support, validation, and cancel paths |
-| UX-SUMMARY | P2 | Recheck Client Book summary layout and correct sample scenarios | CRM-2 | Summary cards remain balanced on desktop and mobile; zero values do not look like warnings; demo fixtures include a genuinely accepted job awaiting a date |
+| UX-SUMMARY | P2 | Passed locally. Client Book summary uses balanced responsive columns and highlights only nonzero actionable counts. The PostgreSQL opportunity rehearsal verifies an accepted job without a date. | CRM-2 | Summary cards remain balanced on desktop and mobile; zero values do not look like warnings; demo fixtures include a genuinely accepted job awaiting a date |
 | PROD-9 | P2 | Plan customer relationships and household shortcuts | CRM-2 | Scope referrals and reciprocal household links, independent contacts and shared addresses within one company. Set acceptance examples before coding |
 | BRAND-1 | P2 | Rename repository and local folder for EcoGrand | Stable hub, PROD-8 | Inventory remotes, CI, scripts, deployment paths and local data first. Document rollback and verify clean build and startup without changing EcoCut branding. |
 

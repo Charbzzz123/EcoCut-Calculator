@@ -258,6 +258,20 @@ describe('ClientsShellComponent', () => {
     expect(facade.closeEntryEditor).toHaveBeenCalledTimes(2);
   });
 
+  it('highlights only actionable nonzero summary counts', () => {
+    expect(fixture.nativeElement.querySelector('.summary-card--open')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.summary-card--schedule')).toBeNull();
+    fixture.destroy();
+    facade.statsSnapshot.mockReturnValue({
+      totalClients: 1, totalJobs: 0, openOpportunities: 0, toSchedule: 1,
+      mostRecentDate: null, nextJobDate: null,
+    });
+    fixture = TestBed.createComponent(ClientsShellComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.summary-card--open')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.summary-card--schedule')).toBeTruthy();
+  });
+
   it('shows summary fallback when there are no historic dates', () => {
     fixture.destroy();
     facade.statsSnapshot.mockReturnValue({
