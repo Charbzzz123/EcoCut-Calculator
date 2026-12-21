@@ -996,6 +996,7 @@ test(
               imports: [
                 require('../src/finance/finance-contracts.module').FinanceContractsModule,
                 require('../src/inventory/inventory.module').InventoryModule,
+                require('../src/hub/company-hub.module').CompanyHubModule,
                 EmployeesModule,
                 PostgresEntriesModule,
                 PostgresCommunicationsModule,
@@ -6432,6 +6433,9 @@ test(
             await workflow.test('equipment work, linked costs, sales and corrections restore',async()=>{
               const source=new URL(url);source.pathname='/'+name;
               await require('./verify-equipment-lifecycle.cjs').verifyEquipmentLifecycle({app,pool,scope,otherCompanyId,ownerToken,unknownToken,control,source,runtimeUrl:databaseUrl.href,restoreBin});
+            });
+            await workflow.test('company dashboard derives scoped work and stock counts',async()=>{
+              await require('./verify-dashboard.cjs').verifyDashboard({app,scope,ownerToken,unknownToken});
             });
             await workflow.test('production routes, RLS, revocation and pooled connections isolate companies',async()=>{
               await require('./verify-company-isolation.cjs').verifyCompanyIsolation({

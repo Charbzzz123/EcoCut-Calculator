@@ -1,3 +1,4 @@
+import { CompanyDashboardController } from './company-dashboard.controller';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { SyntheticPostgresModule } from '../postgres/synthetic-postgres.module';
@@ -6,7 +7,7 @@ import { CompanyHubService } from './company-hub.service';
 
 @Module({
   imports: [AuthModule, SyntheticPostgresModule],
-  controllers: [CompanyHubController],
+  controllers: [CompanyHubController, CompanyDashboardController],
   providers: [CompanyHubService],
 })
 export class CompanyHubModule {}
