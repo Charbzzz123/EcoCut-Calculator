@@ -159,3 +159,13 @@ Record a transfer between two accounts, owner funding or withdrawal with a reaso
 Count physical cash and explain any difference. Saving records the variance as a dated cash adjustment and closes that account through the count date. Later corrections use a later date. Correct a transfer or owner movement with a linked reversal and reason. For example, start with CAD 100 cash and CAD 500 bank, receive CAD 300 cash and CAD 200 by transfer, then deposit CAD 200. The balances are CAD 200 cash and CAD 900 bank. Counting CAD 195 records a CAD 5 shortage.
 
 Migration 038 adds owner-scoped movement, count, tender and retry records and a security-invoker cash ledger view. The ledger derives receipts and supplier spending from existing postings. Disposable PostgreSQL tests cover atomic splits, retries, isolation, count closure and logical restore. Browser checks exercise the count workflow with simulated identity. The default application remains SQLite.
+
+## PostgreSQL equipment lifecycle
+
+Open **Inventory → Service and costs** on an item. Record a purchase, repair or service with a linked expense or create the expense in the same action. Free service needs no expense. Record downtime and the next service date. Complete an open repair with a dated completion. Correct work with a reason, then link the existing expense to the replacement record. The expense remains in Finance.
+
+**Service reminders** lists active and out-of-service equipment due within seven days or overdue. Sold and retired items are excluded. Record an individual item's sale agreement to mark it sold. Record later receipts separately against a money account. Reverse mistaken receipts before canceling the sale. Cancellation restores the previous equipment status.
+
+The item view shows booked costs, paid costs, received sale proceeds and net cash cost. A linked expense is counted once. Sale receipts appear in cash activity separately from customer job income.
+
+Migration 039 adds owner-scoped work, cost links, completions, sales, receipts and correction history. The disposable PostgreSQL and browser rehearsals use simulated identity and data. SQLite remains the default application store.

@@ -202,6 +202,25 @@ async function verifyBrowserFinance({
       .click();
     await expect(page.getByRole('status')).toContainText('Saved');
     await expect(page.getByText(/Count shortage/).first()).toBeVisible();
+    await page.getByRole('link', { name: 'Finance', exact: true }).click();
+    await page.getByRole('link', { name: 'Inventory', exact: true }).click();
+    await page.getByRole('button', { name: 'Add equipment' }).click();
+    await page
+      .getByLabel('Name', { exact: true })
+      .fill('Browser service mower');
+    await page.getByRole('button', { name: 'Save equipment' }).click();
+    await expect(page.getByText(/Browser service mower/)).toBeVisible();
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: 'Browser service mower' })
+      .getByRole('link', { name: 'Service and costs' })
+      .click();
+    await page
+      .getByLabel('Description', { exact: true })
+      .fill('Browser warranty service');
+    await page.getByRole('button', { name: 'Save work' }).click();
+    await expect(page.getByRole('status')).toContainText('Saved');
+    await expect(page.getByText(/Browser warranty service/)).toBeVisible();
     assert.deepEqual(errors, []);
     await page.close();
   } finally {

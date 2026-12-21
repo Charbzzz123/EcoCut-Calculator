@@ -28,3 +28,7 @@ If validation fails before writes resume, retain the original stores and restore
 ### Route inventory and cutover evidence
 
 The [generated route inventory](pilot-route-inventory.md) maps controller routes and worker boundaries to storage and evidence. The [cutover rehearsal](../runbooks/local-postgres.md#reconcile-and-restore-the-pilot-stores) verifies scoped writes and restored summaries on disposable data. Default routes remain on SQLite until the release gates pass.
+
+## Finance and equipment rehearsal
+
+Owner-scoped PostgreSQL Finance and Inventory routes use migrations 035–039. The disposable rehearsal covers contract payments, supplier bills, cash movements, equipment work and sales. See verify-finance-contracts.cjs, verify-finance-expenses.cjs, verify-finance-cash.cjs, verify-inventory.cjs and verify-equipment-lifecycle.cjs under server/scripts. The browser rehearsal uses simulated identity and local PostgreSQL. Normal SQLite storage remains unchanged.

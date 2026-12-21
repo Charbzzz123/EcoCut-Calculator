@@ -153,6 +153,11 @@
                   <span>Actual minus estimate {{ dollars(variance(b) ?? 0) }}</span>
                 }
               }
+              @if (b.assetId) {
+                <a [routerLink]="['/hub/workspace', companyId(), 'equipment', b.assetId]"
+                  >Equipment history</a
+                >
+              }
               <button type="button" (click)="open(b)">Payments and history</button>
             </li>
           }

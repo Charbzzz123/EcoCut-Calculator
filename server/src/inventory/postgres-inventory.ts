@@ -128,164 +128,186 @@ export function changeInventory(
   requestId: string,
   command: Command,
 ) {
-  return withOwnerCompanyTransaction(pool, scope, 'write', async (c) => {
-    const serialized = JSON.stringify(command);
-    const prior = (
-      await c.query<{ same: boolean; snapshot: Record<string, unknown> }>(
-        'SELECT command=$3::jsonb AS same,snapshot FROM crm_inventory.events WHERE company_id=$1 AND request_id=$2',
-        [scope.companyId, requestId, serialized],
-      )
-    ).rows[0];
-    if (prior) {
-      if (!prior.same)
-        throw new ConflictException(
-          'This request already has different details.',
-        );
-      return prior.snapshot;
-    }
-    const table = command.type === 'category' ? 'categories' : 'items';
-    const projection =
-      command.type === 'category' ? categoryProjection : itemProjection;
-    const current = (
-      await c.query<Record<string, unknown>>(
-        `SELECT ${projection} FROM crm_inventory.${table} WHERE company_id=$1 AND id=$2`,
-        [scope.companyId, command.id],
-      )
-    ).rows[0];
-    if (command.expectedRevision === null ? !!current : !current)
-      throw command.expectedRevision === null
-        ? new ConflictException('This record already exists.')
-        : new NotFoundException();
-    if (current && current['revision'] !== command.expectedRevision)
+  return withOwnerCompanyTransaction(pool, scope, 'write', (c) =>
+    changeInventoryInTransaction(c, scope, requestId, command),
+  );
+}
+export async function changeInventoryInTransaction(
+  c: PoolClient,
+  scope: CompanyScope,
+  requestId: string,
+  command: Command,
+) {
+  const serialized = JSON.stringify(command);
+  const prior = (
+    await c.query<{ same: boolean; snapshot: Record<string, unknown> }>(
+      'SELECT command=$3::jsonb AS same,snapshot FROM crm_inventory.events WHERE company_id=$1 AND request_id=$2',
+      [scope.companyId, requestId, serialized],
+    )
+  ).rows[0];
+  if (prior) {
+    if (!prior.same)
       throw new ConflictException(
-        'This record changed. Reload before editing.',
+        'This request already has different details.',
       );
-    const user = await actor(c);
-    if (command.type === 'category') {
-      const duplicate = await c.query(
-        'SELECT 1 FROM crm_inventory.categories WHERE company_id=$1 AND lower(btrim(name))=lower(btrim($2)) AND id<>$3',
-        [scope.companyId, command.data.name, command.id],
+    return prior.snapshot;
+  }
+  const table = command.type === 'category' ? 'categories' : 'items';
+  const projection =
+    command.type === 'category' ? categoryProjection : itemProjection;
+  const current = (
+    await c.query<Record<string, unknown>>(
+      `SELECT ${projection} FROM crm_inventory.${table} WHERE company_id=$1 AND id=$2`,
+      [scope.companyId, command.id],
+    )
+  ).rows[0];
+  if (command.expectedRevision === null ? !!current : !current)
+    throw command.expectedRevision === null
+      ? new ConflictException('This record already exists.')
+      : new NotFoundException();
+  if (current && current['revision'] !== command.expectedRevision)
+    throw new ConflictException('This record changed. Reload before editing.');
+  const user = await actor(c);
+  if (command.type === 'category') {
+    const duplicate = await c.query(
+      'SELECT 1 FROM crm_inventory.categories WHERE company_id=$1 AND lower(btrim(name))=lower(btrim($2)) AND id<>$3',
+      [scope.companyId, command.data.name, command.id],
+    );
+    if (duplicate.rowCount)
+      throw new ConflictException('This category name is already used.');
+    if (current)
+      await c.query(
+        'UPDATE crm_inventory.categories SET name=$3,archived=$4,revision=revision+1,actor_id=$5 WHERE company_id=$1 AND id=$2',
+        [
+          scope.companyId,
+          command.id,
+          command.data.name,
+          command.data.archived,
+          user,
+        ],
       );
-      if (duplicate.rowCount)
-        throw new ConflictException('This category name is already used.');
-      if (current)
+    else
+      await c.query(
+        'INSERT INTO crm_inventory.categories(company_id,id,name,archived,actor_id) VALUES($1,$2,$3,$4,$5)',
+        [
+          scope.companyId,
+          command.id,
+          command.data.name,
+          command.data.archived,
+          user,
+        ],
+      );
+  } else {
+    const d = command.data;
+    if (
+      current &&
+      d.status !== 'sold' &&
+      current['status'] !== d.status &&
+      (
         await c.query(
-          'UPDATE crm_inventory.categories SET name=$3,archived=$4,revision=revision+1,actor_id=$5 WHERE company_id=$1 AND id=$2',
-          [
-            scope.companyId,
-            command.id,
-            command.data.name,
-            command.data.archived,
-            user,
-          ],
-        );
-      else
-        await c.query(
-          'INSERT INTO crm_inventory.categories(company_id,id,name,archived,actor_id) VALUES($1,$2,$3,$4,$5)',
-          [
-            scope.companyId,
-            command.id,
-            command.data.name,
-            command.data.archived,
-            user,
-          ],
-        );
-    } else {
-      const d = command.data;
-      const category = (
-        await c.query<{ archived: boolean }>(
-          'SELECT archived FROM crm_inventory.categories WHERE company_id=$1 AND id=$2',
-          [scope.companyId, d.categoryId],
+          `SELECT 1 FROM crm_inventory.asset_sales s WHERE s.company_id=$1 AND s.item_id=$2
+          AND NOT EXISTS(SELECT FROM crm_inventory.sale_cancellations x WHERE (x.company_id,x.sale_id)=(s.company_id,s.id))`,
+          [scope.companyId, command.id],
+        )
+      ).rowCount
+    )
+      throw new ConflictException(
+        'Cancel the equipment sale before changing its status.',
+      );
+
+    const category = (
+      await c.query<{ archived: boolean }>(
+        'SELECT archived FROM crm_inventory.categories WHERE company_id=$1 AND id=$2',
+        [scope.companyId, d.categoryId],
+      )
+    ).rows[0];
+    if (
+      !category ||
+      (category.archived && current?.['categoryId'] !== d.categoryId)
+    )
+      throw new BadRequestException(
+        'Choose an active category in this company.',
+      );
+    if (d.employeeId) {
+      const employee = (
+        await c.query<{ status: string }>(
+          'SELECT status FROM crm_crew.roster WHERE company_id=$1 AND id=$2',
+          [scope.companyId, d.employeeId],
         )
       ).rows[0];
       if (
-        !category ||
-        (category.archived && current?.['categoryId'] !== d.categoryId)
+        !employee ||
+        (employee.status !== 'active' &&
+          current?.['employeeId'] !== d.employeeId)
       )
         throw new BadRequestException(
-          'Choose an active category in this company.',
-        );
-      if (d.employeeId) {
-        const employee = (
-          await c.query<{ status: string }>(
-            'SELECT status FROM crm_crew.roster WHERE company_id=$1 AND id=$2',
-            [scope.companyId, d.employeeId],
-          )
-        ).rows[0];
-        if (
-          !employee ||
-          (employee.status !== 'active' &&
-            current?.['employeeId'] !== d.employeeId)
-        )
-          throw new BadRequestException(
-            'Choose an active employee in this company.',
-          );
-      }
-      if (current && current['status'] !== d.status && !command.reason)
-        throw new BadRequestException('Enter a reason for the status change.');
-      if (
-        (
-          await c.query(
-            'SELECT 1 FROM crm_inventory.items WHERE company_id=$1 AND upper(btrim(tag))=upper(btrim($2)) AND id<>$3',
-            [scope.companyId, d.tag, command.id],
-          )
-        ).rowCount
-      )
-        throw new ConflictException('This asset tag is already used.');
-      const values = [
-        scope.companyId,
-        command.id,
-        d.tag,
-        d.name,
-        d.categoryId,
-        d.tracking,
-        d.status,
-        d.manufacturedOn,
-        d.acquiredOn,
-        d.employeeId,
-        d.serial,
-        d.location,
-        d.model,
-        d.warrantyUntil,
-        d.notes,
-        user,
-      ];
-      if (current)
-        await c.query(
-          `UPDATE crm_inventory.items SET tag=$3,name=$4,category_id=$5,tracking=$6,status=$7,
-        manufactured_on=$8,acquired_on=$9,employee_id=$10,serial=$11,location=$12,model=$13,warranty_until=$14,
-        notes=$15,actor_id=$16,revision=revision+1 WHERE company_id=$1 AND id=$2`,
-          values,
-        );
-      else
-        await c.query(
-          `INSERT INTO crm_inventory.items(company_id,id,tag,name,category_id,tracking,status,manufactured_on,
-        acquired_on,employee_id,serial,location,model,warranty_until,notes,actor_id)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-          values,
+          'Choose an active employee in this company.',
         );
     }
-    const snapshot = (
-      await c.query<Record<string, unknown>>(
-        `SELECT ${projection} FROM crm_inventory.${table} WHERE company_id=$1 AND id=$2`,
-        [scope.companyId, command.id],
-      )
-    ).rows[0];
-    await c.query(
-      `INSERT INTO crm_inventory.events(company_id,request_id,command,entity_id,entity_kind,revision,snapshot,reason,actor_id)
+    if (current && current['status'] !== d.status && !command.reason)
+      throw new BadRequestException('Enter a reason for the status change.');
+    if (
+      (
+        await c.query(
+          'SELECT 1 FROM crm_inventory.items WHERE company_id=$1 AND upper(btrim(tag))=upper(btrim($2)) AND id<>$3',
+          [scope.companyId, d.tag, command.id],
+        )
+      ).rowCount
+    )
+      throw new ConflictException('This asset tag is already used.');
+    const values = [
+      scope.companyId,
+      command.id,
+      d.tag,
+      d.name,
+      d.categoryId,
+      d.tracking,
+      d.status,
+      d.manufacturedOn,
+      d.acquiredOn,
+      d.employeeId,
+      d.serial,
+      d.location,
+      d.model,
+      d.warrantyUntil,
+      d.notes,
+      user,
+    ];
+    if (current)
+      await c.query(
+        `UPDATE crm_inventory.items SET tag=$3,name=$4,category_id=$5,tracking=$6,status=$7,
+        manufactured_on=$8,acquired_on=$9,employee_id=$10,serial=$11,location=$12,model=$13,warranty_until=$14,
+        notes=$15,actor_id=$16,revision=revision+1 WHERE company_id=$1 AND id=$2`,
+        values,
+      );
+    else
+      await c.query(
+        `INSERT INTO crm_inventory.items(company_id,id,tag,name,category_id,tracking,status,manufactured_on,
+        acquired_on,employee_id,serial,location,model,warranty_until,notes,actor_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        values,
+      );
+  }
+  const snapshot = (
+    await c.query<Record<string, unknown>>(
+      `SELECT ${projection} FROM crm_inventory.${table} WHERE company_id=$1 AND id=$2`,
+      [scope.companyId, command.id],
+    )
+  ).rows[0];
+  await c.query(
+    `INSERT INTO crm_inventory.events(company_id,request_id,command,entity_id,entity_kind,revision,snapshot,reason,actor_id)
       VALUES($1,$2,$3::jsonb,$4,$5,$6,$7::jsonb,$8,$9)`,
-      [
-        scope.companyId,
-        requestId,
-        serialized,
-        command.id,
-        command.type,
-        snapshot['revision'],
-        JSON.stringify(snapshot),
-        command.reason,
-        user,
-      ],
-    );
-    return snapshot;
-  });
+    [
+      scope.companyId,
+      requestId,
+      serialized,
+      command.id,
+      command.type,
+      snapshot['revision'],
+      JSON.stringify(snapshot),
+      command.reason,
+      user,
+    ],
+  );
+  return snapshot;
 }

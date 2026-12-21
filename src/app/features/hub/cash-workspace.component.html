@@ -22,7 +22,7 @@
       @if (data(); as d) {
         <p>
           Customer receipts net {{ money(d.totals.receipts) }} · Actual spending
-          {{ money(d.totals.spending) }}
+          {{ money(d.totals.spending) }} · Equipment proceeds {{ money(d.totals.proceeds) }}
         </p>
         <h3>Account balances</h3>
         <ul class="record-list">
