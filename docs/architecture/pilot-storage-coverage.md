@@ -32,3 +32,7 @@ The [generated route inventory](pilot-route-inventory.md) maps controller routes
 ## Finance and equipment rehearsal
 
 Owner-scoped PostgreSQL Finance and Inventory routes use migrations 035–039. The disposable rehearsal covers contract payments, supplier bills, cash movements, equipment work and sales. See verify-finance-contracts.cjs, verify-finance-expenses.cjs, verify-finance-cash.cjs, verify-inventory.cjs and verify-equipment-lifecycle.cjs under server/scripts. The browser rehearsal uses simulated identity and local PostgreSQL. Normal SQLite storage remains unchanged.
+
+### Stock movements
+
+Migration 040 adds owner-scoped quantity units and append-only movements. The disposable rehearsal verifies concurrent issue rejection, retry identity, returns, reversals, isolation and logical restore. The simulated browser covers setup, opening, use and low stock after reload. See server/scripts/verify-stock.cjs and verify-browser-finance.cjs.

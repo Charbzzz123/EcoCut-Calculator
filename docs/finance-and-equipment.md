@@ -169,3 +169,11 @@ Open **Inventory → Service and costs** on an item. Record a purchase, repair o
 The item view shows booked costs, paid costs, received sale proceeds and net cash cost. A linked expense is counted once. Sale receipts appear in cash activity separately from customer job income.
 
 Migration 039 adds owner-scoped work, cost links, completions, sales, receipts and correction history. The disposable PostgreSQL and browser rehearsals use simulated identity and data. SQLite remains the default application store.
+
+## PostgreSQL stock movements
+
+Open **Inventory → Stock movements** for quantity-tracked items. Set the unit and low stock level, then record opening stock. Record receipts, use, returns or explained adjustments in the same unit. Quantities support three decimal places. Use can link to a job or repair. A receipt can reference an existing expense without creating another purchase.
+
+Stock cannot go below zero. Returns reference the original use and cannot exceed the remaining issued quantity. Reverse a mistaken movement with a reason, then record the correction. Reverse linked returns before reversing their original use. Dates must be on or after the latest movement for that item. The register shows low stock and preserves the movement history.
+
+Migration 040 and the disposable PostgreSQL rehearsal cover scoped writes, concurrent issues, retries, corrections and restored balances. The default application remains SQLite.
