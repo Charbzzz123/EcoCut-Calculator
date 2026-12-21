@@ -21,6 +21,7 @@
     }
     <h1>{{ active.name }}</h1>
     <nav class="account" aria-label="Workspace sections">
+      <a [routerLink]="['/hub/workspace', active.id, 'home']">Dashboard</a>
       @for (item of sections; track item) {
         <a
           [routerLink]="['/hub/workspace', active.id, item]"

@@ -21,3 +21,9 @@ The API resolves issuer and subject from the access token. Database functions us
 Run `npm run test:hub:e2e` for the isolated browser rehearsal and `.\scripts\local-postgres.ps1 Test -RehearseRestore` for database and API checks. The browser fixture replaces identity only in the explicit `hub-rehearsal` build. Never deploy that build. The normal production build uses real MSAL and the server's Entra verifier.
 
 The rehearsal covers synthetic sign-in, company switching with a late response, access requests, approval, revocation, rate limits, client history, local booking and crew assignment and completion. Live Entra redirects, hosted TLS, actual company provisioning and provider integrations remain deployment checks. Final isolation testing stays under PROD-3E.
+
+## Company dashboard
+
+The owner opens the dashboard from the company card or workspace navigation. It shows current open opportunities, accepted jobs still to schedule and configured low-stock items from the selected company. Finance and Inventory links open the same company workspace. Loading and failure states keep counts hidden until the request succeeds. Financial estimates and unfinished metrics remain hidden.
+
+The local rehearsal verifies the counts against synthetic changes and checks workspace switching through the production API module. The legacy local home no longer displays sample figures.

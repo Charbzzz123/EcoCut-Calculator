@@ -1,0 +1,39 @@
+<main class="hub">
+  <header class="hub-header">
+    <a class="brand" routerLink="/hub"
+      ><span class="mark" aria-hidden="true">E</span> EcoGrand CRM</a
+    >
+    <a [routerLink]="['/hub/workspace', company(), 'clients']">Client Book</a>
+    <a [routerLink]="['/hub/workspace', company(), 'finance']">Finance</a>
+    <a [routerLink]="['/hub/workspace', company(), 'inventory']">Inventory</a>
+    <a routerLink="/hub">Company hub</a>
+  </header>
+  <h1>Company dashboard</h1>
+  @if (name()) {
+    <p>Company: {{ name() }}</p>
+  }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+    <button type="button" (click)="retry()">Retry</button>
+  } @else if (data(); as summary) {
+    <section class="panel administration" aria-label="Current company summary">
+      <h2>Current work</h2>
+      <ul class="record-list">
+        <li class="item">
+          <strong>{{ summary.open }}</strong> open opportunities
+          <a [routerLink]="['/hub/workspace', company(), 'jobs']">View jobs</a>
+        </li>
+        <li class="item">
+          <strong>{{ summary.schedule }}</strong> to schedule
+          <a [routerLink]="['/hub/workspace', company(), 'jobs']">Review scheduling</a>
+        </li>
+        <li class="item">
+          <strong>{{ summary.lowStock }}</strong> low stock items
+          <a [routerLink]="['/hub/workspace', company(), 'stock']">Review stock</a>
+        </li>
+      </ul>
+    </section>
+  } @else {
+    <p role="status">Loading company dashboard…</p>
+  }
+</main>

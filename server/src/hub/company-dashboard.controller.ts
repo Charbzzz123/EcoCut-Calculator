@@ -1,0 +1,57 @@
+import {
+  Controller,
+  Get,
+  Headers,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { Pool } from 'pg';
+import { EntraTokenVerifier } from '../auth/entra-token-verifier';
+import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
+import { withOwnerCompanyTransaction } from '../postgres/company-transaction';
+import { CompanyOwnerApi } from '../security/api-access';
+
+@CompanyOwnerApi()
+@Controller('dashboard/postgres/companies/:companyId')
+export class CompanyDashboardController {
+  constructor(
+    private readonly verifier: EntraTokenVerifier,
+    @Inject(SYNTHETIC_POSTGRES_POOL) private readonly pool: Pool | null,
+  ) {}
+  @Get()
+  async read(
+    @Headers('authorization') auth: string,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(auth);
+    if (!this.pool) throw new ServiceUnavailableException();
+    return withOwnerCompanyTransaction(
+      this.pool,
+      { ...identity, companyId },
+      'read',
+      async (c) => {
+        const counts = (
+          await c.query<{ open: number; schedule: number; lowStock: number }>(
+            `SELECT
+        (SELECT count(*)::int FROM crm_entries.opportunities WHERE company_id=$1 AND sales_status='open') AS open,
+        (SELECT count(*)::int FROM crm_entries.opportunities o LEFT JOIN crm_entries.jobs j
+          ON (j.company_id,j.opportunity_id)=(o.company_id,o.id)
+          WHERE o.company_id=$1 AND o.sales_status='accepted' AND j.calendar IS NULL
+          AND j.execution->>'status' IS DISTINCT FROM 'completed') AS schedule,
+        (SELECT count(*)::int FROM (
+          SELECT u.item_id,u.minimum FROM crm_inventory.stock_units u
+          JOIN crm_inventory.items i ON (i.company_id,i.id)=(u.company_id,u.item_id)
+          LEFT JOIN crm_inventory.stock_movements m ON (m.company_id,m.item_id)=(u.company_id,u.item_id)
+          WHERE u.company_id=$1 AND i.status='active' GROUP BY u.item_id,u.minimum
+          HAVING coalesce(sum(m.delta),0)<=u.minimum
+        ) low) AS "lowStock"`,
+            [companyId],
+          )
+        ).rows[0];
+        return counts;
+      },
+    );
+  }
+}

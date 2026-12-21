@@ -42,6 +42,7 @@
               <article class="panel">
                 <h2>{{ company.name }}</h2>
                 @if (company.role === 'owner') {
+                  <a [routerLink]="['/hub/workspace', company.id, 'home']">Dashboard</a>
                   <a class="primary" [routerLink]="['/hub/workspace', company.id, 'clients']"
                     >Open workspace</a
                   >

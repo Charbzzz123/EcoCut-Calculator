@@ -10,7 +10,6 @@ import {
   signal,
   ViewChild,
 } from '@angular/core';
-import { HeroMetricsComponent } from './components/hero-metrics/hero-metrics.component.js';
 import { QuickActionsComponent } from './components/quick-actions/quick-actions.component.js';
 import { EntryModalComponent } from '@shared/ui/entry-modal/entry-modal.component.js';
 import { BrandBannerComponent } from '@shared/ui/brand-banner/brand-banner.component.js';
@@ -24,7 +23,6 @@ import { HomeFacade } from './home.facade.js';
   standalone: true,
   imports: [
     CommonModule,
-    HeroMetricsComponent,
     QuickActionsComponent,
     EntryModalComponent,
     BrandBannerComponent,
