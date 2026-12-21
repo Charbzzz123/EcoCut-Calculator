@@ -1,0 +1,225 @@
+<main class="hub">
+  <header class="hub-header">
+    <a routerLink="/hub">Company hub</a>
+    <a [routerLink]="['/hub/workspace', companyId(), 'finance']">Finance</a>
+    <a [routerLink]="['/hub/workspace', companyId(), 'expenses']">Supplier bills</a>
+  </header>
+  <h1>Daily cash and accounts</h1>
+  <p>{{ companyName() }}</p>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (message()) {
+    <p role="status">{{ message() }}</p>
+  }
+  @if (ready()) {
+    <section class="panel">
+      <h2>Daily overview</h2>
+      <form (ngSubmit)="reload()">
+        <label>Review date <input type="date" name="day" [(ngModel)]="day" required /></label>
+        <button>Show day</button>
+      </form>
+      @if (data(); as d) {
+        <p>
+          Customer receipts net {{ money(d.totals.receipts) }} · Actual spending
+          {{ money(d.totals.spending) }}
+        </p>
+        <h3>Account balances</h3>
+        <ul class="record-list">
+          @for (a of d.accounts; track a.id) {
+            <li class="item">{{ a.name }} · {{ a.kind }} · {{ money(a.balanceCents) }}</li>
+          } @empty {
+            <li>No accounts on this date. Add an account in Finance.</li>
+          }
+        </ul>
+        <h3>Activity on this date</h3>
+        <ul>
+          @for (a of d.activity; track a.id) {
+            <li>
+              {{ a.source }} · {{ a.accountName }} · {{ money(a.cents) }}
+              @if (a.method) {
+                · {{ a.method }}
+              }
+            </li>
+          } @empty {
+            <li>No activity.</li>
+          }
+        </ul>
+        @if (d.truncated) {
+          <p>More activity is available in Finance.</p>
+        }
+      }
+      <h3>Bills due by this date</h3>
+      <ul>
+        @for (b of dueBills(); track b.id) {
+          <li>{{ b.supplier }} · {{ b.dueOn }} · {{ money(b.remainingCents) }}</li>
+        } @empty {
+          <li>No outstanding bills due.</li>
+        }
+      </ul>
+      <h3>Current customer balances</h3>
+      <ul>
+        @for (j of jobs(); track j.jobId) {
+          <li>{{ j.label }} · {{ money(j.outstandingCents ?? 0) }}</li>
+        } @empty {
+          <li>No outstanding contracts.</li>
+        }
+      </ul>
+      <a [routerLink]="['/hub/workspace', companyId(), 'finance']">Review contracts and receipts</a>
+    </section>
+    @if (data(); as d) {
+      <section class="panel">
+        <h2>Move money</h2>
+        <form (ngSubmit)="move()">
+          <label
+            >Movement
+            <select name="kind" [(ngModel)]="movement.kind">
+              <option value="transfer">Transfer between accounts</option>
+              <option value="funding">Owner funding</option>
+              <option value="withdrawal">Owner withdrawal</option>
+            </select></label
+          >
+          @if (movement.kind !== 'funding') {
+            <label
+              >From account
+              <select name="from" [(ngModel)]="movement.fromAccount" required>
+                <option value="">Choose</option>
+                @for (a of d.accounts; track a.id) {
+                  <option [value]="a.id">{{ a.name }}</option>
+                }
+              </select></label
+            >
+          }
+          @if (movement.kind !== 'withdrawal') {
+            <label
+              >To account
+              <select name="to" [(ngModel)]="movement.toAccount" required>
+                <option value="">Choose</option>
+                @for (a of d.accounts; track a.id) {
+                  <option [value]="a.id">{{ a.name }}</option>
+                }
+              </select></label
+            >
+          }
+          <label
+            >Amount in CAD <input name="moveAmount" [(ngModel)]="movement.amount" required
+          /></label>
+          <label
+            >Date <input type="date" name="moveDate" [(ngModel)]="movement.effectiveOn" required
+          /></label>
+          <label>Reason <input name="moveReason" [(ngModel)]="movement.note" required /></label>
+          <button [disabled]="busy()">Record movement</button>
+        </form>
+        <p>Transfers and owner movements do not change income or spending.</p>
+      </section>
+      <section class="panel">
+        <h2>Count physical cash</h2>
+        <form (ngSubmit)="recordCount()">
+          <label
+            >Cash account
+            <select name="countAccount" [(ngModel)]="count.accountId" required>
+              <option value="">Choose</option>
+              @for (a of d.accounts; track a.id) {
+                @if (a.kind === 'cash') {
+                  <option [value]="a.id">{{ a.name }}</option>
+                }
+              }
+            </select></label
+          >
+          <label
+            >Counted CAD <input name="countAmount" [(ngModel)]="count.amount" required
+          /></label>
+          <label
+            >Count date
+            <input type="date" name="countDate" [(ngModel)]="count.effectiveOn" required
+          /></label>
+          <label>Variance explanation <input name="countNote" [(ngModel)]="count.note" /></label>
+          <p>
+            Saving records any difference as a cash adjustment and closes that account through the
+            count date.
+          </p>
+          <button [disabled]="busy()">Save count and adjustment</button>
+        </form>
+        <ul>
+          @for (c of d.counts; track c.id) {
+            <li>
+              {{ accountName(c.accountId) }} · {{ c.countedOn }} · Expected
+              {{ money(c.expectedCents) }} · Counted {{ money(c.countedCents) }} · {{ c.note }}
+            </li>
+          }
+        </ul>
+      </section>
+      <section class="panel">
+        <h2>Split customer payment</h2>
+        <form (ngSubmit)="recordSplit()">
+          <label
+            >Contract
+            <select name="contract" [(ngModel)]="split.contractId" required>
+              <option value="">Choose</option>
+              @for (j of jobs(); track j.jobId) {
+                <option [value]="j.contractId">{{ j.label }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Payment date
+            <input type="date" name="splitDate" [(ngModel)]="split.effectiveOn" required
+          /></label>
+          @for (t of split.tenders; track $index) {
+            <fieldset>
+              <legend>Tender {{ $index + 1 }}</legend>
+              <label
+                >Account
+                <select [name]="'account' + $index" [(ngModel)]="t.accountId" required>
+                  <option value="">Choose</option>
+                  @for (a of d.accounts; track a.id) {
+                    <option [value]="a.id">{{ a.name }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >Method
+                <select [name]="'method' + $index" [(ngModel)]="t.method">
+                  <option value="cash">Cash</option>
+                  <option value="e-transfer">E-transfer</option>
+                  <option value="card">Card</option>
+                  <option value="cheque">Cheque</option>
+                  <option value="other">Other</option>
+                </select></label
+              >
+              <label
+                >CAD <input [name]="'amount' + $index" [(ngModel)]="t.amount" required
+              /></label>
+            </fieldset>
+          }
+          <button type="button" (click)="addTender()">Add tender</button>
+          <button [disabled]="busy()">Record split payment</button>
+        </form>
+      </section>
+      <details>
+        <summary>Movement history</summary>
+        <ul>
+          @for (m of d.movements; track m.id) {
+            <li>
+              {{ m.effectiveOn }} · {{ m.kind }} · {{ money(m.cents) }} · {{ m.note }}
+              @if (canReverse(m)) {
+                <button type="button" (click)="reversal.targetId = m.id">Correct movement</button>
+              }
+            </li>
+          }
+        </ul>
+        @if (reversal.targetId) {
+          <form (ngSubmit)="reverseMovement()">
+            <label
+              >Correction date
+              <input type="date" name="reverseDate" [(ngModel)]="reversal.effectiveOn" required
+            /></label>
+            <label>Reason <input name="reverseNote" [(ngModel)]="reversal.note" required /></label>
+            <button [disabled]="busy()">Reverse movement</button>
+            <button type="button" (click)="reversal.targetId = ''">Cancel</button>
+          </form>
+        }
+      </details>
+    }
+  }
+</main>

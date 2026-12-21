@@ -1,3 +1,4 @@
+import { paymentMethod } from './payment-method';
 import {
   BadRequestException,
   Body,
@@ -105,6 +106,10 @@ function change(value: unknown): ChangeInput {
     targetId: hasTarget ? uuid(b['targetId']) : null,
     accountId:
       kind === 'payment' || kind === 'refund' ? uuid(b['accountId']) : null,
+    method:
+      kind === 'payment' || kind === 'refund'
+        ? paymentMethod(b['method'])
+        : null,
     effectiveOn: date(b['effectiveOn']),
     note,
   };

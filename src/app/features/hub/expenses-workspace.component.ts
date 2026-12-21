@@ -103,7 +103,14 @@ export class ExpensesWorkspaceComponent {
   protected readonly filter = signal('open');
   protected categoryName = '';
   protected form = this.blank();
-  protected payment = { amount: '', accountId: '', effectiveOn: today(), note: '', targetId: '' };
+  protected payment = {
+    amount: '',
+    accountId: '',
+    method: '',
+    effectiveOn: today(),
+    note: '',
+    targetId: '',
+  };
   private blank() {
     return {
       categoryId: '',
@@ -113,6 +120,7 @@ export class ExpensesWorkspaceComponent {
       dueOn: today(),
       amount: '',
       accountId: '',
+      method: '',
       effectiveOn: today(),
       jobId: '',
       assetId: '',
@@ -284,6 +292,7 @@ export class ExpensesWorkspaceComponent {
         invoice: f.provider ? f.invoice : null,
         estimateCents: f.provider ? estimate : null,
         accountId: f.accountId || null,
+        method: f.accountId ? f.method : null,
         effectiveOn: f.accountId ? f.effectiveOn : null,
       },
       () => (this.form = this.blank()),
@@ -291,7 +300,14 @@ export class ExpensesWorkspaceComponent {
   }
   protected open(b: Bill) {
     this.selected.set(b);
-    this.payment = { amount: '', accountId: '', effectiveOn: today(), note: '', targetId: '' };
+    this.payment = {
+      amount: '',
+      accountId: '',
+      method: '',
+      effectiveOn: today(),
+      note: '',
+      targetId: '',
+    };
     this.error.set('');
     this.message.set('');
   }
@@ -308,6 +324,7 @@ export class ExpensesWorkspaceComponent {
       {
         billId: b.id,
         accountId: p.accountId,
+        method: p.method,
         cents: n,
         effectiveOn: p.effectiveOn,
         note: p.note || null,
@@ -316,6 +333,7 @@ export class ExpensesWorkspaceComponent {
         (this.payment = {
           amount: '',
           accountId: '',
+          method: '',
           effectiveOn: today(),
           note: '',
           targetId: '',
@@ -333,6 +351,7 @@ export class ExpensesWorkspaceComponent {
           (this.payment = {
             amount: '',
             accountId: '',
+            method: '',
             effectiveOn: today(),
             note: '',
             targetId: '',

@@ -6,6 +6,7 @@
     <a [routerLink]="['/hub/workspace', companyId(), 'jobs']">Workspace jobs</a>
     <a [routerLink]="['/hub/workspace', companyId(), 'inventory']">Inventory</a>
     <a [routerLink]="['/hub/workspace', companyId(), 'expenses']">Supplier bills and expenses</a>
+    <a [routerLink]="['/hub/workspace', companyId(), 'cash']">Daily cash and accounts</a>
     <a routerLink="/hub">Company hub</a>
   </header>
   <h1>Finance · Contracts and payments</h1>
@@ -188,6 +189,19 @@
                   @for (account of accounts(); track account.id) {
                     <option [value]="account.id">{{ account.name }}</option>
                   }
+                </select></label
+              >
+            }
+            @if (['payment', 'refund'].includes(form.kind)) {
+              <label
+                >Payment method
+                <select name="method" [(ngModel)]="form.method">
+                  <option value="">Unspecified</option>
+                  <option value="cash">Cash</option>
+                  <option value="e-transfer">E-transfer</option>
+                  <option value="card">Card</option>
+                  <option value="cheque">Cheque</option>
+                  <option value="other">Other</option>
                 </select></label
               >
             }

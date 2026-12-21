@@ -1,3 +1,4 @@
+import { assertCashOpen } from './cash-period';
 import {
   ConflictException,
   NotFoundException,
@@ -72,8 +73,8 @@ export async function expenseCommand(
           if (d['accountId']) {
             await account(c, company, d['accountId'], d['effectiveOn']);
             await c.query(
-              `INSERT INTO crm_finance.bill_settlements(company_id,id,bill_id,kind,cents,account_id,effective_on,actor_id)
-            VALUES($1,$2,$2,'payment',$3,$4,$5,$6)`,
+              `INSERT INTO crm_finance.bill_settlements(company_id,id,bill_id,kind,cents,account_id,effective_on,actor_id,method)
+            VALUES($1,$2,$2,'payment',$3,$4,$5,$6,$7)`,
               [
                 company,
                 cmd.id,
@@ -81,6 +82,7 @@ export async function expenseCommand(
                 d['accountId'],
                 d['effectiveOn'],
                 user,
+                d['method'] ?? null,
               ],
             );
           }
@@ -126,9 +128,15 @@ export async function expenseCommand(
               throw new ConflictException('Payment exceeds remaining balance.');
             await account(c, company, accountId, d['effectiveOn']);
           }
+          await assertCashOpen(
+            c,
+            company,
+            String(accountId),
+            String(d['effectiveOn']),
+          );
           await c.query(
-            `INSERT INTO crm_finance.bill_settlements(company_id,id,bill_id,kind,cents,account_id,target_id,effective_on,note,actor_id)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+            `INSERT INTO crm_finance.bill_settlements(company_id,id,bill_id,kind,cents,account_id,target_id,effective_on,note,actor_id,method)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
             [
               company,
               cmd.id,
@@ -140,6 +148,7 @@ export async function expenseCommand(
               d['effectiveOn'],
               d['note'],
               user,
+              d['method'] ?? null,
             ],
           );
         }
@@ -170,6 +179,7 @@ async function account(
   id: unknown,
   effective: unknown,
 ) {
+  await assertCashOpen(c, company, String(id), String(effective));
   const r = await c.query(
     'SELECT 1 FROM crm_finance.accounts WHERE company_id=$1 AND id=$2 AND opening_on <= $3::date',
     [company, id, effective],
@@ -193,7 +203,7 @@ export function expenseRegister(pool: Pool, scope: CompanyScope) {
       coalesce(s.history,'[]'::jsonb) AS history
       FROM crm_finance.bills b LEFT JOIN LATERAL (
         SELECT sum(CASE kind WHEN 'payment' THEN cents ELSE -cents END) AS paid,
-          jsonb_agg(jsonb_build_object('id',id,'kind',kind,'cents',cents::text,'accountId',account_id,'targetId',target_id,'effectiveOn',effective_on::text,'note',note) ORDER BY recorded_at,id) AS history
+          jsonb_agg(jsonb_build_object('id',id,'kind',kind,'cents',cents::text,'accountId',account_id,'targetId',target_id,'effectiveOn',effective_on::text,'note',note,'method',method) ORDER BY recorded_at,id) AS history
         FROM crm_finance.bill_settlements WHERE company_id=b.company_id AND bill_id=b.id
       ) s ON true WHERE b.company_id=$1 ORDER BY b.due_on,b.id`,
         [scope.companyId],

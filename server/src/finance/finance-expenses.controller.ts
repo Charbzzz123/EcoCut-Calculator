@@ -1,3 +1,4 @@
+import { paymentMethod } from './payment-method';
 import {
   BadRequestException,
   Body,
@@ -134,6 +135,9 @@ export class FinanceExpensesController {
           estimateCents,
           accountId,
           effectiveOn,
+          ...(accountId && paymentMethod(d['method'])
+            ? { method: paymentMethod(d['method']) }
+            : {}),
         },
       });
     }
@@ -147,6 +151,9 @@ export class FinanceExpensesController {
           cents: amount(d['cents'], 1),
           effectiveOn: effective(d['effectiveOn']),
           targetId: null,
+          ...(paymentMethod(d['method'])
+            ? { method: paymentMethod(d['method']) }
+            : {}),
           note: optional(d['note'], 1000),
         },
       });
