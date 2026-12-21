@@ -25,6 +25,7 @@ const baseClients: ClientSummary[] = [
     jobsCount: 2,
     relationshipStatus: 'customer',
     openOpportunityCount: 1,
+    toScheduleCount: 1,
     lastJobDate: '2026-03-04T12:00:00Z',
     nextJobDate: '2026-03-10T12:00:00Z',
   },
@@ -163,7 +164,7 @@ describe('ClientsFacade', () => {
     expect(facade.statsSnapshot().totalClients).toBe(3);
     expect(facade.statsSnapshot().totalJobs).toBe(4);
     expect(facade.statsSnapshot().openOpportunities).toBe(3);
-    expect(facade.statsSnapshot().toSchedule).toBe(0);
+    expect(facade.statsSnapshot().toSchedule).toBe(1);
     expect(facade.loadStateSnapshot()).toBe('ready');
     expect(facade.trackByClientId(0, baseClients[0])).toBe('alex@example.com');
     expect(facade.drawerVisible()).toBe(false);

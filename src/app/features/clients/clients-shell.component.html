@@ -42,11 +42,14 @@
       <p class="summary-card__label">Jobs logged</p>
       <p class="summary-card__value">{{ statsSnapshot().totalJobs }}</p>
     </article>
-    <article class="summary-card summary-card--open">
+    <article
+      class="summary-card"
+      [class.summary-card--open]="statsSnapshot().openOpportunities > 0"
+    >
       <p class="summary-card__label">Open opportunities</p>
       <p class="summary-card__value">{{ statsSnapshot().openOpportunities }}</p>
     </article>
-    <article class="summary-card summary-card--schedule">
+    <article class="summary-card" [class.summary-card--schedule]="statsSnapshot().toSchedule > 0">
       <p class="summary-card__label">To schedule</p>
       <p class="summary-card__value">{{ statsSnapshot().toSchedule }}</p>
     </article>

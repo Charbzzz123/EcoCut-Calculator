@@ -89,7 +89,7 @@
 
 .clients-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
 }
 
@@ -131,5 +131,17 @@
   .clients-shell {
     padding: 1rem;
     padding-bottom: 4.5rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .clients-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .clients-summary {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
