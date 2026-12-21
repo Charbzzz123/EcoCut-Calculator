@@ -59,23 +59,26 @@ export class ActionDialogService {
     doc.body.append(dialog);
     this.openDialog = dialog;
     return new Promise((resolve) => {
-      let result: string | null = null;
-      cancel.addEventListener('click', () => dialog.close());
-      form.addEventListener('submit', (event) => {
-        event.preventDefault();
-        result = note?.value.trim() ?? '';
+      let finished = false;
+      const finish = (result: string | null) => {
+        if (finished) return;
+        finished = true;
+        this.openDialog = null;
         dialog.close();
+        dialog.remove();
+        if (previous?.isConnected) previous.focus();
+        resolve(result);
+      };
+      cancel.addEventListener('click', () => finish(null));
+      dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        finish(null);
       });
-      dialog.addEventListener(
-        'close',
-        () => {
-          this.openDialog = null;
-          dialog.remove();
-          if (previous?.isConnected) previous.focus();
-          resolve(result);
-        },
-        { once: true },
-      );
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        finish(note?.value.trim() ?? '');
+      });
+      dialog.addEventListener('close', () => finish(null), { once: true });
       dialog.showModal();
       cancel.focus();
     });

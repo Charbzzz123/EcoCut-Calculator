@@ -80,11 +80,12 @@ test('planned shortcuts stay visible, and keyboard focus stays in the entry dial
   await expect(dialog.getByRole('button', { name: 'Close dialog' })).toBeFocused();
 
   await dialog.getByLabel('First name').fill('Draft');
-  page.once('dialog', (confirmation) => confirmation.dismiss());
   await page.keyboard.press('Escape');
+  const discard = page.getByRole('dialog', { name: 'Discard changes?' });
+  await discard.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog.getByLabel('First name')).toHaveValue('Draft');
-  page.once('dialog', (confirmation) => confirmation.accept());
   await page.keyboard.press('Escape');
+  await discard.getByRole('button', { name: 'Discard changes' }).click();
   await expect(dialog).toBeHidden();
   await expect(add).toBeFocused();
 });

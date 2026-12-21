@@ -287,18 +287,18 @@ test('an active run supports an early crew exit before the remaining crew ends i
   await expect(secondHistoryCard).toContainText('Run active since');
   await expect(historyCard.getByRole('button', { name: 'End job' })).toBeVisible();
 
-  page.on('dialog', async (dialog) => {
-    const note = dialog.message().includes('clock-out')
-      ? 'Left early through Playwright'
-      : 'Finished through Playwright';
-    await dialog.accept(dialog.type() === 'prompt' ? note : undefined);
-  });
   await secondHistoryCard.getByRole('button', { name: 'Clock out member' }).click();
+  const clockOut = page.getByRole('dialog', { name: 'Clock out crew member' });
+  await clockOut.getByLabel('Clock-out note (optional)').fill('Left early through Playwright');
+  await clockOut.getByRole('button', { name: 'Clock out', exact: true }).click();
   await expect(secondHistoryCard).toContainText('completed');
   await expect(secondHistoryCard).toContainText('Left early through Playwright');
   await expect(historyCard).toContainText('Run active since');
 
   await historyCard.getByRole('button', { name: 'End job' }).click();
+  const end = page.getByRole('dialog', { name: 'End job?' });
+  await end.getByLabel('Completion note (optional)').fill('Finished through Playwright');
+  await end.getByRole('button', { name: 'End job' }).click();
   await expect(historyCard).toContainText('completed');
   await expect(historyCard).toContainText('Clock-out note: Finished through Playwright');
   const history = await request.get(`${backendUrl}/employees/history`);
@@ -427,10 +427,10 @@ test('linked client history follows a job from in progress to finished', async (
   await clientPage.close();
 
   const activeHistoryCard = page.locator('.history-card').filter({ hasText: client.fullName });
-  page.on('dialog', async (dialog) => {
-    await dialog.accept(dialog.type() === 'prompt' ? 'Finished through Playwright' : undefined);
-  });
   await activeHistoryCard.getByRole('button', { name: 'End job' }).click();
+  const end = page.getByRole('dialog', { name: 'End job?' });
+  await end.getByLabel('Completion note (optional)').fill('Finished through Playwright');
+  await end.getByRole('button', { name: 'End job' }).click();
   await expect(activeHistoryCard).toContainText('completed');
 
   await expect.poll(async () => (await readEntry())?.execution?.status).toBe('completed');
