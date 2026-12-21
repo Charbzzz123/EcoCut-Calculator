@@ -5973,6 +5973,7 @@ test(
                 await read(ownerToken).query('limit=1&limit=2').expect(400);
                 await read(ownerToken, otherCompanyId).expect(200, {
                   records: [],
+                  total: 0,
                   nextCursor: null,
                 });
                 await read(ownerToken, otherCompanyId, sharedId).expect(404);
@@ -6080,7 +6081,7 @@ test(
                 await read(ownerToken, otherCompanyId)
                   .query({ q: 'Synthetic' })
                   .expect('Cache-Control', 'no-store')
-                  .expect(200, { records: [], nextCursor: null });
+                  .expect(200, { records: [], total: 0, nextCursor: null });
                 const filteredFirst = (
                   await search('client').query({ limit: 1 }).expect(200)
                 ).body;
@@ -6100,6 +6101,7 @@ test(
                 ).body;
                 assert.deepEqual(afterNonmatch, {
                   records: [lastMatch],
+                  total: 1,
                   nextCursor: null,
                 });
                 const matchContact = (
@@ -6359,6 +6361,9 @@ test(
             await workflow.test('scoped chat writes, replay, limits and held history', () =>
               require('./verify-postgres-chat-writes.cjs').verifyChatWrites({pool,admin,scope,otherCompanyId,app,ownerToken}),
             );
+            await workflow.test('client filters preserve totals, pagination and company scope',async()=>{
+              await require('./verify-client-filters.cjs').verifyClientFilters({app,scope,ownerToken,unknownToken,otherCompanyId});
+            });
             if (process.env.ECOGRAND_PG_BROWSER_BOOKING === '1') {
               await workflow.test(
                 'Client Book quota fallback, Calendar, crew restart, Chats and held campaigns',

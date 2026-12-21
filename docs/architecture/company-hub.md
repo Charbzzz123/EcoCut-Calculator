@@ -22,6 +22,10 @@ Run `npm run test:hub:e2e` for the isolated browser rehearsal and `.\scripts\loc
 
 The rehearsal covers synthetic sign-in, company switching with a late response, access requests, approval, revocation, rate limits, client history, local booking and crew assignment and completion. Live Entra redirects, hosted TLS, actual company provisioning and provider integrations remain deployment checks. Final isolation testing stays under PROD-3E.
 
+## Client Book filters
+
+The Client Book filters by relationship, open opportunities, To schedule and service or job type. Filters apply before pagination and the matching count covers the whole result. Service search matches any opportunity for the client. Open and To schedule filters can match different opportunities. Clear filters restores the full company directory.
+
 ## Company dashboard
 
 The owner opens the dashboard from the company card or workspace navigation. It shows current open opportunities, accepted jobs still to schedule and configured low-stock items from the selected company. Finance and Inventory links open the same company workspace. Loading and failure states keep counts hidden until the request succeeds. Financial estimates and unfinished metrics remain hidden.

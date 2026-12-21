@@ -24,6 +24,7 @@ async function verifyBrowserFinance({
           .SyntheticPostgresModule,
         require('../src/hub/company-hub.module').CompanyHubModule,
         require('../src/inventory/inventory.module').InventoryModule,
+        require('../src/entries/postgres-entries.module').PostgresEntriesModule,
         require('../src/finance/finance-contracts.module')
           .FinanceContractsModule,
       ],
@@ -80,6 +81,15 @@ async function verifyBrowserFinance({
     await page
       .locator('a[href="/hub/workspace/' + scope.companyId + '/clients"]')
       .click();
+    await page.getByLabel('Search clients').fill('Filterproof');
+    await page.getByLabel('Relationship',{exact:true}).selectOption('customer');
+    await page.getByLabel('To schedule').check();
+    await page.getByLabel('Service or job type').fill('mowing');
+    await page.getByRole('button',{name:'Apply filters'}).click();
+    await expect(page.getByText('1 matching clients')).toBeVisible();
+    await expect(page.getByText(/FilterCustomer Filterproof/)).toBeVisible();
+    await expect(page.getByText(/FilterLead Filterproof/)).toHaveCount(0);
+    await page.getByRole('button',{name:'Clear filters'}).click();
     await page.getByRole('link', { name: 'Finance' }).click();
     await page.getByRole('button', { name: 'Synthetic trim' }).click();
     await expect(

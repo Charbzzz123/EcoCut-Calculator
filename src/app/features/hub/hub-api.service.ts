@@ -48,6 +48,7 @@ export interface BookingState {
 export interface WorkspacePage {
   records: Record<string, unknown>[];
   nextCursor: string | null;
+  total?: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -106,7 +107,12 @@ export class HubApiService {
         '/revoke',
     );
   }
-  workspace(company: string, section: 'clients' | 'jobs' | 'crew' | 'runs', cursor?: string) {
+  workspace(
+    company: string,
+    section: 'clients' | 'jobs' | 'crew' | 'runs',
+    cursor?: string,
+    filters: Record<string, string> = {},
+  ) {
     const id = encodeURIComponent(company);
     const path =
       section === 'clients'
@@ -114,7 +120,9 @@ export class HubApiService {
         : section === 'jobs'
           ? '/entries/postgres/companies/' + id
           : '/employees/postgres/companies/' + id + (section === 'runs' ? '/history' : '/roster');
-    return this.get<WorkspacePage>(path + (cursor ? '?after=' + encodeURIComponent(cursor) : ''));
+    const query = new URLSearchParams(section === 'clients' ? filters : {});
+    if (cursor) query.set('after', cursor);
+    return this.get<WorkspacePage>(path + (query.size ? '?' + query.toString() : ''));
   }
   createLead(company: string, form: Record<string, string>, key: string) {
     return this.post(
