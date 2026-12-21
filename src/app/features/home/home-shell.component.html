@@ -11,35 +11,6 @@
     <app-quick-actions [actions]="quickActions()" (actionSelected)="onQuickAction($event)" />
   </article>
 
-  <details class="home-actions">
-    <summary>Sample dashboard figures</summary>
-    <p class="sample-caption">Illustrative hours, jobs and balances.</p>
-    <section class="weekly-hours" aria-label="Sample weekly hours">
-      <div class="weekly-hours__header">
-        <div>
-          <p class="weekly-hours__title">Sample weekly hours</p>
-        </div>
-      </div>
-      <ul class="weekly-hours__list">
-        @if (weeklyHours().length) {
-          @for (summary of weeklyHours(); track summary.id) {
-            <li class="weekly-hours__item">
-              <span class="weekly-hours__name">{{ summary.employee }}</span>
-              <span class="weekly-hours__role">{{ summary.role }}</span>
-              <span class="weekly-hours__hours">{{ summary.hours }}</span>
-              <span class="weekly-hours__amount">{{ summary.amount }}</span>
-            </li>
-          }
-        } @else {
-          <li class="weekly-hours__item weekly-hours__item--empty">
-            <span>Hours summary loading...</span>
-          </li>
-        }
-      </ul>
-    </section>
-    <app-hero-metrics [metrics]="heroMetrics()" />
-  </details>
-
   <div
     #addEntryDropdown
     class="cta-dropdown cta-dropdown--floating"

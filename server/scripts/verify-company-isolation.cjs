@@ -386,6 +386,12 @@ async function verifyCompanyIsolation({
         await page
           .getByRole('link', { name: 'Workspace', exact: true })
           .click();
+        await page.getByRole('link',{name:'Dashboard',exact:true}).click();
+        await expect(page.getByRole('heading',{name:'Company dashboard'})).toBeVisible();
+        await expect(page.getByText('Company: Other test company')).toBeVisible();
+        await expect(page.getByRole('link',{name:'Finance',exact:true})).toBeVisible();
+        await expect(page.getByRole('link',{name:'Inventory',exact:true})).toBeVisible();
+        await page.getByRole('link',{name:'Client Book',exact:true}).click();
         await page
           .getByLabel('Company', { exact: true })
           .selectOption(scope.companyId);
