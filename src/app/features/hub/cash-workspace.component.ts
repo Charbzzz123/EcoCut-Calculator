@@ -52,7 +52,7 @@ interface Cash {
   movements: Movement[];
   activity: Activity[];
   truncated: boolean;
-  totals: { receipts: string; spending: string };
+  totals: { receipts: string; spending: string; proceeds: string };
 }
 interface Job {
   jobId: string;

@@ -9,6 +9,7 @@ const target = join(
   'pilot-route-inventory.md',
 );
 const groups = {
+  'equipment-lifecycle.controller.ts': ['crm_inventory / crm_finance', 'Owner-scoped PostgreSQL', 'verify-equipment-lifecycle.cjs'],
   'finance-cash.controller.ts': ['crm_finance', 'Owner-scoped PostgreSQL', 'verify-finance-cash.cjs'],
   'finance-expenses.controller.ts': ['crm_finance', 'Owner-scoped PostgreSQL', 'verify-finance-expenses.cjs'],
   'inventory.controller.ts': ['crm_inventory', 'Owner-scoped PostgreSQL', 'verify-inventory.cjs'],

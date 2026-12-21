@@ -39,6 +39,7 @@
         >
         <button type="submit" [disabled]="busy()">Search</button>
       </form>
+      <a [routerLink]="['/hub/workspace', companyId(), 'equipment']">Service reminders</a>
       <button type="button" class="primary" (click)="editItem()">Add equipment</button>
       <ul class="record-list">
         @for (item of items().records; track item.id) {
@@ -50,6 +51,9 @@
             @if (item.acquiredOn) {
               <span>Time owned: {{ age(item.acquiredOn) }}</span>
             }
+            <a [routerLink]="['/hub/workspace', companyId(), 'equipment', item.id]"
+              >Service and costs</a
+            >
             <button type="button" (click)="editItem(item)">Edit equipment</button>
             <button type="button" [disabled]="busy()" (click)="viewHistory(item)">History</button>
           </li>

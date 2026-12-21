@@ -108,10 +108,11 @@ export function cashAccounts(pool: Pool, scope: CompanyScope, day: string) {
       )
     ).rows;
     const totals = (
-      await c.query<{ receipts: string; spending: string }>(
+      await c.query<{ receipts: string; spending: string; proceeds: string }>(
         `SELECT
    coalesce(sum(cents) FILTER(WHERE contract_id IS NOT NULL),0)::text AS receipts,
-   (-coalesce(sum(cents) FILTER(WHERE source IN ('supplier payment','supplier reversal')),0))::text AS spending
+   (-coalesce(sum(cents) FILTER(WHERE source IN ('supplier payment','supplier reversal')),0))::text AS spending,
+   coalesce(sum(cents) FILTER(WHERE source IN ('equipment sale receipt','equipment sale reversal')),0)::text AS proceeds
    FROM crm_finance.cash_ledger WHERE company_id=$1 AND effective_on=$2`,
         [scope.companyId, day],
       )

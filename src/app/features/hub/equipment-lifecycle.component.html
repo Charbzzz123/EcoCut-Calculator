@@ -1,0 +1,265 @@
+<main class="hub">
+  <header class="hub-header">
+    <a routerLink="/hub">Company hub</a>
+    <a [routerLink]="['/hub/workspace', company(), 'inventory']">Inventory</a>
+    <a [routerLink]="['/hub/workspace', company(), 'equipment']">Service reminders</a>
+    <a [routerLink]="['/hub/workspace', company(), 'expenses']">Expenses</a>
+  </header>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (message()) {
+    <p role="status">{{ message() }}</p>
+  }
+  @if (ready() && !itemId()) {
+    <h1>Service reminders</h1>
+    <p>Due within seven days or overdue. Sold and retired equipment is excluded.</p>
+    <ul>
+      @for (d of due(); track d.id) {
+        <li>
+          <a [routerLink]="['/hub/workspace', company(), 'equipment', d.id]"
+            >{{ d.name }} · {{ d.tag }}</a
+          >
+          · Due {{ d.nextDue }}
+        </li>
+      } @empty {
+        <li>No service due soon.</li>
+      }
+    </ul>
+  }
+  @if (data(); as d) {
+    <h1>{{ d.item.name }} · {{ d.item.tag }}</h1>
+    <p>
+      {{ d.item.status }} · Booked costs {{ money(totals().cost) }} · Cash paid
+      {{ money(totals().paid) }} · Sale proceeds received {{ money(totals().proceeds) }} · Net cash
+      cost {{ money(totals().paid - totals().proceeds) }}
+    </p>
+    <section class="panel">
+      <h2>Service and cost history</h2>
+      <ul>
+        @for (w of d.work; track w.id) {
+          <li>
+            {{ w.workedOn }} · {{ w.kind }} · {{ w.description }}
+            @if (w.reversalId) {
+              <span>Corrected · {{ w.reason }}</span>
+            }
+            @if (w.kind === 'repair' && !w.completedOn) {
+              <span>Open repair</span>
+            }
+            @if (w.completedOn) {
+              <span>Completed {{ w.completedOn }}</span>
+            }
+            @if (w.nextDue) {
+              <span>Next service {{ w.nextDue }}</span>
+            }
+            @if (w.downtimeStart) {
+              <span>Downtime {{ w.downtimeStart }} to {{ w.downtimeEnd || 'open' }}</span>
+            }
+            @if (w.cents) {
+              <span
+                >Expense {{ money(w.cents) }} · Paid {{ money(w.paidCents) }} ·
+                {{ w.supplier }}</span
+              >
+            }
+            @if (!w.reversalId && w.kind === 'repair' && !w.completedOn) {
+              <button type="button" (click)="chooseCorrection('complete-work', w.id)">
+                Complete repair
+              </button>
+            }
+            @if (!w.reversalId) {
+              <button type="button" (click)="chooseCorrection('reverse-work', w.id)">
+                Correct work
+              </button>
+            }
+          </li>
+        } @empty {
+          <li>No work recorded.</li>
+        }
+      </ul>
+      <form (ngSubmit)="saveWork()">
+        <h3>Record purchase or work</h3>
+        <label
+          >Type
+          <select name="workKind" [(ngModel)]="work.kind">
+            <option value="service">Service</option>
+            <option value="repair">Repair</option>
+            <option value="purchase">Purchase</option>
+          </select></label
+        >
+        <label
+          >Work date <input type="date" name="worked" [(ngModel)]="work.workedOn" required
+        /></label>
+        <label
+          >Description
+          <input name="description" [(ngModel)]="work.description" maxlength="500" required
+        /></label>
+        @if (work.kind === 'repair') {
+          <label
+            >Completed on <input type="date" name="completed" [(ngModel)]="work.completedOn"
+          /></label>
+        }
+        <label
+          >Next service due <input type="date" name="nextDue" [(ngModel)]="work.nextDue"
+        /></label>
+        <details>
+          <summary>Downtime</summary>
+          <label
+            >Start <input type="date" name="downStart" [(ngModel)]="work.downtimeStart"
+          /></label>
+          <label>End <input type="date" name="downEnd" [(ngModel)]="work.downtimeEnd" /></label>
+        </details>
+        <label
+          >Cost
+          <select name="cost" [(ngModel)]="work.cost">
+            <option value="none">Free or no expense</option>
+            <option value="existing">Link existing expense</option>
+            <option value="new">Create expense</option>
+          </select></label
+        >
+        @if (work.cost === 'existing') {
+          <label
+            >Expense
+            <select name="expense" [(ngModel)]="work.expenseId" required>
+              <option value="">Choose expense</option>
+              @for (e of expenses(); track e.id) {
+                <option [value]="e.id">
+                  {{ e.supplier }} · {{ e.description }} · {{ money(e.cents) }}
+                </option>
+              }
+            </select></label
+          >
+        }
+        @if (work.cost === 'new') {
+          <label
+            >Category
+            <select name="category" [(ngModel)]="work.categoryId" required>
+              <option value="">Choose category</option>
+              @for (c of categories(); track c.id) {
+                <option [value]="c.id">{{ c.name }}</option>
+              }
+            </select></label
+          >
+          <label>Supplier <input name="supplier" [(ngModel)]="work.supplier" required /></label>
+          <label>Amount CAD <input name="costAmount" [(ngModel)]="work.amount" required /></label>
+          <label>Due date <input type="date" name="due" [(ngModel)]="work.dueOn" required /></label>
+          <label
+            >Paid from
+            <select name="paidAccount" [(ngModel)]="work.accountId">
+              <option value="">Unpaid</option>
+              @for (a of accounts(); track a.id) {
+                <option [value]="a.id">{{ a.name }}</option>
+              }
+            </select></label
+          >
+          @if (work.accountId) {
+            <label
+              >Payment date
+              <input type="date" name="paidOn" [(ngModel)]="work.effectiveOn" required
+            /></label>
+          }
+        }
+        <button [disabled]="busy()">Save work</button>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Equipment sales</h2>
+      @for (s of d.sales; track s.id) {
+        <article>
+          <p>
+            {{ s.soldOn }} · {{ s.reference }} · Agreed {{ money(s.cents) }} · Received
+            {{ money(s.receivedCents) }}
+          </p>
+          @if (s.cancelId) {
+            <p>Sale canceled · {{ s.reason }}</p>
+          } @else {
+            <button type="button" (click)="receipt.saleId = s.id">Record receipt</button>
+            <button type="button" (click)="chooseCorrection('cancel-sale', '', s.id)">
+              Cancel sale
+            </button>
+          }
+          <ul>
+            @for (r of d.receipts; track r.id) {
+              @if (r.saleId === s.id) {
+                <li>
+                  {{ r.effectiveOn }} · {{ r.kind }} · {{ money(r.cents) }} {{ r.note }}
+                  @if (r.kind === 'receipt' && canReverseReceipt(d, r)) {
+                    <button type="button" (click)="chooseCorrection('reverse-receipt', r.id, s.id)">
+                      Reverse receipt
+                    </button>
+                  }
+                </li>
+              }
+            }
+          </ul>
+        </article>
+      }
+      @if (d.item.status !== 'sold' && d.item.tracking === 'individual') {
+        <form (ngSubmit)="saveSale()">
+          <h3>Record sale agreement</h3>
+          <label
+            >Sale date <input type="date" name="sold" [(ngModel)]="sale.soldOn" required
+          /></label>
+          <label>Agreed price CAD <input name="price" [(ngModel)]="sale.amount" required /></label>
+          <label>Reference <input name="saleRef" [(ngModel)]="sale.reference" required /></label>
+          <button [disabled]="busy()">Save sale</button>
+        </form>
+      }
+      @if (receipt.saleId) {
+        <form (ngSubmit)="saveReceipt()">
+          <h3>Receive sale proceeds</h3>
+          <label
+            >Amount CAD <input name="receiptAmount" [(ngModel)]="receipt.amount" required
+          /></label>
+          <label
+            >Account
+            <select name="receiptAccount" [(ngModel)]="receipt.accountId" required>
+              <option value="">Choose</option>
+              @for (a of accounts(); track a.id) {
+                <option [value]="a.id">{{ a.name }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Method
+            <select name="method" [(ngModel)]="receipt.method">
+              <option value="">Unspecified</option>
+              <option value="cash">Cash</option>
+              <option value="e-transfer">E-transfer</option>
+              <option value="card">Card</option>
+              <option value="cheque">Cheque</option>
+              <option value="other">Other</option>
+            </select></label
+          >
+          <label
+            >Received on
+            <input type="date" name="received" [(ngModel)]="receipt.effectiveOn" required
+          /></label>
+          <button [disabled]="busy()">Save receipt</button>
+          <button type="button" (click)="receipt.saleId = ''">Cancel</button>
+        </form>
+      }
+    </section>
+    @if (correction.kind && (correction.targetId || correction.saleId)) {
+      <section class="panel">
+        <h2>{{ correction.kind === 'complete-work' ? 'Complete repair' : 'Correct history' }}</h2>
+        <form (ngSubmit)="correct()">
+          <label
+            >{{ correction.kind === 'complete-work' ? 'Completed on' : 'Correction date' }}
+            <input type="date" name="correctionDate" [(ngModel)]="correction.effectiveOn" required
+          /></label>
+          @if (correction.kind !== 'complete-work') {
+            <label
+              >Reason <input name="correctionReason" [(ngModel)]="correction.reason" required
+            /></label>
+          }
+          <button [disabled]="busy()">
+            {{ correction.kind === 'complete-work' ? 'Complete repair' : 'Save correction' }}
+          </button>
+          <button type="button" (click)="correction.targetId = ''; correction.saleId = ''">
+            Cancel
+          </button>
+        </form>
+      </section>
+    }
+  }
+</main>

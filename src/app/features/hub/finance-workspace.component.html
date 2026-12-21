@@ -112,7 +112,9 @@
               @if (row.jobId) {
                 <button type="button" (click)="openJob(row.jobId)">Open contract</button>
               } @else {
-                <a [routerLink]="['/hub/workspace', companyId(), 'expenses']">Supplier expense</a>
+                <a [routerLink]="['/hub/workspace', companyId(), 'expenses']"
+                  >Expense or equipment activity</a
+                >
               }
             </li>
           } @empty {
