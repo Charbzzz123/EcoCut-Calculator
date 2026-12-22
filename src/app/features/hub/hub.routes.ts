@@ -1,6 +1,14 @@
 import type { Routes } from '@angular/router';
 
 export const hubRoutes: Routes = [
+  {
+    path: 'hub/workspace/:companyId/retention/:clientId',
+    loadComponent: () => import('./retention.component').then((m) => m.RetentionComponent),
+  },
+  {
+    path: 'hub/workspace/:companyId/retention',
+    loadComponent: () => import('./retention.component').then((m) => m.RetentionComponent),
+  },
   { path: '', pathMatch: 'full', redirectTo: 'hub' },
   {
     path: 'hub',

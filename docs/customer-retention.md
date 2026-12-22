@@ -51,3 +51,9 @@ Under **Company Settings → Reminders**, allow zero or more named seasons, star
 - Start with current company owners. Require explicit company permissions before enabling manager or employee assignments. Membership administration alone grants no client access. Keep notes out of operational logs. Review retention and restore handling before real data.
 - Count selected, remaining, attempted, reached, interested and booked separately. Show unique returning clients who completed work in both periods divided by prior-period clients with completed work. Show the dates, service, numerator and denominator. Keep independently booked customers distinct from list conversions.
 - Verify each story with fictional data, PostgreSQL and browser checks. Keep providers isolated. Final rehearsal includes two companies, concurrent edits, retries, revocation, restart, backup restore, keyboard and mobile use.
+
+## Local implementation evidence
+
+CRM-4–6 extend the synthetic PostgreSQL workspace through migration 043. Open Client Book, select a client and choose Contact preferences and callback. Open Reminders from the workspace for standalone tasks, seasons and previews. CRM-3 actions remain in Follow-ups. Changes retain actor, reason and revision history. Existing Communications suppressions remain authoritative.
+
+The disposable PostgreSQL rehearsal checks owner access, replay, stale revisions, restriction suppression and season saves. A Chromium journey saves, snoozes and completes a task through the API. The default SQLite workflow remains unchanged. Seasonal rounds and outcome recording remain queued for CRM-7. FIN-14 remains parked for the owner walkthrough.

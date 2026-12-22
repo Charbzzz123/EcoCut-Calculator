@@ -1,3 +1,4 @@
+import { RetentionController } from './retention.controller';
 import { CustomerRelationshipsController } from './customer-relationships.controller';
 import { FollowUpsController } from './follow-ups.controller';
 import { Module } from '@nestjs/common';
@@ -13,6 +14,7 @@ import { PostgresEntriesController } from './postgres-entries.controller';
   controllers: [
     PostgresEntriesController,
     FollowUpsController,
+    RetentionController,
     CustomerRelationshipsController,
     PostgresClientsController,
     PostgresCompanyCalendarController,
