@@ -15,20 +15,20 @@ const uuid =
 const clientId = /^[a-f0-9]{64}$/;
 const actor =
   "(SELECT user_id FROM crm_access.identities WHERE issuer=current_setting('crm.identity_issuer',true) AND subject=current_setting('crm.identity_subject',true))";
-interface Preferences {
+export interface Preferences {
   permission: string;
   doNotContact: boolean;
   callsOnly: boolean;
   emailOptOut: boolean;
   smsOptOut: boolean;
 }
-interface PreferenceRow {
+export interface PreferenceRow {
   revision: number;
   preferences: Preferences;
   reason: string;
   recordedAt?: Date;
 }
-interface ReminderRow {
+export interface ReminderRow {
   id: string;
   clientId: string | null;
   kind: string;
@@ -38,11 +38,11 @@ interface ReminderRow {
   notes: string;
   status: string;
 }
-interface SeasonRow {
+export interface SeasonRow {
   revision: number;
   seasons: { name: string; startOn: string }[];
 }
-interface PreviewRow {
+export interface PreviewRow {
   id: string;
   name: string;
   completed: string | null;
