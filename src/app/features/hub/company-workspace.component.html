@@ -176,6 +176,9 @@
             {{ selectedClient.data.address }} · {{ selectedClient.data.phone }} ·
             {{ selectedClient.data.email }}
           </p>
+          <a [routerLink]="['/hub/workspace', company()?.id, 'relationships', selectedClient.id]"
+            >Customer relationships</a
+          >
           <h4>Job history</h4>
           <ul>
             @for (job of selectedClient.data.history; track job.entryId) {

@@ -1,0 +1,170 @@
+<main class="relationships">
+  <header>
+    <a [routerLink]="['/hub/workspace', company(), 'clients']">Back to Client Book</a>
+    <h1>Customer relationships</h1>
+    <button type="button" (click)="reload()" [disabled]="busy()">Refresh</button>
+  </header>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (busy()) {
+    <p role="status">Loading…</p>
+  }
+  @if (data(); as d) {
+    <h2>{{ d.client.name }}</h2>
+    <p>{{ d.client.address }}</p>
+    <section>
+      <h3>Referrals</h3>
+      @if (d.referrer; as ref) {
+        <p>
+          Referred by
+          <a [routerLink]="['/hub/workspace', company(), 'relationships', ref.id]">{{
+            ref.name
+          }}</a>
+        </p>
+        <button type="button" [disabled]="busy()" (click)="change('clear-referrer')">
+          Remove referrer
+        </button>
+      } @else {
+        <p>No referrer recorded.</p>
+      }
+      <button type="button" [disabled]="busy()" (click)="startSearch('set-referrer')">
+        Set or correct referrer
+      </button>
+      <h4>Referred clients</h4>
+      <ul>
+        @for (client of d.referred; track client.id) {
+          <li>
+            <a [routerLink]="['/hub/workspace', company(), 'relationships', client.id]">{{
+              client.name
+            }}</a>
+          </li>
+        } @empty {
+          <li>No referred clients.</li>
+        }
+      </ul>
+    </section>
+    <section>
+      <h3>Household</h3>
+      @if (d.householdId) {
+        <p>Household membership active.</p>
+        <ul>
+          @for (member of d.members; track member.id) {
+            <li>
+              <a [routerLink]="['/hub/workspace', company(), 'relationships', member.id]">{{
+                member.name
+              }}</a>
+              @if (member.address) {
+                <button type="button" [disabled]="busy()" (click)="copyAddress(member)">
+                  Copy address
+                </button>
+              }
+            </li>
+          } @empty {
+            <li>No other household members.</li>
+          }
+        </ul>
+        <button type="button" [disabled]="busy()" (click)="change('leave-household')">
+          Remove from household
+        </button>
+      } @else {
+        <p>No household assigned.</p>
+      }
+      @if (!d.householdId) {
+        <button type="button" [disabled]="busy()" (click)="change('create-household')">
+          Create household
+        </button>
+      }
+      <button type="button" [disabled]="busy()" (click)="startSearch('join-household')">
+        Join another client’s household
+      </button>
+    </section>
+    @if (mode(); as selectedMode) {
+      <section>
+        <h3>
+          {{ selectedMode === 'set-referrer' ? 'Find a referrer' : 'Find a household member' }}
+        </h3>
+        <form (ngSubmit)="search()">
+          <label
+            >Client name or contact <input name="query" [(ngModel)]="query" minlength="2" required
+          /></label>
+          <button type="submit" [disabled]="busy() || query.trim().length < 2">Search</button>
+        </form>
+        <label
+          >Change note (optional) <textarea [(ngModel)]="note" maxlength="1000"></textarea>
+        </label>
+        @if (searched()) {
+          <ul>
+            @for (match of matches(); track match.id) {
+              <li>
+                {{ match.name }} · {{ match.address }}
+                <button type="button" [disabled]="busy()" (click)="change(selectedMode, match.id)">
+                  Select
+                </button>
+              </li>
+            } @empty {
+              <li>No matching clients.</li>
+            }
+          </ul>
+        }
+        <button type="button" (click)="cancelSearch()">Cancel search</button>
+      </section>
+    }
+    <section>
+      <h3>Change history</h3>
+      <ul>
+        @for (event of d.history; track event.revision) {
+          <li>
+            {{ event.kind }} · {{ event.clientName }} · {{ event.recordedAt }} · Owner
+            {{ event.actorId }}
+            <details>
+              <summary>Change details</summary>
+              @if (event.previous?.referrerId) {
+                <p>
+                  Previous referrer
+                  <a
+                    [routerLink]="[
+                      '/hub/workspace',
+                      company(),
+                      'relationships',
+                      event.previous?.referrerId,
+                    ]"
+                    >View client</a
+                  >
+                </p>
+              }
+              @if (event.next?.referrerId) {
+                <p>
+                  New referrer
+                  <a
+                    [routerLink]="[
+                      '/hub/workspace',
+                      company(),
+                      'relationships',
+                      event.next?.referrerId,
+                    ]"
+                    >View client</a
+                  >
+                </p>
+              }
+              @if (event.previous?.householdId) {
+                <p>Previous household assigned.</p>
+              }
+              @if (event.next?.householdId) {
+                <p>New household assigned.</p>
+              }
+            </details>
+            @if (event.note) {
+              <p>{{ event.note }}</p>
+            }
+          </li>
+        } @empty {
+          <li>No relationship changes yet.</li>
+        }
+      </ul>
+      @if (d.nextBefore) {
+        <button type="button" [disabled]="busy()" (click)="older()">Older history</button>
+      }
+    </section>
+  }
+</main>
