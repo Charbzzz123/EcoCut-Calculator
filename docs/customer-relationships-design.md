@@ -22,6 +22,8 @@ PROD-9 proposes a small company-scoped extension to Client Book. Each client kee
 | Use an ID from another company or a revoked membership   | Access is denied without revealing the other company’s records.                                                       |
 | Two owners edit the same membership                      | The stale change is rejected and the owner can reload. Retry of the same request adds no duplicate history.           |
 
-## Review before implementation
+## Owner decisions and implementation
 
-Confirm whether a client may belong to multiple households and whether referral chains need cycle detection. The initial proposal permits one referring client per recipient and rejects cycles. Confirm who may correct historical links and the retention period for relationship audit records. Implement migrations and UI only after these choices are settled. Existing client matching and duplicate detection remain unchanged.
+The owner approved one household and one referrer per client. Circular referrals are rejected. Company owners may correct or remove links, with the actor, time, previous value and new value recorded. Relationship history follows the existing CRM retention review described in [Retention and deletion choices](data-retention.md). Retention periods remain subject to the company privacy lead’s review.
+
+Migration 042 adds company-scoped links and an append-only change history. The owner workspace offers explicit address copying with confirmation. Client matching and independent contact details remain unchanged. No provider calls are made.
