@@ -1,0 +1,159 @@
+<main class="retention">
+  <header>
+    <a [routerLink]="['/hub/workspace', company(), 'clients']">Client Book</a>
+    <a [routerLink]="['/hub/workspace', company(), 'retention']">Reminders</a>
+    <h1>{{ client() ? 'Client contact preferences' : 'Reminders and returning customers' }}</h1>
+  </header>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+    <button (click)="refresh()">Refresh</button>
+  }
+  @if (busy()) {
+    <p role="status">Loading…</p>
+  }
+  @if (!client()) {
+    <a [routerLink]="['/hub/workspace', company(), 'follow-ups']">Opportunity follow-ups</a>
+  }
+  @if (client() && preference()) {
+    <form (ngSubmit)="savePreference()">
+      <label
+        ><input type="checkbox" name="stop" [(ngModel)]="draft.doNotContact" /> Do not
+        contact</label
+      >
+      <details>
+        <summary>More contact preferences</summary>
+        <label
+          ><input type="checkbox" name="calls" [(ngModel)]="draft.callsOnly" /> Do not call</label
+        >
+        <label
+          ><input type="checkbox" name="email" [(ngModel)]="draft.emailOptOut" /> Email
+          opt-out</label
+        >
+        <label
+          ><input type="checkbox" name="sms" [(ngModel)]="draft.smsOptOut" /> SMS opt-out</label
+        >
+        <label
+          >Contact permission
+          <select name="permission" [(ngModel)]="draft.permission">
+            <option value="unknown">Unknown</option>
+            <option value="granted">Granted</option>
+            <option value="denied">Denied</option>
+          </select>
+        </label>
+      </details>
+      <label
+        >Reason for change <input name="reason" [(ngModel)]="reason" maxlength="1000" required
+      /></label>
+      <label
+        ><input type="checkbox" name="confirm" [(ngModel)]="confirmed" /> Confirm preference change
+        or reinstatement</label
+      >
+      <button [disabled]="busy() || !confirmed || !reason.trim()">Save preferences</button>
+    </form>
+  }
+  @if (client() && history().length) {
+    <details>
+      <summary>Contact preference history</summary>
+      @for (event of history(); track event.revision) {
+        <article>{{ event.recordedAt }} · {{ event.actorId }} · {{ event.reason }}</article>
+      }
+    </details>
+  }
+  <section>
+    <h2>{{ client() ? 'Set a callback' : 'Add reminder' }}</h2>
+    <form (ngSubmit)="saveReminder()">
+      <label
+        >Title <input name="title" [(ngModel)]="reminder.title" required maxlength="200"
+      /></label>
+      <label>Due date <input type="date" name="due" [(ngModel)]="reminder.dueOn" required /></label>
+      @if (client()) {
+        @for (r of reminders(); track r.id) {
+          <article>
+            {{ r.title }} · {{ r.dueOn }} · {{ r.status }}
+            <button type="button" (click)="edit(r)">Edit callback</button>
+          </article>
+        }
+      }
+      @if (!client()) {
+        <details>
+          <summary>More</summary>
+          <label>Client ID <input name="clientId" [(ngModel)]="reminder.clientId" /></label>
+          <label
+            >Type
+            <select name="kind" [(ngModel)]="reminder.kind">
+              <option value="task">Task</option>
+              <option value="callback">Callback</option>
+            </select></label
+          >
+        </details>
+      }
+      <label
+        >Notes <textarea name="notes" [(ngModel)]="reminder.notes" maxlength="2000"></textarea>
+      </label>
+      <button [disabled]="busy()">{{ editing ? 'Save changes' : 'Save reminder' }}</button>
+    </form>
+  </section>
+  @if (!client()) {
+    <section>
+      <h2>Reminder list</h2>
+      @for (r of reminders(); track r.id) {
+        <article>
+          <strong>{{ r.title }}</strong> · {{ r.dueOn }} · {{ r.status }}
+          @if (r.status === 'pending') {
+            <button (click)="edit(r)">Edit or snooze</button
+            ><button (click)="complete(r)" [disabled]="busy()">Complete</button>
+          }
+        </article>
+      } @empty {
+        <p>No reminders.</p>
+      }
+    </section>
+    <section>
+      <h2>Seasons</h2>
+      <form (ngSubmit)="saveSeasons()">
+        @for (season of seasons; track $index) {
+          <label
+            >Season name <input [name]="'name' + $index" [(ngModel)]="season.name" required
+          /></label>
+          <label
+            >Start date
+            <input type="date" [name]="'start' + $index" [(ngModel)]="season.startOn" required
+          /></label>
+          <button type="button" (click)="seasons.splice($index, 1)">Remove</button>
+        }
+        <button type="button" (click)="addSeason()">Add season</button>
+        <button [disabled]="busy()">Save seasons</button>
+      </form>
+    </section>
+    <section>
+      <h2>Preview returning customers</h2>
+      <form (ngSubmit)="search()">
+        <label
+          >Completed from <input type="date" name="from" [(ngModel)]="filter.from" required
+        /></label>
+        <label>Through <input type="date" name="to" [(ngModel)]="filter.to" required /></label>
+        <label
+          >Service (optional) <input name="service" [(ngModel)]="filter.service" maxlength="100"
+        /></label>
+        <button [disabled]="busy()">Preview</button>
+      </form>
+      @if (preview(); as page) {
+        <p>
+          {{ page.total }} matching customers · {{ page.eligible }} eligible ·
+          {{ page.total - page.eligible }} excluded or needing review
+        </p>
+        @for (r of page.records; track r.id) {
+          <article>
+            <a [routerLink]="['/hub/workspace', company(), 'retention', r.id]">{{ r.name }}</a> ·
+            {{ r.completed }} · {{ r.reason }}
+          </article>
+        } @empty {
+          <p>No completed work in this period.</p>
+        }
+        @if (page.nextCursor) {
+          <button (click)="search(true)">More results</button>
+        }
+      }
+    </section>
+  }
+</main>

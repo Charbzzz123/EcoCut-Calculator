@@ -30,6 +30,7 @@
         >
       }
       <a [routerLink]="['/hub/workspace', active.id, 'follow-ups']">Follow-ups</a>
+      <a [routerLink]="['/hub/workspace', active.id, 'retention']">Reminders</a>
       <a [routerLink]="['/hub/workspace', active.id, 'finance']">Finance</a>
       <a [routerLink]="['/hub/workspace', active.id, 'inventory']">Inventory</a>
     </nav>
@@ -178,6 +179,9 @@
           </p>
           <a [routerLink]="['/hub/workspace', company()?.id, 'relationships', selectedClient.id]"
             >Customer relationships</a
+          >
+          <a [routerLink]="['/hub/workspace', company()?.id, 'retention', selectedClient.id]"
+            >Contact preferences and callback</a
           >
           <h4>Job history</h4>
           <ul>
