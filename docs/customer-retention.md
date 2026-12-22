@@ -1,0 +1,53 @@
+# Returning customers and reminders
+
+Planned work for the company hub. Follow the [implementation queue](work-tracker.md#returning-customers-and-reminders). The first goal is to work through last year's customers without missing a promised call or calling someone twice.
+
+## One client, three different questions
+
+- **Who are they?** Keep the existing Customer, Lead and Inactive labels. They come from opportunities. A former customer can still show Customer after several quiet years.
+- **Should we reach out?** Give the client record one visible **Do not contact** switch for proactive outreach in this company. Under More, record a calls-only restriction when that is exactly what the person asked for. Preserve existing email and SMS opt-outs. A clear switch alone never establishes permission.
+- **What happens next?** Record a result for this round or set a dated reminder with a note. A date, missed call or seasonal decline never changes the client's permanent preference.
+
+A season is an optional reminder schedule. Anyone can call in, request a quote or book work at any time. An incoming call, new booking or new year never clears a restriction. No automated calls, messages, bookings or deletions.
+
+## A morning in the callback list
+
+Open **Reminders → Seasonal callbacks → Spring 2027**. Choose **All previous customers** or narrow to a service and completion period. Preview the counts and exclusions, then start the list. For example, of 100 past clients, 12 already booked, 5 opted out and 3 have a callback pending. That leaves 80 to call when these groups do not overlap.
+
+Each card shows the client, phone, last completed service and date, prior price if available, current work and latest note. Save a result to advance. Keep the previous card available for correction. A saved result leaves the current work list immediately and remains in history.
+
+| What happened          | What the app does                                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Interested             | Link an existing matching opportunity or offer a prefilled new one. Confirm before saving. Keep last year's completed job intact.                                         |
+| Book now               | Open the existing booking flow. Count a booking only after it succeeds. A cancelled form leaves the call available.                                                       |
+| Call Friday after 3    | Pick a date, optional time and note. Show one callback when due and pause overlapping outreach until resolved.                                                            |
+| No answer or voicemail | Record the attempt. Offer a retry in three days. After three retries move to review. Both defaults are editable. Attempts never count as reached.                         |
+| Skip this season       | Close this round for that service. Include the client again in the next matching round if still eligible. Offer a specific future date if requested.                      |
+| Wrong number           | Set aside for correction. Keep the client and service history.                                                                                                            |
+| Do not contact         | Confirm the scope, stop pending outreach across lists immediately and record who changed it and when. Reinstatement requires an explicit authorized action with a reason. |
+
+If a customer declines all work this season, offer **Skip all services this season**. A decline on one quote alone is insufficient to infer this. For year-round companies use a named round or a date, with no season setup required.
+
+## Building a reliable list
+
+1. Start with previous customers with confirmed completed work. Offer last calendar year, custom dates, service, area, relationship and last interaction filters. Leads and accepted work without completion are separate choices. Use the completed run date for the selected service. Send missing or ambiguous dates to review. A calendar date or entry creation date cannot prove completion.
+2. Preview all matching records across pages. Show the number selected, excluded and needing review, with one primary reason per person and other reasons available. Save reusable filters. Freeze the initial selection when starting, with an explicit refresh to add new matches.
+3. Check current restrictions first, then existing work, callbacks, previous results and duplicate records. Hold missing, disputed or shared phone numbers for review when a duplicate call or restriction is possible. Keep household members independent. Treat unknown contact permission as needing review before outreach.
+4. Recheck on opening a card and saving a result, including after another operator makes a change. One pending call per company, client and purpose across overlapping lists. Combine related services on one card without losing separate outcomes. An existing open quote goes to follow-ups. An accepted job goes to scheduling or booked work. Unrelated services remain eligible.
+5. If a matching booking arrives independently, remove that call and show why. A cancellation goes to review before any retry. A new restriction takes precedence over every retry, saved list and callback. Preserve unrelated internal tasks. Check restrictions again on reinstatement before offering paused items for review.
+
+## Everyday reminders and settings
+
+**Add reminder** from the hub or a client record needs only a title and due date. Offer Today, Tomorrow, Next week and Pick date. Optional time, client, notes, category, assignee and repetition belong under More. Allow personal work tasks without a client. Client callbacks use the same contact checks everywhere. Bulk creation previews the selection and creates one independently completable reminder per client.
+
+Show Today, Overdue, Upcoming, Seasonal callbacks, Review and Completed. Allow snooze, complete, correct and stop future repeats while preserving history. Support daily, weekly, monthly, yearly and custom intervals. Count a missed recurring task once until handled. Use company-local dates including daylight saving changes.
+
+Under **Company Settings → Reminders**, allow zero or more named seasons, start dates, advance notice, retry rules and an adjustable inactivity review starting at 12 months. Suggest a review after the last completed service or recorded two-way contact, whichever is later. Unanswered attempts and edits do not reset the clock. Flag missing history separately. This review never changes the relationship, grants permission or controls data deletion.
+
+## Fit with the existing app
+
+- Extend the [company hub](architecture/company-hub.md#client-follow-ups) and PostgreSQL Client Book. Keep CRM-3's single next action per opportunity. Display linked actions once and update them through CRM-3. Store independent reminders separately so a callback never requires a fake opportunity. Keep the default SQLite app unchanged.
+- Add company-scoped preferences, saved lists, round membership, reminders and a history of outcomes through reviewed migrations. Use the existing owner transaction, database row security, company-qualified links, revision checks and retry IDs. Save each result and its next action together. Retried bulk requests must never duplicate calls.
+- Start with current company owners. Require explicit company permissions before enabling manager or employee assignments. Membership administration alone grants no client access. Keep notes out of operational logs. Review retention and restore handling before real data.
+- Count selected, remaining, attempted, reached, interested and booked separately. Show unique returning clients who completed work in both periods divided by prior-period clients with completed work. Show the dates, service, numerator and denominator. Keep independently booked customers distinct from list conversions.
+- Verify each story with fictional data, PostgreSQL and browser checks. Keep providers isolated. Final rehearsal includes two companies, concurrent edits, retries, revocation, restart, backup restore, keyboard and mobile use.
