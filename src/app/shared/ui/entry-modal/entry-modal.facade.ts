@@ -234,6 +234,7 @@ export abstract class EntryModalFacade implements OnDestroy {
   private verifiedAddressValue: string | null = null;
   private manuallyAcceptedAddressValue: string | null = null;
   private addressInputFocused = false;
+  private addressBlurTimer: ReturnType<typeof setTimeout> | null = null;
   private addressSuggestionsSuppressed = false;
   private addressSessionToken: string = this.generateSessionToken();
   private readonly addressSuggestionCache = new Map<string, AddressSuggestResponse>();
@@ -433,6 +434,8 @@ export abstract class EntryModalFacade implements OnDestroy {
   }
 
   protected handleAddressFocus(): void {
+    if (this.addressBlurTimer !== null) clearTimeout(this.addressBlurTimer);
+    this.addressBlurTimer = null;
     this.addressInputFocused = true;
     if (this.addressSuggestionsSuppressed) {
       return;
@@ -444,7 +447,9 @@ export abstract class EntryModalFacade implements OnDestroy {
   }
 
   protected handleAddressBlur(): void {
-    setTimeout(() => {
+    if (this.addressBlurTimer !== null) clearTimeout(this.addressBlurTimer);
+    this.addressBlurTimer = setTimeout(() => {
+      this.addressBlurTimer = null;
       this.addressInputFocused = false;
       this.showAddressSuggestions.set(false);
     }, 120);
@@ -1326,6 +1331,7 @@ export abstract class EntryModalFacade implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.addressBlurTimer !== null) clearTimeout(this.addressBlurTimer);
     this.clearModalCloseTimer();
     this.formChangesSub.unsubscribe();
     this.addressLookupSub.unsubscribe();
