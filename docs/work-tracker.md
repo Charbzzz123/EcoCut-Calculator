@@ -1,6 +1,8 @@
 # Work tracker
 
-**Next engineering task — BRAND-1.** Repository rename remains gated on a stable hub and PROD-8. FIN-14 remains open for the owner pilot walkthrough when the owner is available. Continue independent work meanwhile. Hosted and staging checks remain before a real-data pilot.
+**Next engineering task — CRM-4.** Start the [returning customer queue](#returning-customers-and-reminders). BRAND-1 still waits for the stable hub and PROD-8.
+
+**Parked — FIN-14 owner walkthrough.** Resume when Charbel is available. Keep the desktop and mobile acceptance check open before the final PROD-5 candidate. See the FIN-14 row below.
 
 [Completed work and local evidence](history/0003-work-tracker-2026-12-16.md) · [Earlier PostgreSQL progress](history/0002-prod-4e-progress-2026-12-10.md) · [Roadmap](production-roadmap.md) · [Release checklist](release-checklist.md)
 
@@ -64,6 +66,23 @@ Start FIN-10 with fictional data alongside 4E. Build each following task through
 | INV-2 | INV-1, FIN-12, FIN-13 | Passed locally. [Equipment lifecycle](finance-and-equipment.md#postgresql-equipment-lifecycle) covers linked costs, service, downtime, sales, receipts and corrections. Link purchases and repairs to one cost each. Log free service, simple next-service dates and downtime. Retirement stops reminders. Sales track agreed price and later receipts separately. Verify correction history. |
 | INV-3 | INV-2 | Passed locally. [Stock movements](finance-and-equipment.md#postgresql-stock-movements) cover PostgreSQL and browser rehearsal. Record opening quantities, receipts, use, returns and explained adjustments by item and unit. Block duplicate or concurrent over-issue. Show low stock. Link usage to a job or repair without repeating the purchase. |
 | FIN-14 | FIN-13, INV-2, INV-3, PROD-3E | Deferred until owner availability. Run the [owner pilot acceptance example](finance-and-equipment.md#owner-pilot-acceptance-example) through desktop and mobile browsers backed by PostgreSQL. Verify denied access, retries, restart and restored balances. Feed evidence into PROD-7 and PROD-7B before PROD-8. Repeat company isolation on all new routes and links. |
+
+## Returning customers and reminders
+
+[Plan and call examples](customer-retention.md). These are planned stories. Complete each row and its tests before the next. Keep staging and release gates independent.
+
+| ID | Story | Acceptance check |
+| --- | --- | --- |
+| CRM-4 | As an owner I can stop outreach from a client record. | Confirm and audit restrictions and reinstatement. Respect channel opt-outs and company boundaries. Incoming bookings remain possible. |
+| CRM-5 | I can set one callback with a date and note or a standalone reminder. | Snooze and complete from the hub. A linked CRM-3 action appears once. A new restriction suppresses a pending call. |
+| CRM-6 | I can configure seasons and preview returning customers. | Match actual completions by date and service across pages. Show exclusion reasons and handle year-round operation. |
+| CRM-7 | I can work through a seasonal list and record outcomes. | Save, advance and resume. Test retry limits, next season, correction and simultaneous edits without losing history. |
+| CRM-8 | I can turn interest into repeat work without duplicate calls. | Reuse opportunities and booking. Verify inbound bookings, cancellation, overlapping lists, shared phones and unrelated services. |
+| CRM-9 | I can create bulk and recurring reminders. | Preview filtered selections, retry without duplicates, edit future repeats and enforce authorized assignment. |
+| CRM-10 | I can see due tasks and inactive clients on the dashboard. | Verify company-specific thresholds, default 12 months, disabled reviews, date boundaries and counts across pages. |
+| CRM-11 | I can measure returning customers and callback progress. | Reconcile unique clients and completed work across two periods. Separate attempts, contacts and independent bookings. |
+| CRM-12 | I can trust the full workflow after restart and recovery. | Rehearse restrictions, company isolation, revocation, concurrency, restore and mobile flows. Rerun Client Book, CRM-3 and booking regressions. |
+
 
 ## In Progress / Backlog
 
