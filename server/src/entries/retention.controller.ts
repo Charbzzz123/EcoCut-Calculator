@@ -1,4 +1,10 @@
 import {
+  startRound,
+  listRounds,
+  readRound,
+  recordOutcome,
+} from './postgres-callback-rounds';
+import {
   BadRequestException,
   Body,
   Controller,
@@ -132,5 +138,47 @@ export class RetentionController {
       service ?? null,
       after ?? null,
     );
+  }
+  @Get('rounds')
+  @Header('Cache-Control', 'no-store')
+  async rounds(
+    @Headers('authorization') auth: string | undefined,
+    @Param('companyId', ParseUUIDPipe) company: string,
+  ) {
+    const c = await this.context(auth, company);
+    return listRounds(c.pool, c.scope);
+  }
+  @Post('rounds/:id')
+  @HttpCode(200)
+  async start(
+    @Headers('authorization') auth: string | undefined,
+    @Param('companyId', ParseUUIDPipe) company: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const c = await this.context(auth, company);
+    return startRound(c.pool, c.scope, id, body);
+  }
+  @Get('rounds/:id')
+  @Header('Cache-Control', 'no-store')
+  async round(
+    @Headers('authorization') auth: string | undefined,
+    @Param('companyId', ParseUUIDPipe) company: string,
+    @Param('id') id: string,
+  ) {
+    const c = await this.context(auth, company);
+    return readRound(c.pool, c.scope, id);
+  }
+  @Post('rounds/:id/clients/:clientId')
+  @HttpCode(200)
+  async outcome(
+    @Headers('authorization') auth: string | undefined,
+    @Param('companyId', ParseUUIDPipe) company: string,
+    @Param('id') id: string,
+    @Param('clientId') client: string,
+    @Body() body: unknown,
+  ) {
+    const c = await this.context(auth, company);
+    return recordOutcome(c.pool, c.scope, id, client, body);
   }
 }

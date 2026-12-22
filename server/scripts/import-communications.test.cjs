@@ -859,6 +859,7 @@ test(
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '041_opportunity_follow_ups.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '042_customer_relationships.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '043_customer_retention.sql'), 'utf8'));
+      await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '044_callback_rounds.sql'), 'utf8'));
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -6448,6 +6449,9 @@ test(
             });
             await workflow.test('retention preferences, reminders and seasons enforce scope',async()=>{
               await require('./verify-retention.cjs').verifyRetention({app,scope,otherCompanyId,ownerToken,unknownToken});
+            });
+            await workflow.test('seasonal callbacks preserve scoped outcomes',async()=>{
+              await require('./verify-callback-rounds.cjs').verifyCallbackRounds({app,admin,scope,otherCompanyId,ownerToken,unknownToken});
             });
             if(process.env.ECOGRAND_PG_BROWSER_BOOKING==='1') {
               await workflow.test('retention browser uses scoped PostgreSQL',async()=>{

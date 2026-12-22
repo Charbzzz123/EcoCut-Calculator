@@ -1,0 +1,130 @@
+<main class="retention">
+  <header>
+    <a [routerLink]="['/hub/workspace', company(), 'retention']">Reminders</a>
+    <h1>Seasonal callbacks</h1>
+  </header>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+    <button (click)="refresh()">Refresh</button>
+  }
+  @if (busy()) {
+    <p role="status">Loading…</p>
+  }
+  @if (detail(); as round) {
+    <button (click)="back()">All rounds</button>
+    <section>
+      <h2>{{ round.name }}</h2>
+      @if (selected(); as member) {
+        <h3>{{ member.name }}</h3>
+        <p>Last completion in period {{ member.completed }}</p>
+        <a [routerLink]="['/hub/workspace', company(), 'retention', member.client_id]"
+          >Contact preferences</a
+        >
+        <form (ngSubmit)="save()">
+          <label
+            >Outcome
+            <select name="outcome" [(ngModel)]="outcome">
+              <option value="no-answer">No answer or voicemail</option>
+              <option value="interested">Interested</option>
+              <option value="book-later">Call later</option>
+              <option value="skip-season">Skip this service this season</option>
+              <option value="skip-all">Skip all services this season</option>
+              <option value="wrong-number">Wrong number</option>
+              <option value="do-not-contact">Do not contact</option>
+              <option value="review">Set aside for review</option>
+            </select>
+          </label>
+          @if (outcome === 'do-not-contact') {
+            <label
+              ><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" required /> Confirm
+              stopping proactive contact for this company</label
+            >
+          }
+          @if (outcome === 'no-answer' || outcome === 'book-later') {
+            <label
+              >Next callback <input type="date" name="next" [(ngModel)]="nextOn" required
+            /></label>
+          }
+          <label
+            >Note <textarea name="note" [(ngModel)]="note" maxlength="1000" required></textarea>
+          </label>
+          <button [disabled]="busy()">Save outcome</button>
+        </form>
+      } @else {
+        <p>No eligible unhandled cards remain.</p>
+      }
+      <details>
+        <summary>Cards and recorded outcomes</summary>
+        @for (m of round.members; track m.client_id) {
+          <article>
+            {{ m.name }} · {{ m.outcome || m.reason }}
+            @if (m.history.length) {
+              <details>
+                <summary>Outcome history</summary>
+                @for (event of m.history; track event.revision) {
+                  <p>
+                    {{ event.outcome }} · {{ event.note }} · {{ event.recordedAt }} ·
+                    {{ event.actorId }}
+                  </p>
+                }
+              </details>
+            }
+            @if (m.reason === 'eligible') {
+              <button (click)="choose(m, !!m.outcome)">Open or correct</button>
+            }
+          </article>
+        }
+      </details>
+    </section>
+  } @else {
+    <section>
+      <h2>Start a round</h2>
+      <form (ngSubmit)="start()">
+        <label
+          >Round name <input name="name" [(ngModel)]="draft.name" required maxlength="100"
+        /></label>
+        <label
+          >Completed from <input type="date" name="from" [(ngModel)]="draft.from" required
+        /></label>
+        <label>Through <input type="date" name="to" [(ngModel)]="draft.to" required /></label>
+        <label
+          >Service (optional) <input name="service" [(ngModel)]="draft.service" maxlength="100"
+        /></label>
+        <details>
+          <summary>Retry settings</summary>
+          <label
+            >Days before retry
+            <input
+              type="number"
+              name="retryDays"
+              [(ngModel)]="draft.retryDays"
+              min="1"
+              max="90"
+              required
+          /></label>
+          <label
+            >Maximum retries
+            <input
+              type="number"
+              name="maxRetries"
+              [(ngModel)]="draft.maxRetries"
+              min="0"
+              max="20"
+              required
+          /></label>
+        </details>
+        <button [disabled]="busy()">Start and freeze selection</button>
+      </form>
+    </section>
+    <section>
+      <h2>Saved rounds</h2>
+      @for (r of rounds(); track r.id) {
+        <article>
+          <button (click)="open(r.id)">{{ r.name }}</button> · {{ r.total }} selected
+        </article>
+      } @empty {
+        <p>No rounds yet.</p>
+      }
+    </section>
+  }
+</main>
