@@ -1,3 +1,4 @@
+import { ActionDialogService } from '@shared/ui/action-dialog.service.js';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
@@ -865,8 +866,8 @@ describe('ManageEmployeesShellComponent', () => {
     expect(facade.startHistoryEdit).toHaveBeenCalledWith('history-2');
   });
 
-  it('forwards history deletion when confirmed', () => {
-    const confirmSpy = vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+  it('forwards history deletion when confirmed', async () => {
+    const confirmSpy = vi.spyOn(ActionDialogService.prototype, 'confirm').mockResolvedValue(true);
     facade.setViewModel({
       loadState: 'ready',
       roster: [activeRecord],
@@ -889,7 +890,7 @@ describe('ManageEmployeesShellComponent', () => {
     deleteButton.click();
 
     expect(confirmSpy).toHaveBeenCalled();
-    expect(facade.removeHistoryEntry).toHaveBeenCalledWith('history-2');
+    await vi.waitFor(() => expect(facade.removeHistoryEntry).toHaveBeenCalledWith('history-2'));
     confirmSpy.mockRestore();
   });
 
@@ -975,9 +976,14 @@ describe('ManageEmployeesShellComponent', () => {
       handleEmployeeCardKeydown: (event: KeyboardEvent, employeeId: string) => void;
       resolveHoursLinkedJob: (entry: EmployeeHoursRecord) => EmployeeLoggedJobOption | null;
       isLinkedHoursEntry: (entry: EmployeeHoursRecord) => boolean;
-      setWorkspaceFocus: (focus: 'roster' | 'clock' | 'profile' | 'hours' | 'history' | 'readiness') => void;
+      setWorkspaceFocus: (
+        focus: 'roster' | 'clock' | 'profile' | 'hours' | 'history' | 'readiness',
+      ) => void;
       expandedEmployeeId: { set: (value: string | null) => void; (): string | null };
-      inlinePanel: { set: (value: 'profile' | 'hours' | 'history' | null) => void; (): string | null };
+      inlinePanel: {
+        set: (value: 'profile' | 'hours' | 'history' | null) => void;
+        (): string | null;
+      };
     };
 
     facade.setViewModel({
@@ -991,7 +997,7 @@ describe('ManageEmployeesShellComponent', () => {
     expect(component.rosterSnapshot()).toHaveLength(1);
     expect(component.filteredRosterSnapshot()).toHaveLength(1);
 
-    const confirmSpy = vi.spyOn(globalThis, 'confirm').mockReturnValue(false);
+    const confirmSpy = vi.spyOn(ActionDialogService.prototype, 'confirm').mockResolvedValue(false);
     component.removeHistoryEntry('history-2');
     expect(facade.removeHistoryEntry).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
@@ -1006,7 +1012,9 @@ describe('ManageEmployeesShellComponent', () => {
 
     const inlineTarget = document.createElement('div');
     inlineTarget.className = 'employee-inline-panel';
-    component.toggleEmployeeExpansion(activeRecord.id, { target: inlineTarget } as unknown as Event);
+    component.toggleEmployeeExpansion(activeRecord.id, {
+      target: inlineTarget,
+    } as unknown as Event);
     expect(component.expandedEmployeeId()).toBeNull();
 
     component.expandedEmployeeId.set(activeRecord.id);
@@ -1025,7 +1033,10 @@ describe('ManageEmployeesShellComponent', () => {
     expect(component.expandedEmployeeId()).toBeNull();
 
     const noJobLink = component.resolveHoursLinkedJob({ ...manualHoursEntry, jobEntryId: null });
-    const missingJobLink = component.resolveHoursLinkedJob({ ...hoursEntry, jobEntryId: 'missing' });
+    const missingJobLink = component.resolveHoursLinkedJob({
+      ...hoursEntry,
+      jobEntryId: 'missing',
+    });
     const foundJobLink = component.resolveHoursLinkedJob(hoursEntry);
     expect(noJobLink).toBeNull();
     expect(missingJobLink).toBeNull();
@@ -1038,7 +1049,9 @@ describe('ManageEmployeesShellComponent', () => {
     const fixture = TestBed.createComponent(ManageEmployeesShellComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance as unknown as {
-      setWorkspaceFocus: (focus: 'roster' | 'clock' | 'profile' | 'hours' | 'history' | 'readiness') => void;
+      setWorkspaceFocus: (
+        focus: 'roster' | 'clock' | 'profile' | 'hours' | 'history' | 'readiness',
+      ) => void;
     };
     const scrollIntoView = vi.fn();
     const section = document.createElement('section');

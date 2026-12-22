@@ -143,6 +143,7 @@ async function verifyBrowserBooking(fixture) {
     await dialog.getByLabel('First name').fill('Robin');
     await dialog.getByLabel('Last name').fill('Rehearsalwood');
     await verifyQuota(page, dialog, provider);
+    await dialog.locator('app-address-autocomplete-field input').focus();
     await button(dialog, /Use this address as entered/).click();
     await dialog.getByLabel('Phone number').fill('5145550168');
     await dialog

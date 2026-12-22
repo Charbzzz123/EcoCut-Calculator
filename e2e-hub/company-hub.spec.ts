@@ -103,8 +103,11 @@ test('access requests and manager decisions show current state', async ({ page }
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('button', { name: 'Request access' }).click();
   await expect(page.getByText('Access request pending')).toBeVisible();
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Approve' }).click();
+  await page
+    .getByRole('dialog', { name: 'Grant owner access?' })
+    .getByRole('button', { name: 'Grant access' })
+    .click();
   await expect(page.getByRole('link', { name: 'Open workspace' })).toBeVisible();
 });
 

@@ -1,3 +1,4 @@
+import { ActionDialogService } from '@shared/ui/action-dialog.service.js';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -54,6 +55,7 @@ export class StartNextJobShellComponent implements OnInit, OnDestroy {
     () => this.facade.selectedCrew().length > 0 || this.facade.scheduledHistoryCount() > 0,
   );
   protected readonly ongoingRuns = this.facade.ongoingRuns;
+  private readonly dialogs = inject(ActionDialogService);
   private saveToastCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -172,46 +174,36 @@ export class StartNextJobShellComponent implements OnInit, OnDestroy {
     return focus === step;
   }
 
-  protected clockOutRunMember(entryId: string): void {
-    const note = globalThis.prompt(
-      'Optional clock-out note (leave blank to continue):',
-      '',
-    );
-    if (note === null) {
-      return;
-    }
+  protected async clockOutRunMember(entryId: string): Promise<void> {
+    const note = await this.dialogs.ask({
+      title: 'Clock out crew member',
+      message: 'Confirm clock-out for this crew member.',
+      confirmLabel: 'Clock out',
+      noteLabel: 'Clock-out note (optional)',
+    });
+    if (note === null) return;
     void this.facade.clockOutHistoryMember(entryId, note);
   }
 
   protected endOngoingRun(entryId: string): void {
-    this.requestEndRun(entryId, true);
+    void this.requestEndRun(entryId, true);
   }
 
   protected endHistoryRun(entryId: string): void {
-    this.requestEndRun(entryId, false);
+    void this.requestEndRun(entryId, false);
   }
 
-  private requestEndRun(entryId: string, switchToHistory: boolean): void {
-    const note = globalThis.prompt(
-      'Optional completion note (leave blank to end without note):',
-      '',
-    );
-    if (note === null) {
-      return;
-    }
-    const normalizedNote = note.trim();
-    const confirmed = globalThis.confirm(
-      normalizedNote
-        ? `End this ongoing job now?\n\nNote: ${normalizedNote}`
-        : 'End this ongoing job now?',
-    );
-    if (!confirmed) {
-      return;
-    }
-    if (switchToHistory) {
-      this.setStepFocus('history');
-    }
-    void this.facade.endHistoryRun(entryId, 'owner', normalizedNote || null);
+  private async requestEndRun(entryId: string, switchToHistory: boolean): Promise<void> {
+    const note = await this.dialogs.ask({
+      title: 'End job?',
+      message: 'End this ongoing job now?',
+      confirmLabel: 'End job',
+      noteLabel: 'Completion note (optional)',
+      destructive: true,
+    });
+    if (note === null) return;
+    if (switchToHistory) this.setStepFocus('history');
+    void this.facade.endHistoryRun(entryId, 'owner', note || null);
   }
 
   protected ongoingRunStateLabel(state: 'on_schedule' | 'late' | 'early_start'): string {

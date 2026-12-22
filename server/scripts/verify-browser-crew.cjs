@@ -49,21 +49,20 @@ async function verifyBrowserCrew({ page, restart, jobId, onStarted }) {
   const ben = cards.filter({ hasText: 'Ben Elm' });
   await expect(ada).toBeVisible();
   await expect(ben).toBeVisible();
-  page.once('dialog', (dialog) => dialog.accept('Leaving early'));
   await button(ada, 'Clock out member').click();
+  const clockOut = page.getByRole('dialog', { name: 'Clock out crew member' });
+  await clockOut.getByLabel('Clock-out note (optional)').fill('Leaving early');
+  await button(clockOut, 'Clock out').click();
   await expect(ada).toContainText('Leaving early');
-  page.on('dialog', handleDialog);
-  async function handleDialog(dialog) {
-    if (dialog.type() === 'prompt') await dialog.accept('Finished');
-    else await dialog.accept();
-  }
   const finished = page.waitForResponse(
     (r) => r.url().endsWith('/end') && r.request().method() === 'POST',
   );
   await button(ben, 'End job').click();
+  const end = page.getByRole('dialog', { name: 'End job?' });
+  await end.getByLabel('Completion note (optional)').fill('Finished');
+  await button(end, 'End job').click();
   assert.equal((await finished).status(), 201);
   await expect(ben).toContainText('completed');
-  page.off('dialog', handleDialog);
   page = await restart();
   await navigate(page, '/employees/manage');
   for (const name of ['Ada Pine', 'Ben Elm']) {

@@ -1,0 +1,53 @@
+.action-dialog {
+  color: var(--text-primary);
+  background: var(--surface-panel);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow-elevated);
+  width: min(30rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(1rem, 4vw, 2rem);
+}
+.action-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.action-dialog form,
+.action-dialog label {
+  display: grid;
+  gap: 0.8rem;
+}
+.action-dialog h2,
+.action-dialog p {
+  margin: 0;
+}
+.action-dialog textarea {
+  min-height: 5rem;
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+  background: var(--surface-card-muted);
+  border: 1px solid var(--border-soft);
+  border-radius: 0.5rem;
+  padding: 0.6rem;
+}
+.action-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+.action-dialog button {
+  cursor: pointer;
+  color: inherit;
+  background: var(--surface-card-muted);
+  border: 1px solid var(--border-soft);
+  border-radius: 0.6rem;
+  padding: 0.6rem 1rem;
+}
+.action-dialog .action-dialog__accept {
+  border-color: var(--accent-amber);
+}
+.action-dialog .action-dialog__danger {
+  border-color: var(--border-warning);
+  color: var(--text-warning);
+}

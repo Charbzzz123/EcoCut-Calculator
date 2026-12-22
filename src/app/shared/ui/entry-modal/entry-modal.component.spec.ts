@@ -352,6 +352,17 @@ describe('EntryModalComponent', () => {
     expect(component['savedConfigs']()['hedge-8'].state).toBe('trim');
   });
 
+  it('keeps address suggestions available when focus returns before blur settles', () => {
+    vi.useFakeTimers();
+    component.form.controls.address.setValue('12 Synthetic Road', { emitEvent: false });
+    component['handleAddressFocus']();
+    component['handleAddressBlur']();
+    component['handleAddressFocus']();
+    vi.advanceTimersByTime(120);
+    expect(component['showAddressSuggestions']()).toBe(true);
+    vi.useRealTimers();
+  });
+
   it('resets state when closing modal', () => {
     vi.useFakeTimers();
     component.form.patchValue({ firstName: 'Will', jobType: 'Both', jobValue: '500' });

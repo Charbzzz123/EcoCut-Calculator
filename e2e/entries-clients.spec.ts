@@ -56,8 +56,11 @@ test('a warm lead is validated, saved, found, edited, and removed through the UI
     `${client.fullName} - Hedge Trimming`,
   );
 
-  page.once('dialog', (confirmation) => confirmation.accept());
   await drawer.getByRole('button', { name: 'Delete client' }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete client?' })
+    .getByRole('button', { name: 'Delete client' })
+    .click();
   await expect(page.getByRole('button', { name: new RegExp(client.lastName) })).toHaveCount(0);
 });
 
@@ -73,8 +76,11 @@ test('client search ignores phone punctuation and job deletion updates the histo
   await page.getByRole('button', { name: new RegExp(client.fullName) }).click();
   const drawer = page.getByRole('dialog', { name: client.fullName });
   await expect(drawer.getByRole('button', { name: 'Delete job' })).toBeVisible();
-  page.once('dialog', (confirmation) => confirmation.accept());
   await drawer.getByRole('button', { name: 'Delete job' }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete job?' })
+    .getByRole('button', { name: 'Delete job' })
+    .click();
   await expect(drawer).toBeHidden();
   await expect(page.getByText('No clients match that search yet.')).toBeVisible();
   await expect
@@ -141,15 +147,21 @@ test('opportunity outcomes update client identity, open counts, and future filte
     expect.arrayContaining([entry.id, secondEntry.id]),
   );
 
-  page.once('dialog', (confirmation) => confirmation.accept());
   await firstRow.getByRole('button', { name: 'Mark Hedge Trimming not proceeding' }).click();
+  await page
+    .getByRole('dialog', { name: 'Change opportunity status?' })
+    .getByRole('button', { name: 'Change status' })
+    .click();
   await expect(firstRow.locator('.history__badge')).toHaveText('Not proceeding');
   await expect(drawer.getByText('1 open', { exact: true })).toBeVisible();
   await expect(page.getByText('Open opportunities').locator('..')).toContainText('1');
   await expect(drawer.getByText('Lead', { exact: true })).toBeVisible();
 
-  page.once('dialog', (confirmation) => confirmation.accept());
   await firstRow.getByRole('button', { name: 'Reopen Hedge Trimming' }).click();
+  await page
+    .getByRole('dialog', { name: 'Change opportunity status?' })
+    .getByRole('button', { name: 'Change status' })
+    .click();
   await expect(drawer.getByText('2 open', { exact: true })).toBeVisible();
 
   await firstRow.getByRole('button', { name: 'Mark Hedge Trimming accepted' }).click();
@@ -183,8 +195,11 @@ test('opportunity outcomes update client identity, open counts, and future filte
   response = await request.get(`${backendUrl}/entries?salesStatus=not-proceeding`);
   expect(await response.json()).toEqual([]);
 
-  page.once('dialog', (confirmation) => confirmation.accept());
   await secondRow.getByRole('button', { name: 'Mark Rabattage not proceeding' }).click();
+  await page
+    .getByRole('dialog', { name: 'Change opportunity status?' })
+    .getByRole('button', { name: 'Change status' })
+    .click();
   await expect(drawer.getByText('History', { exact: true })).toBeVisible();
   await expect(drawer.getByText('1 open', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Open opportunities').locator('..')).toContainText('0');
@@ -217,12 +232,18 @@ test('a single opportunity recalculates Lead, Inactive, and Customer states', as
   const drawer = page.getByRole('dialog', { name: client.fullName });
 
   await expect(drawer.getByText('Lead', { exact: true })).toBeVisible();
-  page.once('dialog', (confirmation) => confirmation.accept());
   await drawer.getByRole('button', { name: 'Mark Hedge Trimming not proceeding' }).click();
+  await page
+    .getByRole('dialog', { name: 'Change opportunity status?' })
+    .getByRole('button', { name: 'Change status' })
+    .click();
   await expect(drawer.getByText('Inactive', { exact: true })).toBeVisible();
 
-  page.once('dialog', (confirmation) => confirmation.accept());
   await drawer.getByRole('button', { name: 'Reopen Hedge Trimming' }).click();
+  await page
+    .getByRole('dialog', { name: 'Change opportunity status?' })
+    .getByRole('button', { name: 'Change status' })
+    .click();
   await expect(drawer.getByText('Lead', { exact: true })).toBeVisible();
 
   await drawer.getByRole('button', { name: 'Mark Hedge Trimming accepted' }).click();
@@ -235,8 +256,11 @@ test('a single opportunity recalculates Lead, Inactive, and Customer states', as
   );
   await expect(drawer.getByText('Customer', { exact: true })).toBeVisible();
 
-  page.once('dialog', (confirmation) => confirmation.accept());
   await drawer.getByRole('button', { name: 'Reopen Hedge Trimming' }).click();
+  await page
+    .getByRole('dialog', { name: 'Change opportunity status?' })
+    .getByRole('button', { name: 'Change status' })
+    .click();
   await expect(drawer.getByText('Lead', { exact: true })).toBeVisible();
   await expect(drawer.locator('.history__badge[data-sales-status="open"]')).toHaveText('Open');
   await expect(drawer.getByText('History', { exact: true })).toBeVisible();
@@ -305,8 +329,11 @@ test('scheduled acceptance writes the calendar link and reopening removes the ev
   await expect(drawer.getByText('Customer', { exact: true })).toBeVisible();
   await expect(drawer.getByText('0 to schedule', { exact: true })).toHaveCount(0);
 
-  page.once('dialog', (confirmation) => confirmation.accept());
   await drawer.getByRole('button', { name: 'Reopen Hedge Trimming' }).click();
+  await page
+    .getByRole('dialog', { name: 'Change opportunity status?' })
+    .getByRole('button', { name: 'Change status' })
+    .click();
   await expect.poll(() => eventDeleted).toBe(true);
   await expect(drawer.getByText('Lead', { exact: true })).toBeVisible();
   const list = await request.get(`${backendUrl}/entries`);

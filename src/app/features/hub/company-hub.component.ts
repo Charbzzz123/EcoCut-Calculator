@@ -1,3 +1,4 @@
+import { ActionDialogService } from '@shared/ui/action-dialog.service.js';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -21,6 +22,7 @@ import { HubAuthService } from './hub-auth.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CompanyHubComponent implements OnInit {
+  private readonly dialogs = inject(ActionDialogService);
   protected readonly auth = inject(HubAuthService);
   private readonly api = inject(HubApiService);
   private readonly destroy = inject(DestroyRef);
@@ -78,16 +80,32 @@ export class CompanyHubComponent implements OnInit {
   protected request(id: string) {
     this.perform(this.api.request(id));
   }
-  protected review(id: string, approve: boolean) {
+  protected async review(id: string, approve: boolean) {
     if (
-      window.confirm(approve ? 'Grant owner access to this company?' : 'Deny this access request?')
+      await this.dialogs.confirm({
+        title: approve ? 'Grant owner access?' : 'Deny access request?',
+        message: approve
+          ? 'This user will receive owner access to the company.'
+          : 'This request will be denied.',
+        confirmLabel: approve ? 'Grant access' : 'Deny request',
+        destructive: !approve,
+      })
     )
       this.perform(this.api.review(id, approve));
   }
-  protected revoke(company: string, user: string) {
-    if (window.confirm('Revoke this company membership?'))
+
+  protected async revoke(company: string, user: string) {
+    if (
+      await this.dialogs.confirm({
+        title: 'Revoke membership?',
+        message: 'This user will lose access to the company.',
+        confirmLabel: 'Revoke access',
+        destructive: true,
+      })
+    )
       this.perform(this.api.revoke(company, user));
   }
+
   private perform(operation: ReturnType<HubApiService['request']>) {
     if (this.busy()) return;
     this.busy.set(true);

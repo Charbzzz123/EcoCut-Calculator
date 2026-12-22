@@ -1,3 +1,4 @@
+import { ActionDialogService } from '@shared/ui/action-dialog.service.js';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
 import { provideRouter } from '@angular/router';
@@ -506,7 +507,7 @@ describe('StartNextJobShellComponent', () => {
     expect(facade.cancelScheduledHistoryEntry).toHaveBeenCalledWith('job-1');
   });
 
-  it('prompts for optional note before clocking out a run member', () => {
+  it('prompts for optional note before clocking out a run member', async () => {
     facade.loadState.set('ready');
     facade.selectedCrewHistory.set([
       {
@@ -518,7 +519,7 @@ describe('StartNextJobShellComponent', () => {
     facade.scheduledHistoryCount.set(1);
     facade.canStartHistoryRun.mockReturnValue(false);
     facade.canEndHistoryRun.mockReturnValue(true);
-    vi.stubGlobal('prompt', vi.fn().mockReturnValue('Left early'));
+    vi.spyOn(ActionDialogService.prototype, 'ask').mockResolvedValue('Left early');
     fixture.detectChanges();
     setStepFocus('history', fixture);
 
@@ -527,10 +528,12 @@ describe('StartNextJobShellComponent', () => {
     ) as HTMLButtonElement;
     clockOutButton.click();
 
-    expect(facade.clockOutHistoryMember).toHaveBeenCalledWith('job-1', 'Left early');
+    await vi.waitFor(() =>
+      expect(facade.clockOutHistoryMember).toHaveBeenCalledWith('job-1', 'Left early'),
+    );
   });
 
-  it('renders ongoing jobs section and forwards end action', () => {
+  it('renders ongoing jobs section and forwards end action', async () => {
     facade.loadState.set('ready');
     facade.ongoingRuns.set([
       {
@@ -552,14 +555,15 @@ describe('StartNextJobShellComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Ongoing jobs');
     expect(fixture.nativeElement.textContent).toContain('Alex North - Downtown');
     expect(fixture.nativeElement.textContent).toContain('Crew (2): Alex North, Dana Blue');
-    vi.stubGlobal('prompt', vi.fn().mockReturnValue('Wrapped up cleanly'));
-    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
+    vi.spyOn(ActionDialogService.prototype, 'ask').mockResolvedValue('Wrapped up cleanly');
 
     const endButton = fixture.nativeElement.querySelector(
       '.ongoing-run-card__end-btn',
     ) as HTMLButtonElement;
     endButton.click();
-    expect(facade.endHistoryRun).toHaveBeenCalledWith('job-1', 'owner', 'Wrapped up cleanly');
+    await vi.waitFor(() =>
+      expect(facade.endHistoryRun).toHaveBeenCalledWith('job-1', 'owner', 'Wrapped up cleanly'),
+    );
   });
 
   it('keeps analytics export button disabled when no selected history exists', () => {
@@ -958,9 +962,8 @@ describe('StartNextJobShellComponent', () => {
     vi.useRealTimers();
   });
 
-  it('does not end run when prompt is cancelled or confirm is declined', () => {
-    vi.stubGlobal('prompt', vi.fn().mockReturnValueOnce(null).mockReturnValueOnce('note'));
-    vi.stubGlobal('confirm', vi.fn().mockReturnValue(false));
+  it('does not end run when confirmation is cancelled', async () => {
+    vi.spyOn(ActionDialogService.prototype, 'ask').mockResolvedValue(null);
 
     (
       fixture.componentInstance as unknown as {
@@ -973,6 +976,7 @@ describe('StartNextJobShellComponent', () => {
       }
     ).endOngoingRun('job-1');
 
+    await Promise.resolve();
     expect(facade.endHistoryRun).not.toHaveBeenCalled();
   });
 
