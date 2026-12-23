@@ -43,6 +43,12 @@ export const hubRoutes: Routes = [
     title: 'EcoGrand CRM | Company dashboard',
   },
   {
+    path: 'hub/workspace/:companyId/retention-report',
+    loadComponent: () =>
+      import('./retention-metrics.component').then((m) => m.RetentionMetricsComponent),
+    title: 'EcoGrand CRM | Returning customer report',
+  },
+  {
     path: 'hub/workspace/:companyId/equipment',
     loadComponent: () =>
       import('./equipment-lifecycle.component').then((m) => m.EquipmentLifecycleComponent),

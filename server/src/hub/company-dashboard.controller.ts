@@ -22,6 +22,7 @@ import {
   retentionPage,
   saveInactivitySettings,
 } from './dashboard-retention';
+import { retentionMetrics } from './retention-metrics';
 
 @CompanyOwnerApi()
 @Controller('dashboard/postgres/companies/:companyId')
@@ -63,6 +64,25 @@ export class CompanyDashboardController {
         ).rows[0];
         return { ...counts, retention: await retentionDashboard(c, companyId) };
       },
+    );
+  }
+  @Get('retention/metrics')
+  @Header('Cache-Control', 'no-store')
+  async metrics(
+    @Headers('authorization') auth: string,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Query('priorFrom') priorFrom: string,
+    @Query('priorTo') priorTo: string,
+    @Query('from') from: string,
+    @Query('to') to: string,
+    @Query('service') service?: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(auth);
+    if (!this.pool) throw new ServiceUnavailableException();
+    return retentionMetrics(
+      this.pool,
+      { ...identity, companyId },
+      { priorFrom, priorTo, from, to, service },
     );
   }
   @Get('retention')

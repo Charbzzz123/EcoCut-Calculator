@@ -53,6 +53,7 @@ async function verifyBrowserRetention({
           '/hub/workspace/:companyId/callbacks',
           '/hub/workspace/:companyId/retention/:clientId',
           '/hub/workspace/:companyId/home',
+          '/hub/workspace/:companyId/retention-report',
         ],
         (_req, res) => res.send(index),
       );
@@ -347,6 +348,20 @@ async function verifyBrowserRetention({
     await page.getByLabel('Inactivity months').fill('6');
     await page.getByRole('button', { name: 'Save review settings' }).click();
     await expect(page.getByText(/Review after 6 months/)).toBeVisible();
+    await page.getByRole('link', { name: 'Returning customer report' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Returning customer report' }),
+    ).toBeVisible();
+    await page.locator('input[name=priorFrom]').fill('1980-01-01');
+    await page.locator('input[name=priorTo]').fill('1980-12-31');
+    await page.locator('input[name=from]').fill('1981-01-01');
+    await page.locator('input[name=to]').fill('1981-12-31');
+    await page.getByLabel('Service (optional)').fill('Metrics synthetic');
+    await page.getByRole('button', { name: 'Run report' }).click();
+    await expect(page.getByText(/1 of 2 prior customers/)).toBeVisible();
+    await expect(
+      page.getByText('1 clients booked independently'),
+    ).toBeVisible();
   } finally {
     if (browser) await browser.close();
     if (app) await app.close();

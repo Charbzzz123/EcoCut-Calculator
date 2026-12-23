@@ -1,0 +1,65 @@
+<main class="retention">
+  <header>
+    <a [routerLink]="['/hub/workspace', company(), 'home']">Company dashboard</a>
+    <h1>Returning customer report</h1>
+  </header>
+  <form (ngSubmit)="load()">
+    <h2>Prior period</h2>
+    <label
+      >From <input type="date" name="priorFrom" [(ngModel)]="filter.priorFrom" required
+    /></label>
+    <label
+      >Through <input type="date" name="priorTo" [(ngModel)]="filter.priorTo" required
+    /></label>
+    <h2>Comparison period</h2>
+    <label>From <input type="date" name="from" [(ngModel)]="filter.from" required /></label>
+    <label>Through <input type="date" name="to" [(ngModel)]="filter.to" required /></label>
+    <label
+      >Service (optional) <input name="service" [(ngModel)]="filter.service" maxlength="100"
+    /></label>
+    <button [disabled]="busy()">Run report</button>
+  </form>
+  @if (busy()) {
+    <p role="status">Loading report…</p>
+  }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (data(); as report) {
+    <section>
+      <h2>Returning customers</h2>
+      <p>
+        {{ report.periods.priorFrom }} to {{ report.periods.priorTo }} compared with
+        {{ report.periods.from }} to {{ report.periods.to }} · {{ report.periods.timeZone }} ·
+        {{ report.periods.service || 'All services' }}
+      </p>
+      <p>
+        <strong>{{ percent(report.returningRate) }}</strong> · {{ report.counts.returning }} of
+        {{ report.counts.prior }} prior customers
+      </p>
+      <p>{{ report.counts.current }} unique customers completed work in the comparison period.</p>
+    </section>
+    <section>
+      <h2>Callback progress</h2>
+      <p>Unique clients in the comparison period.</p>
+      <ul>
+        <li>{{ report.counts.selected }} selected in newly started rounds</li>
+        <li>{{ report.counts.attempted }} attempted</li>
+        <li>{{ report.counts.reached }} reached</li>
+        <li>{{ report.counts.interested }} interested or booked</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Scheduled bookings</h2>
+      <p>By current booking start date in the comparison period.</p>
+      <ul>
+        <li>{{ report.counts.callbackBooked }} clients booked through callbacks</li>
+        <li>{{ report.counts.independentBooked }} clients booked independently</li>
+      </ul>
+      <p>
+        A client can appear in both booking groups for different jobs. Cancelled bookings are
+        excluded.
+      </p>
+    </section>
+  }
+</main>

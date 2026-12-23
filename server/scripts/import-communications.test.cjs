@@ -6447,6 +6447,9 @@ test(
             await workflow.test('dashboard retention dates, settings and pages enforce scope', async () => {
               await require('./verify-retention-dashboard.cjs').verifyRetentionDashboard({app,admin,scope,ownerId,otherCompanyId,ownerToken,unknownToken});
             });
+            await workflow.test('retention metrics reconcile unique clients and booking sources', async () => {
+              await require('./verify-retention-metrics.cjs').verifyRetentionMetrics({app,admin,scope,ownerId,otherCompanyId,ownerToken,unknownToken});
+            });
             await workflow.test('follow-up queue preserves scoped history and retries',async()=>{
               await require('./verify-follow-ups.cjs').verifyFollowUps({app,pool,scope,otherCompanyId,ownerToken,unknownToken});
             });
