@@ -3342,6 +3342,22 @@ test(
                   );
                   assert.equal(cutCounts.placeDetailsRequests, 1);
                   assert.equal(airCounts.placeDetailsRequests, 0);
+                  const alerts = (companyId, token = ownerToken) =>
+                    request(app.getHttpServer())
+                      .get(`/addresses/postgres/companies/${companyId}/usage/alerts`)
+                      .query({ month: monthKey })
+                      .auth(token, { type: 'bearer' });
+                  const cutAlerts = await alerts(scope.companyId)
+                    .expect('Cache-Control', 'no-store')
+                    .expect(200);
+                  const detailsAlert = cutAlerts.body.accounts
+                    .find(({ accountKey }) => accountKey === cutKey)
+                    .alerts.find(({ metric }) => metric === 'placeDetailsRequests');
+                  assert.deepEqual(detailsAlert, {
+                    metric: 'placeDetailsRequests', count: 1, cap: 1, level: 'stopped',
+                  });
+                  assert.ok(cutAlerts.body.accounts.every(({ accountKey }) => accountKey !== airKey));
+                  await alerts(scope.companyId, unknownToken).expect(403);
                   assert.ok(
                     cut.body.accounts.every(
                       ({ accountKey }) => accountKey !== airKey,
@@ -3360,6 +3376,7 @@ test(
                   await reserve(ownerToken, otherCompanyId, airKey)
                     .send({ metric: 'place_details_requests' })
                     .expect(403);
+                  await alerts(otherCompanyId).expect(403);
                   assert.equal(provider.mock.callCount(), 0);
                 } finally {
                   await admin.query(
