@@ -530,6 +530,30 @@ describe('EntriesService', () => {
     expect(service.listEntries()[0]?.execution).toBeUndefined();
   });
 
+  it('keeps the whole client when any linked job is running', async () => {
+    const first = await service.createEntry(createPayload());
+    await service.createEntry(
+      createPayload({
+        execution: {
+          status: 'running',
+          startedAt: '2026-03-06T13:05:00Z',
+          endedAt: null,
+          totalHours: 0,
+          crew: [],
+          updatedAt: '2026-03-06T13:05:00Z',
+        },
+      }),
+    );
+    await expect(
+      service.deleteClient('4385551111::123 pine'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(service.listEntries()).toHaveLength(2);
+    expect(repository.snapshot).toHaveLength(2);
+    expect(service.listEntries().some((entry) => entry.id === first.id)).toBe(
+      true,
+    );
+  });
+
   it('protects a running job from editing, reopening, rescheduling, or deletion', async () => {
     const created = await service.createEntry(
       createPayload({
