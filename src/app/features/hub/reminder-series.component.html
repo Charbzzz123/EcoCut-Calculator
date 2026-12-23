@@ -1,0 +1,112 @@
+<section>
+  <h2>Bulk and recurring reminders</h2>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (!editing) {
+    <label
+      >Reminder type
+      <select aria-label="Reminder type" [(ngModel)]="mode" (ngModelChange)="changeMode()">
+        <option value="personal">Personal recurring task</option>
+        <option value="bulk">Bulk client tasks</option>
+      </select>
+    </label>
+  }
+  @if (mode === 'bulk' && !editing) {
+    <form (ngSubmit)="find()">
+      <label
+        >Completed from
+        <input
+          type="date"
+          name="from"
+          [(ngModel)]="filter.from"
+          (ngModelChange)="invalidate()"
+          required
+      /></label>
+      <label
+        >Through
+        <input
+          type="date"
+          name="to"
+          [(ngModel)]="filter.to"
+          (ngModelChange)="invalidate()"
+          required
+      /></label>
+      <label
+        >Service (optional)
+        <input
+          name="service"
+          [(ngModel)]="filter.service"
+          (ngModelChange)="invalidate()"
+          maxlength="100"
+      /></label>
+      <button [disabled]="busy()">Preview selection</button>
+    </form>
+    @if (preview(); as p) {
+      <p>{{ p.ids.length }} selected of {{ p.total }} matching · {{ p.excluded }} excluded</p>
+      <details>
+        <summary>Selected clients</summary>
+        @for (client of p.clients; track client.id) {
+          <p>{{ client.name }}</p>
+        }
+      </details>
+    }
+  }
+  <form (ngSubmit)="save()">
+    <label
+      >Task title <input name="title" [(ngModel)]="draft.title" maxlength="200" required
+    /></label>
+    @if (!editing) {
+      <label>First due date <input type="date" name="due" [(ngModel)]="dueOn" required /></label>
+    }
+    <label
+      >Repeat
+      <select name="frequency" aria-label="Repeat" [(ngModel)]="draft.frequency">
+        @if (mode === 'bulk' || editing) {
+          <option value="none">No repeat</option>
+        }
+        <option value="daily">Daily</option>
+        <option value="weekly">Weekly</option>
+        <option value="monthly">Monthly</option>
+        <option value="yearly">Yearly</option>
+      </select>
+    </label>
+    @if (draft.frequency !== 'none') {
+      <label
+        >Repeat interval
+        <input type="number" name="interval" min="1" max="30" [(ngModel)]="draft.interval" required
+      /></label>
+    }
+    <label
+      >Assigned owner
+      <select name="owner" [(ngModel)]="draft.assigneeId">
+        <option [ngValue]="null">Unassigned</option>
+        @for (id of owners(); track id) {
+          <option [ngValue]="id">{{ id }}</option>
+        }
+      </select>
+    </label>
+    <label
+      >Notes <textarea name="notes" [(ngModel)]="draft.notes" maxlength="2000"></textarea>
+    </label>
+    @if (editing) {
+      <label
+        ><input type="checkbox" name="active" [(ngModel)]="draft.active" /> Allow future
+        repeats</label
+      >
+      <p>Changes apply when the next task is generated. Existing tasks remain available.</p>
+    }
+    <button [disabled]="busy() || (!editing && mode === 'bulk' && !preview()?.ids?.length)">
+      {{ editing ? 'Save future repeats' : 'Create tasks' }}
+    </button>
+    @if (editing) {
+      <button type="button" (click)="cancel()">Cancel edit</button>
+    }
+  </form>
+  @for (s of series(); track s.id) {
+    <article>
+      {{ s.template.title }} · {{ s.template.active ? s.template.frequency : 'stopped' }}
+      <button (click)="edit(s)">Edit future repeats</button>
+    </article>
+  }
+</section>

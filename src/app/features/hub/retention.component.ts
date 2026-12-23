@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { HubApiService } from './hub-api.service';
 import { HubAuthService } from './hub-auth.service';
+import { ReminderSeriesComponent } from './reminder-series.component';
 
 interface Preferences {
   permission: 'unknown' | 'granted' | 'denied';
@@ -27,6 +28,8 @@ interface Reminder {
   dueOn: string;
   notes: string;
   status: 'pending' | 'complete' | 'review';
+  assigneeId?: string | null;
+  seriesId?: string | null;
 }
 interface Season {
   name: string;
@@ -46,7 +49,7 @@ interface Preview {
 @Component({
   selector: 'app-retention',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, ReminderSeriesComponent],
   templateUrl: './retention.component.html',
   styleUrl: './retention.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,6 +70,7 @@ export class RetentionComponent {
   protected readonly preview = signal<Preview | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly ready = signal(false);
   protected draft: Preferences = {
     permission: 'unknown',
     doNotContact: false,
@@ -92,6 +96,7 @@ export class RetentionComponent {
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroy)).subscribe((params) => {
       this.generation++;
+      this.ready.set(false);
       this.company.set(params.get('companyId') || '');
       this.client.set(params.get('clientId') || '');
       this.preference.set(null);
@@ -122,6 +127,8 @@ export class RetentionComponent {
       const companies = await firstValueFrom(this.api.companies());
       if (!companies.companies.some((c) => c.id === this.company() && c.role === 'owner'))
         throw new Error();
+      if (gen !== this.generation) return;
+      this.ready.set(true);
       const path = this.path();
       if (this.client()) {
         const pref = await firstValueFrom(

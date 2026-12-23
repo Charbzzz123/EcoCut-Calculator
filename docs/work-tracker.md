@@ -1,6 +1,6 @@
 # Work tracker
 
-**Next engineering task — CRM-9.** Continue the [returning customer queue](#returning-customers-and-reminders) after owner review of CRM-8. BRAND-1 still waits for the stable hub and PROD-8.
+**Next engineering task — CRM-10.** Continue the [returning customer queue](#returning-customers-and-reminders) after owner review of CRM-9. BRAND-1 still waits for the stable hub and PROD-8.
 
 **Parked — FIN-14 owner walkthrough.** Resume when Charbel is available. Keep the desktop and mobile acceptance check open before the final PROD-5 candidate. See the FIN-14 row below.
 
@@ -78,7 +78,7 @@ Start FIN-10 with fictional data alongside 4E. Build each following task through
 | CRM-6 | Passed locally. Named seasons and paginated completion-date previews are available in Reminders. I can configure seasons and preview returning customers. | Match actual completions by date and service across pages. Show exclusion reasons and handle year-round operation. |
 | CRM-7 | Passed locally. [Seasonal callbacks](customer-retention.md#seasonal-callback-rounds) freeze eligible clients, retain outcome corrections and schedule bounded retries. I can work through a seasonal list and record outcomes. | Save, advance and resume. Test retry limits, next season, correction and simultaneous edits without losing history. |
 | CRM-8 | Passed locally. [Callback work](customer-retention.md#repeat-work) links matching opportunities and local bookings with retry protection. | PostgreSQL and Chromium cover inbound bookings, cancellation review, overlapping lists, shared phones and unrelated services. |
-| CRM-9 | I can create bulk and recurring reminders. | Preview filtered selections, retry without duplicates, edit future repeats and enforce authorized assignment. |
+| CRM-9 | Passed locally. [Bulk and recurring tasks](customer-retention.md#bulk-and-recurring-tasks) support preview, retry, future edits and owner assignment. | Verify scoped selection changes, duplicate requests, date boundaries, stopping repeats and authorized assignment. |
 | CRM-10 | I can see due tasks and inactive clients on the dashboard. | Verify company-specific thresholds, default 12 months, disabled reviews, date boundaries and counts across pages. |
 | CRM-11 | I can measure returning customers and callback progress. | Reconcile unique clients and completed work across two periods. Separate attempts, contacts and independent bookings. |
 | CRM-12 | I can trust the full workflow after restart and recovery. | Rehearse restrictions, company isolation, revocation, concurrency, restore and mobile flows. Rerun Client Book, CRM-3 and booking regressions. |
