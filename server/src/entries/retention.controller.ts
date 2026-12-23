@@ -5,6 +5,10 @@ import {
   recordOutcome,
 } from './postgres-callback-rounds';
 import {
+  convertCallbackWork,
+  readCallbackWork,
+} from './postgres-callback-work';
+import {
   BadRequestException,
   Body,
   Controller,
@@ -180,5 +184,29 @@ export class RetentionController {
   ) {
     const c = await this.context(auth, company);
     return recordOutcome(c.pool, c.scope, id, client, body);
+  }
+  @Get('rounds/:id/clients/:clientId/work')
+  @Header('Cache-Control', 'no-store')
+  async work(
+    @Headers('authorization') auth: string | undefined,
+    @Param('companyId', ParseUUIDPipe) company: string,
+    @Param('id') id: string,
+    @Param('clientId') client: string,
+    @Query('service') service?: string,
+  ) {
+    const c = await this.context(auth, company);
+    return readCallbackWork(c.pool, c.scope, id, client, service);
+  }
+  @Post('rounds/:id/clients/:clientId/work')
+  @HttpCode(200)
+  async convert(
+    @Headers('authorization') auth: string | undefined,
+    @Param('companyId', ParseUUIDPipe) company: string,
+    @Param('id') id: string,
+    @Param('clientId') client: string,
+    @Body() body: unknown,
+  ) {
+    const c = await this.context(auth, company);
+    return convertCallbackWork(c.pool, c.scope, id, client, body);
   }
 }

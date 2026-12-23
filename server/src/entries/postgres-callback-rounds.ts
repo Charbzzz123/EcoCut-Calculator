@@ -73,7 +73,7 @@ interface Result {
   client_id: string;
   round_id: string;
 }
-async function blockedClients(
+export async function blockedClients(
   db: PoolClient,
   s: CompanyScope,
   round: {
@@ -93,8 +93,9 @@ async function blockedClients(
       ORDER BY revision DESC LIMIT 1) e ON true
     WHERE m.company_id=$1 AND r.id<>$2 AND (
       (lower(r.name)=lower($3) AND (e.outcome='skip-all' OR
-        (r.service IS NOT DISTINCT FROM $4 AND e.outcome IN ('skip-season','wrong-number','review','interested'))))
-      OR (r.service IS NOT DISTINCT FROM $4 AND r.from_on<=$6 AND r.to_on>=$5 AND e.outcome IS NULL)
+      (r.service IS NOT DISTINCT FROM $4 AND e.outcome IN ('skip-season','wrong-number','review','interested','booked'))))
+      OR ((r.service IS NULL OR $4::text IS NULL OR lower(r.service)=lower($4))
+          AND (e.outcome IN ('interested','booked') OR (r.from_on<=$6 AND r.to_on>=$5 AND e.outcome IS NULL)))
     )`,
     [
       s.companyId,
@@ -107,7 +108,7 @@ async function blockedClients(
   );
   return new Set(rows.rows.map((r) => r.client_id));
 }
-async function candidates(
+export async function candidates(
   db: PoolClient,
   s: CompanyScope,
   from: string,
@@ -228,7 +229,7 @@ export function listRounds(pool: Pool, s: CompanyScope) {
       ).rows,
   );
 }
-async function ownedCallbacks(
+export async function ownedCallbacks(
   db: PoolClient,
   s: CompanyScope,
   roundId: string,
@@ -275,6 +276,7 @@ export function readRound(pool: Pool, s: CompanyScope, id: string) {
         outcome: string | null;
         note: string | null;
         nextOn: string | null;
+        work: { opportunityId: string; state: string } | null;
         history: {
           revision: number;
           outcome: string;
@@ -284,7 +286,12 @@ export function readRound(pool: Pool, s: CompanyScope, id: string) {
         }[];
       }>(
         `
-      SELECT m.client_id,e.revision,e.outcome,e.note,e.next_on::text AS "nextOn",coalesce(h.history,'[]'::jsonb) AS history FROM crm_entries.callback_members m
+      SELECT m.client_id,e.revision,e.outcome,e.note,e.next_on::text AS "nextOn",
+        CASE WHEN w.opportunity_id IS NULL THEN NULL ELSE jsonb_build_object('opportunityId',w.opportunity_id,'state',
+          CASE WHEN j.calendar IS NOT NULL THEN 'booked' WHEN w.booked OR j.calendar_revision>0 THEN 'review' ELSE 'follow-up' END) END AS work,
+        coalesce(h.history,'[]'::jsonb) AS history FROM crm_entries.callback_members m
+      LEFT JOIN crm_entries.callback_work w ON (w.company_id,w.round_id,w.client_id)=(m.company_id,m.round_id,m.client_id)
+      LEFT JOIN crm_entries.jobs j ON (j.company_id,j.opportunity_id)=(w.company_id,w.opportunity_id)
       LEFT JOIN LATERAL(SELECT * FROM crm_entries.callback_outcomes e WHERE (e.company_id,e.round_id,e.client_id)=(m.company_id,m.round_id,m.client_id) ORDER BY revision DESC LIMIT 1) e ON true
       LEFT JOIN LATERAL(SELECT jsonb_agg(jsonb_build_object('revision',x.revision,'outcome',x.outcome,'note',x.note,'recordedAt',x.recorded_at,'actorId',x.actor_id) ORDER BY x.revision DESC) AS history
         FROM (SELECT * FROM crm_entries.callback_outcomes h WHERE (h.company_id,h.round_id,h.client_id)=(m.company_id,m.round_id,m.client_id) ORDER BY revision DESC LIMIT 50) x) h ON true
@@ -295,6 +302,7 @@ export function readRound(pool: Pool, s: CompanyScope, id: string) {
     return {
       id,
       name: round.name,
+      service: round.service,
       retryDays: round.retry_days,
       maxRetries: round.max_retries,
       members: members.map((m) => ({

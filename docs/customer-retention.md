@@ -62,4 +62,10 @@ The disposable PostgreSQL rehearsal checks owner access, replay, stale revisions
 
 Open Reminders → Seasonal callbacks. Start a named round with completion dates and an optional service. Starting freezes eligible clients. Overlapping rounds and existing restrictions are checked again when saving an outcome. Save a note and advance to the next available card. Open recorded outcomes to correct a result and inspect its history.
 
-No-answer defaults to a retry after three days, with three retries before review. Adjust both settings when starting a round. Call-later creates a dated callback. A confirmed do-not-contact result also records the client restriction. Skipping all services applies to rounds with the same name. Opportunity and booking conversion remain queued for CRM-8.
+No-answer defaults to a retry after three days, with three retries before review. Adjust both settings when starting a round. Call-later creates a dated callback. A confirmed do-not-contact result also records the client restriction. Skipping all services applies to rounds with the same name.
+
+## Repeat work
+
+On a callback card choose **Link opportunity or book**. Find matching work for the service, link an existing opportunity or enter a value for a new one. Select **Book now** to choose a local time window. Confirm the note and work to save together. Cancel leaves the card unchanged.
+
+An independently booked matching job can be reviewed from the recorded cards. Link it to record the booking without scheduling again. A cancelled linked booking shows review. Use the existing booking workflow to reschedule after review. Unrelated services remain separate, and shared phones require review before proactive conversion. The workflow uses local bookings only.

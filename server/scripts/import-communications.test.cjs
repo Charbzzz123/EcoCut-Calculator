@@ -860,6 +860,7 @@ test(
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '042_customer_relationships.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '043_customer_retention.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '044_callback_rounds.sql'), 'utf8'));
+      await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '045_callback_work.sql'), 'utf8'));
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -6453,9 +6454,12 @@ test(
             await workflow.test('seasonal callbacks preserve scoped outcomes',async()=>{
               await require('./verify-callback-rounds.cjs').verifyCallbackRounds({app,admin,scope,otherCompanyId,ownerToken,unknownToken});
             });
+            await workflow.test('callback work links and cancels scoped bookings', async () => {
+              await require('./verify-callback-work.cjs').verifyCallbackWork({app,admin,scope,otherCompanyId,ownerToken,unknownToken});
+            });
             if(process.env.ECOGRAND_PG_BROWSER_BOOKING==='1') {
               await workflow.test('retention browser uses scoped PostgreSQL',async()=>{
-                await require('./verify-browser-retention.cjs').verifyBrowserRetention({Test,EntraTokenVerifier,SYNTHETIC_POSTGRES_POOL,databaseUrl,ownerToken,scope,verifyAuthorization:header=>verifyAccessToken(extractBearerToken(header),{issuer:scope.issuer},audience,async()=>publicKey)});
+                await require('./verify-browser-retention.cjs').verifyBrowserRetention({Test,EntraTokenVerifier,SYNTHETIC_POSTGRES_POOL,databaseUrl,ownerToken,scope,admin,verifyAuthorization:header=>verifyAccessToken(extractBearerToken(header),{issuer:scope.issuer},audience,async()=>publicKey)});
               });
             }
             await workflow.test('production routes, RLS, revocation and pooled connections isolate companies',async()=>{
