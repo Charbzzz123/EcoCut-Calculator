@@ -22,3 +22,11 @@ PROD-5 remains open until an isolated staging deployment, recovery rehearsal and
 ## Windows and Linux comparison
 
 Run `npm ci` at the root and in `server`, then the frontend build, server build and checks. On Windows use the [local PostgreSQL runbook](local-postgres.md) with `Test -BrowserBooking -RehearseRestore`. Linux CI runs the storage suite against PostgreSQL 17 and the browser journeys with synthetic data. Hosted startup, sign-in, restore and rollback still need separate staging evidence under PROD-5A.
+
+## Local staging candidate
+
+From a clean, committed checkout run `node scripts/staging-candidate.cjs`. This builds the production frontend and API and writes a new `dist/staging-candidate-*` directory. The manifest records the Git commit and SHA-256 of each packaged file. Verify a copied candidate with `node scripts/staging-candidate.cjs --verify <directory>` before installing dependencies.
+
+The package contains static web files and compiled API code with its package lock. Install API dependencies on the target Linux architecture using `npm ci` in the API directory. Native dependencies require a compatible Node runtime and build environment. Configure the front door to serve the web directory, route `/api` to the API with the prefix removed, and serve the Angular entry point for workspace links. Supply public identity configuration and runtime secrets through the staging environment. The checked-in identity configuration is disabled.
+
+This local candidate has no cloud deployment or signed provenance. Hosted artifact storage, TLS, identity, cost measurement, restore and rollback remain staging checks.
