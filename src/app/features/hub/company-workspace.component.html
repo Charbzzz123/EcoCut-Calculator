@@ -1,10 +1,5 @@
-<main class="hub">
-  <header class="hub-header">
-    <a class="brand" routerLink="/hub"
-      ><span class="mark" aria-hidden="true">E</span> EcoGrand CRM</a
-    >
-    <a routerLink="/hub">Company hub</a>
-  </header>
+<main class="company-space" [attr.data-company]="company()?.slug">
+  <app-workspace-brand [company]="company()" section="Workspace" />
   @if (companies().length) {
     <div class="account">
       <label for="workspace-company">Company</label>
@@ -16,9 +11,6 @@
     </div>
   }
   @if (company(); as active) {
-    @if (active.slug === 'ecocut') {
-      <app-brand-banner routerLink="/hub" ariaLabel="Return to EcoGrand company hub" />
-    }
     <h1>{{ active.name }}</h1>
     <nav class="account" aria-label="Workspace sections">
       <a [routerLink]="['/hub/workspace', active.id, 'home']">Dashboard</a>

@@ -388,7 +388,9 @@ async function verifyCompanyIsolation({
           .click();
         await page.getByRole('link',{name:'Dashboard',exact:true}).click();
         await expect(page.getByRole('heading',{name:'Company dashboard'})).toBeVisible();
-        await expect(page.getByText('Company: Other test company')).toBeVisible();
+        const home = page.getByRole('link', { name: 'Other test company home' });
+        await expect(home).toBeVisible();
+        await expect(home).toHaveAttribute('href', '/hub/workspace/' + otherCompanyId + '/home');
         await expect(page.getByRole('link',{name:'Finance',exact:true})).toBeVisible();
         await expect(page.getByRole('link',{name:'Inventory',exact:true})).toBeVisible();
         await page.getByRole('link',{name:'Client Book',exact:true}).click();

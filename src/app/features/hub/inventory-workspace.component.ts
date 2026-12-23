@@ -1,3 +1,5 @@
+import { WorkspaceBrandComponent } from './workspace-brand.component';
+import type { HubCompany } from './hub-api.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -66,12 +68,13 @@ function blankItem(): Item {
 @Component({
   selector: 'app-inventory-workspace',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [WorkspaceBrandComponent, FormsModule, RouterLink],
   templateUrl: './inventory-workspace.component.html',
-  styleUrl: './company-hub.component.scss',
+
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InventoryWorkspaceComponent {
+  protected readonly identity = signal<HubCompany | null>(null);
   private readonly api = inject(HubApiService);
   private readonly auth = inject(HubAuthService);
   private readonly route = inject(ActivatedRoute);
@@ -80,7 +83,6 @@ export class InventoryWorkspaceComponent {
   private readonly cancel = new Subject<void>();
   private keys = new Map<string, { payload: string; id: string }>();
   protected readonly companyId = signal('');
-  protected readonly companyName = signal('');
   protected readonly categories = signal<Category[]>([]);
   protected readonly items = signal<ItemPage>({ records: [], nextCursor: null });
   protected readonly employees = signal<Employee[]>([]);
@@ -102,6 +104,7 @@ export class InventoryWorkspaceComponent {
         tap(() => {
           this.cancel.next();
           this.keys.clear();
+          this.identity.set(null);
           this.ready.set(false);
           this.busy.set(false);
           this.error.set('');
@@ -125,7 +128,7 @@ export class InventoryWorkspaceComponent {
                 this.error.set('You do not have access to this workspace.');
                 return EMPTY;
               }
-              this.companyName.set(company.name);
+              this.identity.set(company);
               this.ready.set(true);
               this.reload();
               return EMPTY;

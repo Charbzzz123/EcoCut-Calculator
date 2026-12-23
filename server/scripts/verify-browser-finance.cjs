@@ -15,6 +15,12 @@ async function verifyBrowserFinance({
   admin,
 }) {
   const pool = new Pool({ connectionString: databaseUrl.href });
+  const capture = async (page, name) => {
+    const directory = process.env.ECOGRAND_FIN14_SCREENSHOTS;
+    if (!directory) return;
+    require('node:fs').mkdirSync(directory, { recursive: true });
+    await page.screenshot({ path: join(directory, name + '.png'), fullPage: true });
+  };
   let app, browser;
   try {
     const module = await Test.createTestingModule({
@@ -95,6 +101,7 @@ async function verifyBrowserFinance({
     await expect(
       page.getByText('Outstanding', { exact: false }).first(),
     ).toBeVisible();
+    await capture(page, 'desktop-contract');
     await page
       .getByLabel('Account', { exact: true })
       .selectOption({ label: 'Bank' });
@@ -178,6 +185,7 @@ async function verifyBrowserFinance({
       .selectOption({ label: 'Bank' });
     await page.getByRole('button', { name: 'Record payment' }).click();
     await expect(page.getByText(/Remaining.*25.00/).first()).toBeVisible();
+    await capture(page, 'desktop-bills');
     await page.getByRole('link', { name: 'Finance', exact: true }).click();
     await page.getByRole('link', { name: 'Daily cash and accounts' }).click();
     await expect(
@@ -257,6 +265,39 @@ async function verifyBrowserFinance({
     await expect(page.getByText('Low stock')).toBeVisible();
     assert.deepEqual(errors, []);
     await page.close();
+    const mobile = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 3,
+    });
+    await mobile.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      if (!url.pathname.startsWith('/api/')) return route.continue();
+      return route.continue({
+        headers: { ...route.request().headers(), authorization: 'Bearer ' + ownerToken },
+      });
+    });
+    await mobile.goto(origin + '/');
+    await mobile.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await mobile.locator('a[href="/hub/workspace/' + scope.companyId + '/clients"]').click();
+    await mobile.getByRole('link', { name: 'Finance', exact: true }).click();
+    await mobile.getByRole('link', { name: 'Daily cash and accounts' }).click();
+    await expect(mobile.getByRole('heading', { name: 'Daily cash and accounts' })).toBeVisible();
+    await mobile.getByRole('button', { name: 'Show day' }).click();
+    await expect(mobile.getByText(/Browser cash drawer · cash/)).toBeVisible();
+    await capture(mobile, 'mobile-cash');
+    await mobile.getByRole('link', { name: 'Finance', exact: true }).click();
+    await mobile.getByRole('link', { name: 'Supplier bills and expenses' }).click();
+    await expect(mobile.getByText(/Remaining.*25.00/).first()).toBeVisible();
+    await capture(mobile, 'mobile-bills');
+    await mobile.getByRole('link', { name: 'Finance', exact: true }).click();
+    await mobile.getByRole('link', { name: 'Inventory', exact: true }).click();
+    await mobile.getByRole('button', { name: 'Add category' }).click();
+    await expect(mobile.getByLabel('Category name')).toBeVisible();
+    await capture(mobile, 'mobile-inventory');
+    await mobile.close();
   } finally {
     if (browser) await browser.close();
     if (app) await app.close();

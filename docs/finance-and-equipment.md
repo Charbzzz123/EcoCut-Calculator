@@ -107,6 +107,12 @@ The [Finance backlog](work-tracker.md#finance-implementation-backlog) defines th
 4. Receive ten filters, use two on the job and return one unused. Show nine on hand. Retire the tool, then record a later sale and collect payment separately. Preserve the repair, sale and stock histories.
 5. Retry the writes, switch companies, attempt direct access with a denied account, restart and restore. Verify each company's totals and history. Complete existing production readiness, provider, privacy, recovery and UX checks before pilot sign-off.
 
+### FIN-14 walkthrough status
+
+EcoGrand is the sign-in and company picker. Finance, cash, supplier bills and inventory belong to the selected company. Its name or logo links back to its dashboard. Use Company hub to change workspaces. EcoCut uses its existing logo and green controls. EcoAir uses a blue theme and its company name. The combined owner dashboard remains a separate proposal under FIN-20.
+
+The local synthetic PostgreSQL suite covers finance, inventory, company isolation, retries and logical restore. Chromium covers the desktop finance workflow and mobile navigation through cash, supplier bills and inventory using simulated identity. The owner still needs to review the example above on desktop and mobile and record acceptance or issues. Hosted recovery, privacy and provider checks remain separate release gates.
+
 ### Daily use
 
 - Show amount, outstanding balance and any urgent exception on the main screen. Derive payment progress from transactions. Put full status filters, payment history and uncommon actions under **More**. Keep overdue warnings, excess payments and destructive confirmations visible when relevant.

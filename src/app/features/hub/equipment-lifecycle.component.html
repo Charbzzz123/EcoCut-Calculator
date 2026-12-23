@@ -1,6 +1,6 @@
-<main class="hub">
+<main class="company-space" [attr.data-company]="identity()?.slug">
+  <app-workspace-brand [company]="identity()" section="Equipment" />
   <header class="hub-header">
-    <a routerLink="/hub">Company hub</a>
     <a [routerLink]="['/hub/workspace', company(), 'inventory']">Inventory</a>
     <a [routerLink]="['/hub/workspace', company(), 'equipment']">Service reminders</a>
     <a [routerLink]="['/hub/workspace', company(), 'expenses']">Expenses</a>

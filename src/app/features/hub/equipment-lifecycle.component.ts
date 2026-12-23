@@ -1,3 +1,5 @@
+import { WorkspaceBrandComponent } from './workspace-brand.component';
+import type { HubCompany } from './hub-api.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -91,12 +93,13 @@ function cents(s: string) {
 @Component({
   selector: 'app-equipment-lifecycle',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [WorkspaceBrandComponent, FormsModule, RouterLink],
   templateUrl: './equipment-lifecycle.component.html',
-  styleUrl: './company-hub.component.scss',
+
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class EquipmentLifecycleComponent {
+  protected readonly identity = signal<HubCompany | null>(null);
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(HubApiService);
   private readonly auth = inject(HubAuthService);
@@ -146,6 +149,7 @@ export class EquipmentLifecycleComponent {
         tap(() => {
           this.cancel.next();
           this.pending = null;
+          this.identity.set(null);
           this.ready.set(false);
           this.busy.set(false);
           this.data.set(null);
@@ -196,7 +200,9 @@ export class EquipmentLifecycleComponent {
           return from(this.auth.initialize()).pipe(
             switchMap(() => this.api.companies()),
             switchMap((list) => {
-              if (!list.companies.some((c) => c.id === company && c.role === 'owner')) {
+              const active = list.companies.find((c) => c.id === company && c.role === 'owner');
+              this.identity.set(active ?? null);
+              if (!active) {
                 this.error.set('You do not have access to this workspace.');
                 return EMPTY;
               }

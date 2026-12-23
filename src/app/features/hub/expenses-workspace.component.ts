@@ -1,3 +1,5 @@
+import { WorkspaceBrandComponent } from './workspace-brand.component';
+import type { HubCompany } from './hub-api.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -76,12 +78,13 @@ function cents(s: string): number | null {
 @Component({
   selector: 'app-expenses-workspace',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [WorkspaceBrandComponent, FormsModule, RouterLink],
   templateUrl: './expenses-workspace.component.html',
-  styleUrl: './company-hub.component.scss',
+
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExpensesWorkspaceComponent {
+  protected readonly identity = signal<HubCompany | null>(null);
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(HubApiService);
   private readonly auth = inject(HubAuthService);
@@ -89,7 +92,6 @@ export class ExpensesWorkspaceComponent {
   private readonly cancel = new Subject<void>();
   private readonly keys = new Map<string, { payload: string; id: string }>();
   protected readonly companyId = signal('');
-  protected readonly companyName = signal('');
   protected readonly register = signal<Register>({ categories: [], bills: [] });
   protected readonly accounts = signal<Account[]>([]);
   protected readonly jobs = signal<{ id: string; label: string }[]>([]);
@@ -135,6 +137,7 @@ export class ExpensesWorkspaceComponent {
         tap(() => {
           this.cancel.next();
           this.keys.clear();
+          this.identity.set(null);
           this.ready.set(false);
           this.busy.set(false);
           this.error.set('');
@@ -159,7 +162,7 @@ export class ExpensesWorkspaceComponent {
                 this.error.set('You do not have access to this workspace.');
                 return EMPTY;
               }
-              this.companyName.set(company.name);
+              this.identity.set(company);
               this.ready.set(true);
               this.reload();
               return EMPTY;

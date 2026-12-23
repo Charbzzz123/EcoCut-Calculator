@@ -1,4 +1,4 @@
-import { BrandBannerComponent } from '../../shared/ui/brand-banner/brand-banner.component';
+import { WorkspaceBrandComponent } from './workspace-brand.component';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -32,9 +32,9 @@ const sections: Section[] = ['clients', 'jobs', 'crew', 'runs'];
 @Component({
   selector: 'app-company-workspace',
   standalone: true,
-  imports: [FormsModule, RouterLink, BrandBannerComponent],
+  imports: [FormsModule, RouterLink, WorkspaceBrandComponent],
   templateUrl: './company-workspace.component.html',
-  styleUrl: './company-hub.component.scss',
+
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CompanyWorkspaceComponent {
