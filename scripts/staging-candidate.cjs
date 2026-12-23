@@ -50,6 +50,10 @@ function packageCandidate() {
   // A unique directory preserves previous candidates and avoids deleting owner files.
   fs.mkdirSync(path.dirname(output), { recursive: true });
   const candidate = fs.mkdtempSync(output + '-');
+  fs.copyFileSync(
+    path.join(root, 'scripts', 'staging-front-door.cjs'),
+    path.join(candidate, 'front-door.cjs'),
+  );
   fs.cpSync(path.join(root, 'dist', 'ecocut-calculator', 'browser'), path.join(candidate, 'web'), {
     recursive: true,
   });

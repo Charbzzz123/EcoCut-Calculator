@@ -48,7 +48,7 @@ jobs:
       - name: Build
         run: npm run build
       - name: Verify staging candidate checksum tests
-        run: node --test scripts/staging-candidate.test.cjs
+        run: node --test scripts/staging-candidate.test.cjs scripts/staging-front-door.test.cjs
 
   server:
     name: Server Check
