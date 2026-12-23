@@ -36,3 +36,9 @@ This local candidate has no cloud deployment or signed provenance. Hosted artifa
 Each candidate includes `front-door.cjs`. Run it with `WEB_ROOT` pointing to the candidate's `web` directory, `API_PORT` set to the local API port and `PORT` set to the front door port. Run the production API separately with its required environment settings. The front door serves workspace deep links and forwards `/api` requests to the loopback API with the prefix removed. It disables response caching and strips incoming forwarded headers.
 
 Place the front door behind the staging platform's HTTPS termination. Bind the API to a private interface or restrict it with network controls. Verify trusted proxy behavior, identity configuration and TLS in staging before using real data. The local HTTP test covers routing, authorization header forwarding, cache headers and invalid paths.
+
+## API health probes
+
+The production API exposes `GET /health/live` for process liveness and `GET /health/ready` for a database connectivity check. Through the front door use `/api/health/live` and `/api/health/ready`. Readiness returns HTTP 503 with a generic message when the database is unavailable. The probe uses a two-second query timeout; connection acquisition also has the configured pool timeout.
+
+These checks do not establish migration status, provider availability, billing limits or backup freshness. Configure staging alerts and probe intervals on the hosting platform and verify them during the outage rehearsal.

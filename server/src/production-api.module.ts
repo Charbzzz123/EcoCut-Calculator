@@ -1,4 +1,5 @@
 import { InventoryModule } from './inventory/inventory.module';
+import { HealthController } from './health/health.controller';
 import { FinanceContractsModule } from './finance/finance-contracts.module';
 import { CompanyHubModule } from './hub/company-hub.module';
 import { Module } from '@nestjs/common';
@@ -30,6 +31,7 @@ import { CompanyApiGuard } from './security/company-api.guard';
     PostgresReconciliationModule,
   ],
   controllers: [
+    HealthController,
     AppController,
     PostgresJobRunsController,
     PostgresCommunicationsController,
