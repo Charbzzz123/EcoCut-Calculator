@@ -34,6 +34,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
+import { advanceReminderSeries } from './postgres-reminder-series';
 import type { Pool } from 'pg';
 import {
   type CompanyScope,
@@ -67,6 +68,8 @@ export interface ReminderRow {
   dueOn: string;
   notes: string;
   status: string;
+  seriesId?: string | null;
+  assigneeId?: string | null;
 }
 export interface SeasonRow {
   revision: number;
@@ -273,11 +276,13 @@ export function listReminders(pool: Pool, s: CompanyScope) {
     async (db) =>
       (
         await db.query<ReminderRow>(
-          `SELECT r.id,r.client_id AS "clientId",r.kind,e.revision,e.title,e.due_on::text AS "dueOn",e.notes,CASE WHEN r.kind='callback' AND e.status='pending' AND
+          `SELECT r.id,r.client_id AS "clientId",r.kind,e.revision,e.title,e.due_on::text AS "dueOn",e.notes,
+    i.series_id AS "seriesId",CASE WHEN i.assignee_id IN (SELECT crm_access.reminder_assignees($1)) THEN i.assignee_id END AS "assigneeId",CASE WHEN r.kind='callback' AND e.status='pending' AND
       (coalesce(p.preferences->>'permission','unknown')<>'granted' OR coalesce((p.preferences->>'doNotContact')::boolean,false) OR coalesce((p.preferences->>'callsOnly')::boolean,false))
       THEN 'review' ELSE e.status END AS status
     FROM crm_entries.reminders r JOIN LATERAL (SELECT * FROM crm_entries.reminder_events e WHERE (e.company_id,e.reminder_id)=(r.company_id,r.id) ORDER BY revision DESC LIMIT 1) e ON true
     LEFT JOIN LATERAL (SELECT preferences FROM crm_entries.retention_events p WHERE p.company_id=r.company_id AND p.client_id=r.client_id ORDER BY revision DESC LIMIT 1) p ON true
+    LEFT JOIN crm_entries.reminder_series_items i ON (i.company_id,i.reminder_id)=(r.company_id,r.id)
     WHERE r.company_id=$1 ORDER BY e.due_on,r.id`,
           [s.companyId],
         )
@@ -407,6 +412,9 @@ export function changeReminder(
         v,
       ],
     );
+    if (v.kind === 'task' && v.status === 'complete') {
+      await advanceReminderSeries(db, s.companyId, id);
+    }
     return { revision: Number(v.revision) + 1 };
   });
 }

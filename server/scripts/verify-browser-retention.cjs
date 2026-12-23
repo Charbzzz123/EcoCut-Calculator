@@ -78,14 +78,19 @@ async function verifyBrowserRetention({
     await page
       .getByLabel('Title', { exact: true })
       .fill('Browser synthetic task');
-    await page.getByLabel('Due date').fill('2027-04-01');
+    await page.getByLabel('Due date', { exact: true }).fill('2027-04-01');
     await page.getByRole('button', { name: 'Save reminder' }).click();
     await expect(page.getByText('Browser synthetic task')).toBeVisible();
-    await page.getByRole('button', { name: 'Edit or snooze' }).click();
-    await page.getByLabel('Due date').fill('2027-04-02');
+    const syntheticTask = page
+      .locator('article')
+      .filter({ hasText: 'Browser synthetic task' });
+    await syntheticTask.getByRole('button', { name: 'Edit or snooze' }).click();
+    await page.getByLabel('Due date', { exact: true }).fill('2027-04-02');
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByText(/2027-04-02/)).toBeVisible();
-    await page.getByRole('button', { name: 'Complete', exact: true }).click();
+    await syntheticTask
+      .getByRole('button', { name: 'Complete', exact: true })
+      .click();
     await expect(page.getByText(/complete/).first()).toBeVisible();
 
     await page.goto(
@@ -216,6 +221,66 @@ async function verifyBrowserRetention({
     ).toBeVisible();
     await page.getByText('Cards and recorded outcomes').click();
     await expect(page.getByText(/Opportunity .*booked/)).toBeVisible();
+    await page.goto(
+      origin + '/hub/workspace/' + scope.companyId + '/retention',
+    );
+    await page.getByLabel('Task title').fill('Browser recurring task');
+    await page.getByLabel('First due date').fill('2090-01-01');
+    await page.getByLabel('Repeat', { exact: true }).selectOption('monthly');
+    await page.getByRole('button', { name: 'Create tasks' }).click();
+    const reminderList = page
+      .locator('section')
+      .filter({
+        has: page.getByRole('heading', { name: 'Reminder list', exact: true }),
+      });
+    const task = reminderList
+      .locator('article')
+      .filter({ hasText: 'Browser recurring task' })
+      .filter({
+        has: page.getByRole('button', { name: 'Complete', exact: true }),
+      });
+    await expect(task).toBeVisible();
+    await task.getByRole('button', { name: 'Complete', exact: true }).click();
+    await expect(
+      reminderList
+        .locator('article')
+        .filter({ hasText: 'Browser recurring task' }),
+    ).toHaveCount(2);
+    await page
+      .getByRole('button', { name: 'Edit future repeats' })
+      .first()
+      .click();
+    await page.getByLabel('Allow future repeats').uncheck();
+    await page.getByRole('button', { name: 'Save future repeats' }).click();
+    await expect(
+      page.getByText(/Browser recurring task · stopped/),
+    ).toBeVisible();
+    const bulkResponse = await page.request.post(api(entries), {
+      headers: { ...headers, 'Idempotency-Key': randomUUID() },
+      data: { variant: 'customer', form: { firstName: 'Browser', lastName: 'Bulk',
+        address: 'Test Road', phone: '2025550148', email: 'browser-bulk@example.test',
+        jobType: 'Browser bulk', jobValue: '100' }, hedges: {} },
+    });
+    expect(bulkResponse.status()).toBe(201);
+    const bulkClient = await bulkResponse.json();
+    await admin.query('UPDATE crm_entries.jobs SET execution=$3 WHERE company_id=$1 AND opportunity_id=$2',
+      [scope.companyId, bulkClient.id, { status: 'completed', endedAt: '2025-06-10T12:00:00Z' }]);
+    const bulkPref = await (await page.request.get(api(retention + '/clients/' + bulkClient.clientId), { headers })).json();
+    expect((await page.request.post(api(retention + '/clients/' + bulkClient.clientId), { headers,
+      data: { requestId: randomUUID(), revision: 0, preferences: { ...bulkPref.preferences, permission: 'granted' }, reason: 'Synthetic consent' }
+    })).status()).toBe(200);
+    const seriesSection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Bulk and recurring reminders' }) });
+    await seriesSection.getByLabel('Reminder type').selectOption('bulk');
+    await seriesSection.getByLabel('Completed from').fill('2025-01-01');
+    await seriesSection.getByLabel('Through').fill('2025-12-31');
+    await seriesSection.getByLabel('Service (optional)').fill('Browser bulk');
+    await seriesSection.getByRole('button', { name: 'Preview selection' }).click();
+    await expect(seriesSection.getByText(/1 selected of 1 matching/)).toBeVisible();
+    await seriesSection.getByLabel('Task title').fill('Browser bulk task');
+    await seriesSection.getByLabel('First due date').fill('2090-01-01');
+    await seriesSection.getByLabel('Repeat', { exact: true }).selectOption('none');
+    await seriesSection.getByRole('button', { name: 'Create tasks' }).click();
+    await expect(reminderList.getByText('Browser bulk task')).toBeVisible();
   } finally {
     if (browser) await browser.close();
     if (app) await app.close();

@@ -69,3 +69,11 @@ No-answer defaults to a retry after three days, with three retries before review
 On a callback card choose **Link opportunity or book**. Find matching work for the service, link an existing opportunity or enter a value for a new one. Select **Book now** to choose a local time window. Confirm the note and work to save together. Cancel leaves the card unchanged.
 
 An independently booked matching job can be reviewed from the recorded cards. Link it to record the booking without scheduling again. A cancelled linked booking shows review. Use the existing booking workflow to reschedule after review. Unrelated services remain separate, and shared phones require review before proactive conversion. The workflow uses local bookings only.
+
+## Bulk and recurring tasks
+
+Open Reminders → Bulk and recurring reminders. For client tasks, choose a completion period and optional service, then preview the eligible clients. Narrow the filter if more than 500 are eligible. Creating tasks checks the selection again and asks for a new preview if it changed. Retrying the same save preserves the original tasks.
+
+For a personal task, choose the first due date, repeat frequency and interval. Complete a task to generate its next occurrence. Missed periods produce one next future task. Monthly and yearly repeats retain the original day where the month permits. Edit future repeats to change the template or stop generation. Existing tasks remain available.
+
+Assignment is optional and limited to active owners of the company. A revoked owner is shown as unassigned and is not assigned to future occurrences. Bulk client tasks are internal tasks. Proactive callbacks continue through the contact checks in the callback workflow. Migration 046 adds series history and occurrence links to the synthetic PostgreSQL store.

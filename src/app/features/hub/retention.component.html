@@ -95,11 +95,17 @@
     </form>
   </section>
   @if (!client()) {
+    @if (ready()) {
+      <app-reminder-series [company]="company()" (changed)="refresh()" />
+    }
     <section>
       <h2>Reminder list</h2>
       @for (r of reminders(); track r.id) {
         <article>
           <strong>{{ r.title }}</strong> · {{ r.dueOn }} · {{ r.status }}
+          @if (r.seriesId) {
+            <span> · {{ r.assigneeId || 'Unassigned' }}</span>
+          }
           @if (r.status === 'pending') {
             <button (click)="edit(r)">Edit or snooze</button
             ><button (click)="complete(r)" [disabled]="busy()">Complete</button>

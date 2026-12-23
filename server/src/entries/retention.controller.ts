@@ -9,6 +9,12 @@ import {
   readCallbackWork,
 } from './postgres-callback-work';
 import {
+  createReminderSeries,
+  listReminderSeries,
+  previewReminderSeries,
+  updateReminderSeries,
+} from './postgres-reminder-series';
+import {
   BadRequestException,
   Body,
   Controller,
@@ -83,6 +89,46 @@ export class RetentionController {
     const c = await this.context(auth, company);
     if (!/^[a-f0-9]{64}$/.test(id)) throw new BadRequestException();
     return setPreference(c.pool, c.scope, id, body);
+  }
+  @Post('reminder-series/preview')
+  @HttpCode(200)
+  async previewSeries(
+    @Headers('authorization') auth: string | undefined,
+    @Param('companyId', ParseUUIDPipe) company: string,
+    @Body() body: unknown,
+  ) {
+    const c = await this.context(auth, company);
+    return previewReminderSeries(c.pool, c.scope, body);
+  }
+  @Get('reminder-series')
+  @Header('Cache-Control', 'no-store')
+  async series(
+    @Headers('authorization') auth: string | undefined,
+    @Param('companyId', ParseUUIDPipe) company: string,
+  ) {
+    const c = await this.context(auth, company);
+    return listReminderSeries(c.pool, c.scope);
+  }
+  @Post('reminder-series')
+  @HttpCode(200)
+  async createSeries(
+    @Headers('authorization') auth: string | undefined,
+    @Param('companyId', ParseUUIDPipe) company: string,
+    @Body() body: unknown,
+  ) {
+    const c = await this.context(auth, company);
+    return createReminderSeries(c.pool, c.scope, body);
+  }
+  @Post('reminder-series/:id')
+  @HttpCode(200)
+  async updateSeries(
+    @Headers('authorization') auth: string | undefined,
+    @Param('companyId', ParseUUIDPipe) company: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const c = await this.context(auth, company);
+    return updateReminderSeries(c.pool, c.scope, id, body);
   }
   @Get('reminders')
   @Header('Cache-Control', 'no-store')
