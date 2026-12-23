@@ -47,6 +47,10 @@ function ownerRoutes(module) {
         if (access === 'public')
           assert.ok(
             (controller.name === 'AppController' && name === 'getHello') ||
+              (controller.name === 'HealthController' &&
+                prefix === 'health' &&
+                ((name === 'live' && Reflect.getMetadata(PATH_METADATA, method) === 'live') ||
+                  (name === 'ready' && Reflect.getMetadata(PATH_METADATA, method) === 'ready'))) ||
               (controller.name === 'AuthController' && name === 'verifySignIn'),
             'Unexpected public route ' + controller.name + '.' + name,
           );
