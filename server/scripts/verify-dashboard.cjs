@@ -66,10 +66,13 @@ async function verifyDashboard({ app, scope, ownerToken, unknownToken }) {
     })
     .expect(201);
   const after = await read();
-  assert.deepEqual(after, {
-    open: before.open + 1,
-    schedule: before.schedule + 1,
-    lowStock: before.lowStock + 1,
-  });
+  assert.deepEqual(
+    { open: after.open, schedule: after.schedule, lowStock: after.lowStock },
+    {
+      open: before.open + 1,
+      schedule: before.schedule + 1,
+      lowStock: before.lowStock + 1,
+    },
+  );
 }
 module.exports = { verifyDashboard };

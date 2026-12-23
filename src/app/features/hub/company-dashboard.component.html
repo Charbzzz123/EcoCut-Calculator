@@ -34,6 +34,98 @@
         </li>
       </ul>
     </section>
+    <section class="panel administration" aria-label="Reminders and customer review">
+      <h2>Reminders</h2>
+      <ul class="record-list">
+        <li class="item">
+          <button type="button" [disabled]="working()" (click)="showReview('today')">
+            {{ summary.retention.due.today }} due today
+          </button>
+        </li>
+        <li class="item">
+          <button type="button" [disabled]="working()" (click)="showReview('overdue')">
+            {{ summary.retention.due.overdue }} overdue
+          </button>
+        </li>
+      </ul>
+      <a [routerLink]="['/hub/workspace', company(), 'retention']">Review reminders</a>
+      <h2>Customer activity</h2>
+      @if (summary.retention.inactivity; as counts) {
+        <p>
+          Review after {{ summary.retention.settings.months }} months without completed work or
+          two-way contact.
+        </p>
+        <button type="button" [disabled]="working()" (click)="showReview('inactive')">
+          {{ counts.inactive }} inactive clients
+        </button>
+        <button type="button" [disabled]="working()" (click)="showReview('missing')">
+          {{ counts.missing }} missing history
+        </button>
+      } @else {
+        <p>Inactivity reviews are disabled.</p>
+      }
+      @if (reviewError()) {
+        <p role="alert">{{ reviewError() }}</p>
+      }
+      @if (review(); as page) {
+        <h3>
+          {{
+            kind() === 'inactive'
+              ? 'Inactive clients'
+              : kind() === 'missing'
+                ? 'Missing history'
+                : kind() === 'today'
+                  ? 'Due today'
+                  : 'Overdue tasks'
+          }}
+        </h3>
+        @for (client of page.records; track client.id) {
+          <p>
+            @if (kind() === 'today' || kind() === 'overdue') {
+              {{ client.name }}
+            } @else {
+              <a [routerLink]="['/hub/workspace', company(), 'retention', client.id]">{{
+                client.name
+              }}</a>
+            }
+            · {{ client.lastOn || 'No dated activity' }}
+          </p>
+        } @empty {
+          <p>No matching clients.</p>
+        }
+        @if (page.nextCursor) {
+          <button type="button" [disabled]="working()" (click)="showReview(kind(), true)">
+            More results
+          </button>
+        }
+      }
+      <details>
+        <summary>Review settings</summary>
+        <form (ngSubmit)="saveSettings()">
+          <label
+            ><input type="checkbox" name="enabled" [(ngModel)]="draft.enabled" /> Enable inactivity
+            reviews</label
+          >
+          @if (draft.enabled) {
+            <label
+              >Inactivity months
+              <input
+                type="number"
+                name="months"
+                min="1"
+                max="120"
+                [(ngModel)]="draft.months"
+                required
+            /></label>
+          }
+          <label
+            >Company time zone
+            <input name="zone" [(ngModel)]="draft.timeZone" maxlength="100" required
+          /></label>
+          <button [disabled]="working()">Save review settings</button>
+        </form>
+      </details>
+    </section>
   } @else {
     <p role="status">Loading company dashboard…</p>
   }

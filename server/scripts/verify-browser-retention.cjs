@@ -52,6 +52,7 @@ async function verifyBrowserRetention({
           '/hub/workspace/:companyId/retention',
           '/hub/workspace/:companyId/callbacks',
           '/hub/workspace/:companyId/retention/:clientId',
+          '/hub/workspace/:companyId/home',
         ],
         (_req, res) => res.send(index),
       );
@@ -228,11 +229,9 @@ async function verifyBrowserRetention({
     await page.getByLabel('First due date').fill('2090-01-01');
     await page.getByLabel('Repeat', { exact: true }).selectOption('monthly');
     await page.getByRole('button', { name: 'Create tasks' }).click();
-    const reminderList = page
-      .locator('section')
-      .filter({
-        has: page.getByRole('heading', { name: 'Reminder list', exact: true }),
-      });
+    const reminderList = page.locator('section').filter({
+      has: page.getByRole('heading', { name: 'Reminder list', exact: true }),
+    });
     const task = reminderList
       .locator('article')
       .filter({ hasText: 'Browser recurring task' })
@@ -257,30 +256,97 @@ async function verifyBrowserRetention({
     ).toBeVisible();
     const bulkResponse = await page.request.post(api(entries), {
       headers: { ...headers, 'Idempotency-Key': randomUUID() },
-      data: { variant: 'customer', form: { firstName: 'Browser', lastName: 'Bulk',
-        address: 'Test Road', phone: '2025550148', email: 'browser-bulk@example.test',
-        jobType: 'Browser bulk', jobValue: '100' }, hedges: {} },
+      data: {
+        variant: 'customer',
+        form: {
+          firstName: 'Browser',
+          lastName: 'Bulk',
+          address: 'Test Road',
+          phone: '2025550148',
+          email: 'browser-bulk@example.test',
+          jobType: 'Browser bulk',
+          jobValue: '100',
+        },
+        hedges: {},
+      },
     });
     expect(bulkResponse.status()).toBe(201);
     const bulkClient = await bulkResponse.json();
-    await admin.query('UPDATE crm_entries.jobs SET execution=$3 WHERE company_id=$1 AND opportunity_id=$2',
-      [scope.companyId, bulkClient.id, { status: 'completed', endedAt: '2025-06-10T12:00:00Z' }]);
-    const bulkPref = await (await page.request.get(api(retention + '/clients/' + bulkClient.clientId), { headers })).json();
-    expect((await page.request.post(api(retention + '/clients/' + bulkClient.clientId), { headers,
-      data: { requestId: randomUUID(), revision: 0, preferences: { ...bulkPref.preferences, permission: 'granted' }, reason: 'Synthetic consent' }
-    })).status()).toBe(200);
-    const seriesSection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Bulk and recurring reminders' }) });
+    await admin.query(
+      'UPDATE crm_entries.jobs SET execution=$3 WHERE company_id=$1 AND opportunity_id=$2',
+      [
+        scope.companyId,
+        bulkClient.id,
+        { status: 'completed', endedAt: '2025-06-10T12:00:00Z' },
+      ],
+    );
+    const bulkPref = await (
+      await page.request.get(
+        api(retention + '/clients/' + bulkClient.clientId),
+        { headers },
+      )
+    ).json();
+    expect(
+      (
+        await page.request.post(
+          api(retention + '/clients/' + bulkClient.clientId),
+          {
+            headers,
+            data: {
+              requestId: randomUUID(),
+              revision: 0,
+              preferences: { ...bulkPref.preferences, permission: 'granted' },
+              reason: 'Synthetic consent',
+            },
+          },
+        )
+      ).status(),
+    ).toBe(200);
+    const seriesSection = page.locator('section').filter({
+      has: page.getByRole('heading', {
+        name: 'Bulk and recurring reminders',
+      }),
+    });
     await seriesSection.getByLabel('Reminder type').selectOption('bulk');
     await seriesSection.getByLabel('Completed from').fill('2025-01-01');
     await seriesSection.getByLabel('Through').fill('2025-12-31');
     await seriesSection.getByLabel('Service (optional)').fill('Browser bulk');
-    await seriesSection.getByRole('button', { name: 'Preview selection' }).click();
-    await expect(seriesSection.getByText(/1 selected of 1 matching/)).toBeVisible();
+    await seriesSection
+      .getByRole('button', { name: 'Preview selection' })
+      .click();
+    await expect(
+      seriesSection.getByText(/1 selected of 1 matching/),
+    ).toBeVisible();
     await seriesSection.getByLabel('Task title').fill('Browser bulk task');
     await seriesSection.getByLabel('First due date').fill('2090-01-01');
-    await seriesSection.getByLabel('Repeat', { exact: true }).selectOption('none');
+    await seriesSection
+      .getByLabel('Repeat', { exact: true })
+      .selectOption('none');
     await seriesSection.getByRole('button', { name: 'Create tasks' }).click();
     await expect(reminderList.getByText('Browser bulk task')).toBeVisible();
+    await page.goto(origin + '/hub/workspace/' + scope.companyId + '/home');
+    await expect(
+      page.getByRole('heading', { name: 'Company dashboard' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: /due today/ }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Due today' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: /inactive clients/ }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Inactive clients' }),
+    ).toBeVisible();
+    await page.getByText('Review settings', { exact: true }).click();
+    await page.getByLabel('Enable inactivity reviews').uncheck();
+    await page.getByRole('button', { name: 'Save review settings' }).click();
+    await expect(
+      page.getByText('Inactivity reviews are disabled.'),
+    ).toBeVisible();
+    await page.getByText('Review settings', { exact: true }).click();
+    await page.getByLabel('Enable inactivity reviews').check();
+    await page.getByLabel('Inactivity months').fill('6');
+    await page.getByRole('button', { name: 'Save review settings' }).click();
+    await expect(page.getByText(/Review after 6 months/)).toBeVisible();
   } finally {
     if (browser) await browser.close();
     if (app) await app.close();
