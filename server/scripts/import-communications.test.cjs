@@ -6459,6 +6459,16 @@ test(
             await workflow.test('retention preferences, reminders and seasons enforce scope',async()=>{
               await require('./verify-retention.cjs').verifyRetention({app,scope,otherCompanyId,ownerToken,unknownToken});
             });
+            await workflow.test('CRM workflow survives restart and logical restore', async () => {
+              const source = new URL(url);
+              source.pathname = '/' + name;
+              await require('./verify-crm-recovery.cjs').verifyCrmRecovery({
+                app, admin, control, source, runtimeUrl: databaseUrl.href, restoreBin,
+                scope, ownerId, otherCompanyId, ownerToken, unknownToken, Test,
+                EntraTokenVerifier, SYNTHETIC_POSTGRES_POOL,
+                verifyAuthorization: header => verifyAccessToken(extractBearerToken(header), { issuer: scope.issuer }, audience, async () => publicKey),
+              });
+            });
             await workflow.test('seasonal callbacks preserve scoped outcomes',async()=>{
               await require('./verify-callback-rounds.cjs').verifyCallbackRounds({app,admin,scope,otherCompanyId,ownerToken,unknownToken});
             });

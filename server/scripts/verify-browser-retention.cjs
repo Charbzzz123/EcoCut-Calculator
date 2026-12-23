@@ -362,6 +362,63 @@ async function verifyBrowserRetention({
     await expect(
       page.getByText('1 clients booked independently'),
     ).toBeVisible();
+    const mobile = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 3,
+    });
+    await mobile.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      if (!url.pathname.startsWith('/api/')) return route.continue();
+      return route.continue({
+        headers: {
+          ...route.request().headers(),
+          authorization: 'Bearer ' + ownerToken,
+        },
+      });
+    });
+    await mobile.goto(origin + '/');
+    await mobile.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await mobile.goto(
+      origin + '/hub/workspace/' + scope.companyId + '/retention',
+    );
+    await mobile
+      .getByLabel('Title', { exact: true })
+      .fill('Mobile recovery task');
+    await mobile.getByLabel('Due date', { exact: true }).fill('2090-01-01');
+    await mobile.getByRole('button', { name: 'Save reminder' }).click();
+    const mobileTask = mobile
+      .locator('article')
+      .filter({ hasText: 'Mobile recovery task' });
+    await expect(mobileTask).toBeVisible();
+    await mobile.reload();
+    await expect(mobileTask).toBeVisible();
+    await mobileTask
+      .getByRole('button', { name: 'Complete', exact: true })
+      .click();
+    await expect(mobileTask.getByText(/complete/)).toBeVisible();
+    await mobile.goto(
+      origin + '/hub/workspace/' + scope.companyId + '/callbacks',
+    );
+    await mobile.getByRole('button', { name: 'Spring 2026' }).click();
+    await mobile.getByText('Cards and recorded outcomes').click();
+    await expect(
+      mobile.getByText(/Round Synthetic.*do-not-contact/),
+    ).toBeVisible();
+    await mobile.goto(origin + '/hub/workspace/' + scope.companyId + '/home');
+    await mobile.getByRole('button', { name: /due today/ }).click();
+    await expect(
+      mobile.getByRole('heading', { name: 'Due today' }),
+    ).toBeVisible();
+    await mobile
+      .getByRole('link', { name: 'Returning customer report' })
+      .click();
+    await expect(
+      mobile.getByRole('heading', { name: 'Returning customer report' }),
+    ).toBeVisible();
+    await mobile.close();
   } finally {
     if (browser) await browser.close();
     if (app) await app.close();

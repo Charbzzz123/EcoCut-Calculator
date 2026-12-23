@@ -1,6 +1,6 @@
 # Work tracker
 
-**Next engineering task — CRM-12.** Continue the [returning customer queue](#returning-customers-and-reminders) after owner review of CRM-11. BRAND-1 still waits for the stable hub and PROD-8.
+**Returning customer queue — local rehearsal complete.** CRM-12 covers restart, logical restore and mobile checks. FIN-14 remains parked for the owner walkthrough. BRAND-1 still waits for the stable hub and PROD-8.
 
 **Parked — FIN-14 owner walkthrough.** Resume when Charbel is available. Keep the desktop and mobile acceptance check open before the final PROD-5 candidate. See the FIN-14 row below.
 
@@ -81,7 +81,7 @@ Start FIN-10 with fictional data alongside 4E. Build each following task through
 | CRM-9 | Passed locally. [Bulk and recurring tasks](customer-retention.md#bulk-and-recurring-tasks) support preview, retry, future edits and owner assignment. | Verify scoped selection changes, duplicate requests, date boundaries, stopping repeats and authorized assignment. |
 | CRM-10 | Passed locally. [Dashboard activity](customer-retention.md#dashboard-activity) shows due tasks and inactivity reviews. | Verify company-specific thresholds, default 12 months, disabled reviews, date boundaries and counts across pages. |
 | CRM-11 | Passed locally. [Returning customer report](customer-retention.md#returning-customer-report) compares unique completed clients and callback progress. | Reconcile period boundaries, service filters, corrected attempts and independent bookings. |
-| CRM-12 | I can trust the full workflow after restart and recovery. | Rehearse restrictions, company isolation, revocation, concurrency, restore and mobile flows. Rerun Client Book, CRM-3 and booking regressions. |
+| CRM-12 | Passed locally. [Recovery rehearsal](customer-retention.md#recovery-rehearsal) checks saved workflows after restart and logical restore. | Synthetic PostgreSQL verifies restrictions, company isolation, revocation and concurrent retries. Chromium covers desktop and mobile flows. Client Book, CRM-3 and booking regressions passed. Hosted recovery remains open. |
 
 
 ## In Progress / Backlog
