@@ -20,3 +20,5 @@ The suite uses the real local API for entries, clients, employees, and assignmen
 Google Calendar, Quo messaging, and broadcast test delivery are mocked in browser tests
 so no external sends occur. Use `npm run test:e2e:ui` to debug interactively. Failure
 screenshots, videos, and traces are saved under `test-results/`.
+
+The final [exploratory testing plan](docs/runbooks/exploratory-testing.md) covers connected workflows, edge cases and evidence collection before the owner pilot.

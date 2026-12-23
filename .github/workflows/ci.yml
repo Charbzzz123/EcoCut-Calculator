@@ -30,6 +30,8 @@ jobs:
         run: npm run test:ci
       - name: Build
         run: npm run build
+      - name: Verify staging candidate checksum tests
+        run: node --test scripts/staging-candidate.test.cjs
 
   server:
     name: Server Check
