@@ -1,6 +1,6 @@
 # Exploratory application testing
 
-PROD-7D is the hands-on testing session before the owner pilot. Run it after the staging workflow and UX reviews are stable. Use fictional companies, people, jobs and amounts. Keep provider delivery disabled and use disposable databases.
+PROD-7D is the hands-on testing session before the owner pilot. Run the final session after implementation is complete and the staging workflow and UX reviews are stable. Record the tested commit. Any later code or configuration changes invalidate affected results and require regression testing on the new release candidate. Keep running focused tests throughout development. Use fictional companies, people, jobs and amounts. Keep provider delivery disabled and use disposable databases.
 
 ## How to run
 
