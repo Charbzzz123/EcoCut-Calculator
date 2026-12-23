@@ -48,6 +48,7 @@ async function verifyBrowserRetention({
           '/',
           '/hub',
           '/hub/workspace/:companyId/retention',
+          '/hub/workspace/:companyId/callbacks',
           '/hub/workspace/:companyId/retention/:clientId',
         ],
         (_req, res) => res.send(index),
@@ -84,6 +85,28 @@ async function verifyBrowserRetention({
     await expect(page.getByText(/2027-04-02/)).toBeVisible();
     await page.getByRole('button', { name: 'Complete', exact: true }).click();
     await expect(page.getByText(/complete/).first()).toBeVisible();
+
+    await page.goto(
+      origin + '/hub/workspace/' + scope.companyId + '/callbacks',
+    );
+    await page.getByRole('button', { name: 'Spring 2026' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Spring 2026' }),
+    ).toBeVisible();
+    await page.getByText('Cards and recorded outcomes').click();
+    await expect(
+      page.getByText(/Round Synthetic.*do-not-contact/),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'All rounds' }).click();
+    await page.getByLabel('Round name').fill('Browser empty round');
+    await page.getByLabel('Completed from').fill('1990-01-01');
+    await page.getByLabel('Through').fill('1990-12-31');
+    await page
+      .getByRole('button', { name: 'Start and freeze selection' })
+      .click();
+    await expect(
+      page.getByRole('heading', { name: 'Browser empty round' }),
+    ).toBeVisible();
   } finally {
     if (browser) await browser.close();
     if (app) await app.close();

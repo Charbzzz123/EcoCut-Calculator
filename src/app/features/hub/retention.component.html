@@ -13,6 +13,7 @@
   }
   @if (!client()) {
     <a [routerLink]="['/hub/workspace', company(), 'follow-ups']">Opportunity follow-ups</a>
+    <a [routerLink]="['/hub/workspace', company(), 'callbacks']">Seasonal callbacks</a>
   }
   @if (client() && preference()) {
     <form (ngSubmit)="savePreference()">

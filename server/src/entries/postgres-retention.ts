@@ -1,3 +1,33 @@
+export const customerPreviewSql = `WITH matches AS (
+      SELECT o.client_id, max(left(j.execution->>'endedAt',10)) FILTER (WHERE left(j.execution->>'endedAt',10) BETWEEN $2 AND $3) AS completed,
+        count(*) FILTER (WHERE j.execution->>'endedAt' IS NULL) AS missing
+      FROM crm_entries.opportunities o JOIN crm_entries.jobs j ON (j.company_id,j.opportunity_id)=(o.company_id,o.id)
+      WHERE o.company_id=$1 AND j.execution->>'status'='completed'
+        AND ($4::text IS NULL OR lower(o.legacy_entry->'form'->>'jobType')=lower($4))
+      GROUP BY o.client_id
+      HAVING bool_or(left(j.execution->>'endedAt',10) BETWEEN $2 AND $3) OR bool_or(j.execution->>'endedAt' IS NULL)
+    )
+    , classified AS (
+    SELECT c.id,concat_ws(' ',c.contact->>'firstName',c.contact->>'lastName') AS name,m.completed,
+      CASE WHEN coalesce((p.preferences->>'doNotContact')::boolean,false) OR coalesce((p.preferences->>'callsOnly')::boolean,false) OR p.preferences->>'permission'='denied' THEN 'restricted'
+       WHEN EXISTS(SELECT 1 FROM crm_entries.opportunities o LEFT JOIN crm_entries.jobs j ON (j.company_id,j.opportunity_id)=(o.company_id,o.id)
+         WHERE o.company_id=$1 AND o.client_id=c.id AND (o.sales_status='open' OR (o.sales_status='accepted' AND j.execution->>'status' IS DISTINCT FROM 'completed'))
+          AND ($4::text IS NULL OR lower(o.legacy_entry->'form'->>'jobType')=lower($4))) THEN 'existing work'
+       WHEN EXISTS(SELECT 1 FROM crm_entries.reminders r JOIN LATERAL (SELECT status FROM crm_entries.reminder_events e WHERE (e.company_id,e.reminder_id)=(r.company_id,r.id) ORDER BY revision DESC LIMIT 1) e ON true WHERE r.company_id=$1 AND r.client_id=c.id AND r.kind='callback' AND e.status='pending') THEN 'callback pending'
+       WHEN m.completed IS NULL OR m.missing>0 OR coalesce(p.preferences->>'permission','unknown')<>'granted'
+         OR length(regexp_replace(coalesce(c.contact->>'phone',''),'[^0-9]','','g'))<10
+         OR EXISTS(SELECT 1 FROM crm_entries.clients other WHERE other.company_id=$1 AND other.id<>c.id
+           AND regexp_replace(coalesce(other.contact->>'phone',''),'[^0-9]','','g') =
+               regexp_replace(coalesce(c.contact->>'phone',''),'[^0-9]','','g')) THEN 'review'
+       ELSE 'eligible' END AS reason
+    FROM matches m JOIN crm_entries.clients c ON c.company_id=$1 AND c.id=m.client_id
+    LEFT JOIN LATERAL (SELECT preferences FROM crm_entries.retention_events WHERE company_id=$1 AND client_id=c.id ORDER BY revision DESC LIMIT 1) p ON true
+    ), counted AS (
+      SELECT *, count(*) OVER ()::int AS total,
+        count(*) FILTER (WHERE reason='eligible') OVER ()::int AS eligible
+      FROM classified
+    )
+    SELECT * FROM counted WHERE ($5::text IS NULL OR id>$5) ORDER BY id LIMIT 101`;
 import {
   BadRequestException,
   ConflictException,
@@ -454,39 +484,13 @@ export function previewCustomers(
   )
     throw new BadRequestException();
   return withOwnerCompanyTransaction(pool, s, 'read', async (db) => {
-    const { rows } = await db.query<PreviewRow>(
-      `WITH matches AS (
-      SELECT o.client_id, max(left(j.execution->>'endedAt',10)) FILTER (WHERE left(j.execution->>'endedAt',10) BETWEEN $2 AND $3) AS completed,
-        count(*) FILTER (WHERE j.execution->>'endedAt' IS NULL) AS missing
-      FROM crm_entries.opportunities o JOIN crm_entries.jobs j ON (j.company_id,j.opportunity_id)=(o.company_id,o.id)
-      WHERE o.company_id=$1 AND j.execution->>'status'='completed'
-        AND ($4::text IS NULL OR lower(o.legacy_entry->'form'->>'jobType')=lower($4))
-      GROUP BY o.client_id
-      HAVING bool_or(left(j.execution->>'endedAt',10) BETWEEN $2 AND $3) OR bool_or(j.execution->>'endedAt' IS NULL)
-    )
-    , classified AS (
-    SELECT c.id,concat_ws(' ',c.contact->>'firstName',c.contact->>'lastName') AS name,m.completed,
-      CASE WHEN coalesce((p.preferences->>'doNotContact')::boolean,false) OR coalesce((p.preferences->>'callsOnly')::boolean,false) OR p.preferences->>'permission'='denied' THEN 'restricted'
-       WHEN EXISTS(SELECT 1 FROM crm_entries.opportunities o LEFT JOIN crm_entries.jobs j ON (j.company_id,j.opportunity_id)=(o.company_id,o.id)
-         WHERE o.company_id=$1 AND o.client_id=c.id AND (o.sales_status='open' OR (o.sales_status='accepted' AND j.execution->>'status' IS DISTINCT FROM 'completed'))
-          AND ($4::text IS NULL OR lower(o.legacy_entry->'form'->>'jobType')=lower($4))) THEN 'existing work'
-       WHEN EXISTS(SELECT 1 FROM crm_entries.reminders r JOIN LATERAL (SELECT status FROM crm_entries.reminder_events e WHERE (e.company_id,e.reminder_id)=(r.company_id,r.id) ORDER BY revision DESC LIMIT 1) e ON true WHERE r.company_id=$1 AND r.client_id=c.id AND r.kind='callback' AND e.status='pending') THEN 'callback pending'
-       WHEN m.completed IS NULL OR m.missing>0 OR coalesce(p.preferences->>'permission','unknown')<>'granted'
-         OR length(regexp_replace(coalesce(c.contact->>'phone',''),'[^0-9]','','g'))<10
-         OR EXISTS(SELECT 1 FROM crm_entries.clients other WHERE other.company_id=$1 AND other.id<>c.id
-           AND regexp_replace(coalesce(other.contact->>'phone',''),'[^0-9]','','g') =
-               regexp_replace(coalesce(c.contact->>'phone',''),'[^0-9]','','g')) THEN 'review'
-       ELSE 'eligible' END AS reason
-    FROM matches m JOIN crm_entries.clients c ON c.company_id=$1 AND c.id=m.client_id
-    LEFT JOIN LATERAL (SELECT preferences FROM crm_entries.retention_events WHERE company_id=$1 AND client_id=c.id ORDER BY revision DESC LIMIT 1) p ON true
-    ), counted AS (
-      SELECT *, count(*) OVER ()::int AS total,
-        count(*) FILTER (WHERE reason='eligible') OVER ()::int AS eligible
-      FROM classified
-    )
-    SELECT * FROM counted WHERE ($5::text IS NULL OR id>$5) ORDER BY id LIMIT 101`,
-      [s.companyId, from, to, service, after],
-    );
+    const { rows } = await db.query<PreviewRow>(customerPreviewSql, [
+      s.companyId,
+      from,
+      to,
+      service,
+      after,
+    ]);
     return {
       records: rows.slice(0, 100),
       total: rows[0]?.total ?? 0,

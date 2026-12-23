@@ -56,4 +56,10 @@ Under **Company Settings → Reminders**, allow zero or more named seasons, star
 
 CRM-4–6 extend the synthetic PostgreSQL workspace through migration 043. Open Client Book, select a client and choose Contact preferences and callback. Open Reminders from the workspace for standalone tasks, seasons and previews. CRM-3 actions remain in Follow-ups. Changes retain actor, reason and revision history. Existing Communications suppressions remain authoritative.
 
-The disposable PostgreSQL rehearsal checks owner access, replay, stale revisions, restriction suppression and season saves. A Chromium journey saves, snoozes and completes a task through the API. The default SQLite workflow remains unchanged. Seasonal rounds and outcome recording remain queued for CRM-7. FIN-14 remains parked for the owner walkthrough.
+The disposable PostgreSQL rehearsal checks owner access, replay, stale revisions, restriction suppression and season saves. A Chromium journey saves, snoozes and completes a task through the API. The default SQLite workflow remains unchanged. Seasonal rounds and outcome recording are covered by CRM-7. FIN-14 remains parked for the owner walkthrough.
+
+## Seasonal callback rounds
+
+Open Reminders → Seasonal callbacks. Start a named round with completion dates and an optional service. Starting freezes eligible clients. Overlapping rounds and existing restrictions are checked again when saving an outcome. Save a note and advance to the next available card. Open recorded outcomes to correct a result and inspect its history.
+
+No-answer defaults to a retry after three days, with three retries before review. Adjust both settings when starting a round. Call-later creates a dated callback. A confirmed do-not-contact result also records the client restriction. Skipping all services applies to rounds with the same name. Opportunity and booking conversion remain queued for CRM-8.
