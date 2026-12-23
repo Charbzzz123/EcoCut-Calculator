@@ -83,3 +83,9 @@ Assignment is optional and limited to active owners of the company. A revoked ow
 The company dashboard shows due today and overdue tasks, inactive clients and missing dated history. Open a count to review its records across pages. Contact restrictions suppress pending callbacks from due counts.
 
 Review settings default to 12 months and UTC. Set the company time zone and a threshold from 1 to 120 months, or disable inactivity reviews. A client becomes inactive on the threshold date using the latest confirmed completion or recorded two-way callback outcome. Unanswered attempts do not reset the date. Corrected outcomes use the latest revision for each round. Clients without a reliable date appear under missing history. These reviews never change permissions or relationship labels. Migration 047 records settings changes with the owner and revision.
+
+## Returning customer report
+
+Open **Company dashboard → Returning customer report**. Choose non-overlapping prior and comparison periods and optionally a service. Dates use the company time zone and include both endpoints. The returning rate divides unique clients with completed work in both periods by unique clients with completed work in the prior period. An empty denominator has no rate.
+
+Callback counts use unique clients. Selection uses rounds created during the comparison period. Attempts and contacts use the date of the recorded attempt, with corrections applied to that attempt. Service filtering uses the round service for callback activity. Scheduled bookings use their current start date and job service. A booking created through callback confirmation is counted separately from independently booked work, including inbound bookings linked later. Cancelled and completed bookings are excluded. A client with different jobs can appear in both booking groups.

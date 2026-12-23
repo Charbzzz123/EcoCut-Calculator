@@ -50,6 +50,9 @@
       </ul>
       <a [routerLink]="['/hub/workspace', company(), 'retention']">Review reminders</a>
       <h2>Customer activity</h2>
+      <a [routerLink]="['/hub/workspace', company(), 'retention-report']"
+        >Returning customer report</a
+      >
       @if (summary.retention.inactivity; as counts) {
         <p>
           Review after {{ summary.retention.settings.months }} months without completed work or
