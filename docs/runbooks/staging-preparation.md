@@ -30,3 +30,9 @@ From a clean, committed checkout run `node scripts/staging-candidate.cjs`. This 
 The package contains static web files and compiled API code with its package lock. Install API dependencies on the target Linux architecture using `npm ci` in the API directory. Native dependencies require a compatible Node runtime and build environment. Configure the front door to serve the web directory, route `/api` to the API with the prefix removed, and serve the Angular entry point for workspace links. Supply public identity configuration and runtime secrets through the staging environment. The checked-in identity configuration is disabled.
 
 This local candidate has no cloud deployment or signed provenance. Hosted artifact storage, TLS, identity, cost measurement, restore and rollback remain staging checks.
+
+### Front door
+
+Each candidate includes `front-door.cjs`. Run it with `WEB_ROOT` pointing to the candidate's `web` directory, `API_PORT` set to the local API port and `PORT` set to the front door port. Run the production API separately with its required environment settings. The front door serves workspace deep links and forwards `/api` requests to the loopback API with the prefix removed. It disables response caching and strips incoming forwarded headers.
+
+Place the front door behind the staging platform's HTTPS termination. Bind the API to a private interface or restrict it with network controls. Verify trusted proxy behavior, identity configuration and TLS in staging before using real data. The local HTTP test covers routing, authorization header forwarding, cache headers and invalid paths.
