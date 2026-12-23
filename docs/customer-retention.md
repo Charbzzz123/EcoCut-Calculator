@@ -77,3 +77,9 @@ Open Reminders → Bulk and recurring reminders. For client tasks, choose a comp
 For a personal task, choose the first due date, repeat frequency and interval. Complete a task to generate its next occurrence. Missed periods produce one next future task. Monthly and yearly repeats retain the original day where the month permits. Edit future repeats to change the template or stop generation. Existing tasks remain available.
 
 Assignment is optional and limited to active owners of the company. A revoked owner is shown as unassigned and is not assigned to future occurrences. Bulk client tasks are internal tasks. Proactive callbacks continue through the contact checks in the callback workflow. Migration 046 adds series history and occurrence links to the synthetic PostgreSQL store.
+
+## Dashboard activity
+
+The company dashboard shows due today and overdue tasks, inactive clients and missing dated history. Open a count to review its records across pages. Contact restrictions suppress pending callbacks from due counts.
+
+Review settings default to 12 months and UTC. Set the company time zone and a threshold from 1 to 120 months, or disable inactivity reviews. A client becomes inactive on the threshold date using the latest confirmed completion or recorded two-way callback outcome. Unanswered attempts do not reset the date. Corrected outcomes use the latest revision for each round. Clients without a reliable date appear under missing history. These reviews never change permissions or relationship labels. Migration 047 records settings changes with the owner and revision.

@@ -1,10 +1,15 @@
 import {
+  Body,
   Controller,
   Get,
+  Header,
   Headers,
+  HttpCode,
   Inject,
   Param,
   ParseUUIDPipe,
+  Post,
+  Query,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Pool } from 'pg';
@@ -12,6 +17,11 @@ import { EntraTokenVerifier } from '../auth/entra-token-verifier';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import { withOwnerCompanyTransaction } from '../postgres/company-transaction';
 import { CompanyOwnerApi } from '../security/api-access';
+import {
+  retentionDashboard,
+  retentionPage,
+  saveInactivitySettings,
+} from './dashboard-retention';
 
 @CompanyOwnerApi()
 @Controller('dashboard/postgres/companies/:companyId')
@@ -21,6 +31,7 @@ export class CompanyDashboardController {
     @Inject(SYNTHETIC_POSTGRES_POOL) private readonly pool: Pool | null,
   ) {}
   @Get()
+  @Header('Cache-Control', 'no-store')
   async read(
     @Headers('authorization') auth: string,
     @Param('companyId', ParseUUIDPipe) companyId: string,
@@ -50,8 +61,31 @@ export class CompanyDashboardController {
             [companyId],
           )
         ).rows[0];
-        return counts;
+        return { ...counts, retention: await retentionDashboard(c, companyId) };
       },
     );
+  }
+  @Get('retention')
+  @Header('Cache-Control', 'no-store')
+  async retention(
+    @Headers('authorization') auth: string,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Query('kind') kind: string,
+    @Query('after') after?: string,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(auth);
+    if (!this.pool) throw new ServiceUnavailableException();
+    return retentionPage(this.pool, { ...identity, companyId }, kind, after);
+  }
+  @Post('retention/settings')
+  @HttpCode(200)
+  async settings(
+    @Headers('authorization') auth: string,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Body() body: unknown,
+  ) {
+    const identity = await this.verifier.verifyAuthorization(auth);
+    if (!this.pool) throw new ServiceUnavailableException();
+    return saveInactivitySettings(this.pool, { ...identity, companyId }, body);
   }
 }

@@ -862,6 +862,7 @@ test(
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '044_callback_rounds.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '045_callback_work.sql'), 'utf8'));
       await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '046_reminder_series.sql'), 'utf8'));
+      await admin.query(readFileSync(join(__dirname, '..', 'postgres', 'migrations', '047_retention_dashboard.sql'), 'utf8'));
       const revised = await admin.query(
         `DELETE FROM crm_communications.chat_client_links
          WHERE company_id = $1 AND contact_id = 'revision-migration-fixture'
@@ -6442,6 +6443,9 @@ test(
             });
             await workflow.test('company dashboard derives scoped work and stock counts',async()=>{
               await require('./verify-dashboard.cjs').verifyDashboard({app,scope,ownerToken,unknownToken});
+            });
+            await workflow.test('dashboard retention dates, settings and pages enforce scope', async () => {
+              await require('./verify-retention-dashboard.cjs').verifyRetentionDashboard({app,admin,scope,ownerId,otherCompanyId,ownerToken,unknownToken});
             });
             await workflow.test('follow-up queue preserves scoped history and retries',async()=>{
               await require('./verify-follow-ups.cjs').verifyFollowUps({app,pool,scope,otherCompanyId,ownerToken,unknownToken});
