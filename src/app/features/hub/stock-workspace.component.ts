@@ -1,3 +1,5 @@
+import { WorkspaceBrandComponent } from './workspace-brand.component';
+import type { HubCompany } from './hub-api.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -18,11 +20,12 @@ function milli(value:string):number|null {
 }
 function format(value:string) { return (Number(value)/1000).toLocaleString('en-US',{maximumFractionDigits:3}); }
 @Component({
-  selector:'app-stock-workspace', standalone:true, imports:[FormsModule,RouterLink],
-  templateUrl:'./stock-workspace.component.html', styleUrl:'./company-hub.component.scss',
+  selector:'app-stock-workspace', standalone:true, imports: [WorkspaceBrandComponent, FormsModule,RouterLink],
+  templateUrl:'./stock-workspace.component.html',
   changeDetection:ChangeDetectionStrategy.OnPush,
 })
 export class StockWorkspaceComponent {
+  protected readonly identity = signal<HubCompany | null>(null);
   private readonly api=inject(HubApiService);
   private readonly auth=inject(HubAuthService);
   private readonly route=inject(ActivatedRoute);
@@ -39,9 +42,12 @@ export class StockWorkspaceComponent {
   constructor() {
     this.route.paramMap.pipe(switchMap(p=>{
       const company=p.get('companyId')||'';
+      this.identity.set(null);
       this.company.set(company); this.data.set(null); this.selected.set(''); this.error.set('');
       return from(this.auth.initialize()).pipe(switchMap(()=>this.api.companies()),switchMap(list=>{
-        if(!list.companies.some(c=>c.id===company && c.role==='owner')) { this.error.set('You do not have access to this workspace.'); return EMPTY; }
+        const active = list.companies.find(c=>c.id===company && c.role==='owner');
+        this.identity.set(active ?? null);
+        if(!active) { this.error.set('You do not have access to this workspace.'); return EMPTY; }
         return this.api.get<Register>(this.base());
       }),catchError(()=>{this.error.set('Could not load stock.');return EMPTY;}));
     }),takeUntilDestroyed(this.destroy)).subscribe(v=>this.data.set(v));

@@ -1,3 +1,5 @@
+import { WorkspaceBrandComponent } from './workspace-brand.component';
+import type { HubCompany } from './hub-api.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -33,18 +35,18 @@ interface ReviewPage {
 @Component({
   selector: 'app-company-dashboard',
   standalone: true,
-  imports: [RouterLink, FormsModule],
+  imports: [WorkspaceBrandComponent, RouterLink, FormsModule],
   templateUrl: './company-dashboard.component.html',
-  styleUrl: './company-hub.component.scss',
+
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CompanyDashboardComponent {
+  protected readonly identity = signal<HubCompany | null>(null);
   private readonly api = inject(HubApiService);
   private readonly auth = inject(HubAuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroy = inject(DestroyRef);
   protected readonly company = signal('');
-  protected readonly name = signal('');
   protected readonly data = signal<Dashboard | null>(null);
   protected readonly error = signal('');
   protected readonly reviewError = signal('');
@@ -59,8 +61,8 @@ export class CompanyDashboardComponent {
       .pipe(
         switchMap(([params]) => {
           const id = params.get('companyId') || '';
+          this.identity.set(null);
           this.company.set(id);
-          this.name.set('');
           this.data.set(null);
           this.error.set('');
           this.review.set(null);
@@ -74,7 +76,7 @@ export class CompanyDashboardComponent {
                 this.error.set('You do not have access to this workspace.');
                 return EMPTY;
               }
-              this.name.set(company.name);
+              this.identity.set(company);
               return this.api.get<Dashboard>(
                 '/dashboard/postgres/companies/' + encodeURIComponent(id),
               );

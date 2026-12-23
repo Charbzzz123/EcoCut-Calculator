@@ -1,16 +1,10 @@
-<main class="hub">
+<main class="company-space" [attr.data-company]="identity()?.slug">
+  <app-workspace-brand [company]="identity()" section="Inventory" />
   <header class="hub-header">
-    <a class="brand" routerLink="/hub"
-      ><span class="mark" aria-hidden="true">E</span> EcoGrand CRM</a
-    >
     <a [routerLink]="['/hub/workspace', companyId(), 'clients']">Workspace</a>
     <a [routerLink]="['/hub/workspace', companyId(), 'finance']">Finance</a>
-    <a routerLink="/hub">Company hub</a>
   </header>
   <h1>Inventory</h1>
-  @if (companyName()) {
-    <p>Company: {{ companyName() }}</p>
-  }
   @if (error()) {
     <p role="alert">{{ error() }}</p>
     <button type="button" (click)="reload()">Reload</button>

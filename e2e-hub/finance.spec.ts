@@ -99,3 +99,62 @@ test('owner records a contract and retries a payment without duplicating it', as
   expect(paymentIds).toHaveLength(2);
   expect(paymentIds[0]).toBe(paymentIds[1]);
 });
+test('finance follows the authorized workspace on desktop and mobile', async ({ page }) => {
+  const air = '00000000-0000-4000-8000-000000000002';
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/hub/companies')
+      return route.fulfill({
+        json: {
+          canManage: false,
+          companies: [
+            { id: company, slug: 'ecocut', name: 'EcoCut', role: 'owner', pending: false },
+            { id: air, slug: 'ecoair', name: 'EcoAir', role: 'owner', pending: false },
+          ],
+        },
+      });
+    if (path.endsWith('/accounts')) return route.fulfill({ json: [] });
+    if (path.endsWith('/jobs'))
+      return route.fulfill({
+        json: {
+          records: [
+            {
+              jobId: 'one',
+              acceptedAt: '2026-12-10T12:00:00Z',
+              label: path.includes(air) ? 'Air service' : 'Lawn service',
+            },
+          ],
+          nextCursor: null,
+        },
+      });
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  for (const [id, name, width] of [
+    [company, 'EcoCut', 1280],
+    [air, 'EcoAir', 390],
+    [company, 'EcoCut', 390],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/hub/workspace/' + id + '/finance');
+    await expect(page.getByRole('link', { name: name + ' home' })).toHaveAttribute(
+      'href',
+      '/hub/workspace/' + id + '/home',
+    );
+    await expect(page).toHaveTitle(name + ' | Finance');
+    await expect(
+      page.getByRole('button', { name: id === air ? 'Air service' : 'Lawn service' }),
+    ).toBeVisible();
+    await expect(page.getByAltText('EcoCut logo')).toHaveCount(id === air ? 0 : 1);
+    await expect(page.locator('main')).toHaveAttribute('data-company', name.toLowerCase());
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    if (process.env['ECOGRAND_FIN14_SCREENSHOTS'])
+      await page.screenshot({
+        path: process.env['ECOGRAND_FIN14_SCREENSHOTS'] + '/' + name + width + '.png',
+        fullPage: true,
+      });
+  }
+});

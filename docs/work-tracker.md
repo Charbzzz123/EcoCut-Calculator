@@ -1,8 +1,8 @@
 # Work tracker
 
-**Returning customer queue — local rehearsal complete.** CRM-12 covers restart, logical restore and mobile checks. FIN-14 remains parked for the owner walkthrough. BRAND-1 still waits for the stable hub and PROD-8.
+**Returning customer queue — local rehearsal complete.** CRM-12 covers restart, logical restore and mobile checks. BRAND-1 still waits for the stable hub and PROD-8.
 
-**Parked — FIN-14 owner walkthrough.** Resume when Charbel is available. Keep the desktop and mobile acceptance check open before the final PROD-5 candidate. See the FIN-14 row below.
+**Next — FIN-14 owner walkthrough.** Local automated desktop, mobile and recovery rehearsal passed. Charbel's desktop and mobile acceptance remains open before the final PROD-5 candidate. See the [walkthrough example](finance-and-equipment.md#owner-pilot-acceptance-example).
 
 [Completed work and local evidence](history/0003-work-tracker-2026-12-16.md) · [Earlier PostgreSQL progress](history/0002-prod-4e-progress-2026-12-10.md) · [Roadmap](production-roadmap.md) · [Release checklist](release-checklist.md)
 
@@ -65,7 +65,7 @@ Start FIN-10 with fictional data alongside 4E. Build each following task through
 | FIN-13 | FIN-11, FIN-12 | Passed locally. [Daily cash and accounts](finance-and-equipment.md#postgresql-daily-cash) covers split tenders, transfers, owner movements and counted cash. Track physical cash separately from bank and card accounts. Record opening amounts, methods, split tenders, transfers, owner movements and counted cash with explained variances. Transfers never count as income or expense. The daily Finance view drills into receipts, payments, upcoming bills, customer balances and actual spending. |
 | INV-2 | INV-1, FIN-12, FIN-13 | Passed locally. [Equipment lifecycle](finance-and-equipment.md#postgresql-equipment-lifecycle) covers linked costs, service, downtime, sales, receipts and corrections. Link purchases and repairs to one cost each. Log free service, simple next-service dates and downtime. Retirement stops reminders. Sales track agreed price and later receipts separately. Verify correction history. |
 | INV-3 | INV-2 | Passed locally. [Stock movements](finance-and-equipment.md#postgresql-stock-movements) cover PostgreSQL and browser rehearsal. Record opening quantities, receipts, use, returns and explained adjustments by item and unit. Block duplicate or concurrent over-issue. Show low stock. Link usage to a job or repair without repeating the purchase. |
-| FIN-14 | FIN-13, INV-2, INV-3, PROD-3E | Deferred until owner availability. Run the [owner pilot acceptance example](finance-and-equipment.md#owner-pilot-acceptance-example) through desktop and mobile browsers backed by PostgreSQL. Verify denied access, retries, restart and restored balances. Feed evidence into PROD-7 and PROD-7B before PROD-8. Repeat company isolation on all new routes and links. |
+| FIN-14 | FIN-13, INV-2, INV-3, PROD-3E | Company branding and mobile navigation updated after owner feedback. Acceptance remains open. Run the [owner pilot acceptance example](finance-and-equipment.md#owner-pilot-acceptance-example) through desktop and mobile browsers backed by PostgreSQL. Verify denied access, retries, restart and restored balances. Feed evidence into PROD-7 and PROD-7B before PROD-8. Repeat company isolation on all new routes and links. |
 
 ## Returning customers and reminders
 
@@ -97,7 +97,8 @@ Start FIN-10 with fictional data alongside 4E. Build each following task through
 | PROD-6 | P0 | Add operational monitoring and cloud/provider cost controls | PROD-1, PROD-2, PROD-5, FIN-12 | Track Azure/Entra usage and free allowances, Cloud Run, Neon, Quo and Places with reset dates, freshness, thresholds and estimated vs billed spend. Display unavailable readings as unknown. Verify alerts and hard stops separately. Quotas, per-key limits across replicas and backup freshness tested. Operator and incident response assigned |
 | PROD-7 | P0 | Verify launch journeys and integrations | PROD-5A, PROD-6, ADDR-1, security review | Repeat isolation and FIN-14 on staging. Playwright and staged provider checks cover leads through completed jobs, read-only Chats, company switching, and provider outage fallback. Broadcast delivery is gated |
 | PROD-7B | P0 | Queued: review UI and UX across the whole app before the owner pilot | PROD-7 and stable staging workflows | Walk through all in-scope screens with synthetic data on desktop and mobile. Check navigation, company switching, forms, loading/empty/error states, keyboard use, readability, and recovery from mistakes. Record screenshots and repro steps, fix launch blockers, and rerun affected Playwright journeys. |
-| PROD-8 | P0 | Owner pilot and cutover | PROD-7, PROD-7B | Obtain [release sign-off](release-checklist.md) before import. Freeze source writes, back up, reconcile, smoke test and roll back on mismatch. Record pilot outcomes and obtain owner acceptance before expanding access. No employee access yet. |
+| PROD-7C | P0 | Final end-to-end workflow and integration review | PROD-7, PROD-7B, FIN-14 and stable staging workflows | With synthetic data, trace a job from creation through scheduling, completion, finance, inventory usage and reporting. Verify linked records appear automatically wherever appropriate, without duplicate entry. Check company switching, permissions, retries, corrections and recovery. Record gaps, fix blockers and rerun desktop and mobile journeys before owner sign-off. |
+| PROD-8 | P0 | Owner pilot and cutover | PROD-7, PROD-7B, PROD-7C | Obtain [release sign-off](release-checklist.md) before import. Freeze source writes, back up, reconcile, smoke test and roll back on mismatch. Record pilot outcomes and obtain owner acceptance before expanding access. No employee access yet. |
 
 ### Beta and later
 

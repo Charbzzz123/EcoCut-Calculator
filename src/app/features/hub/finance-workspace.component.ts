@@ -1,3 +1,5 @@
+import { WorkspaceBrandComponent } from './workspace-brand.component';
+import type { HubCompany } from './hub-api.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -78,12 +80,13 @@ function money(value: string): number | null {
 @Component({
   selector: 'app-finance-workspace',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [WorkspaceBrandComponent, FormsModule, RouterLink],
   templateUrl: './finance-workspace.component.html',
-  styleUrl: './company-hub.component.scss',
+
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FinanceWorkspaceComponent {
+  protected readonly identity = signal<HubCompany | null>(null);
   private readonly api = inject(HubApiService);
   private readonly auth = inject(HubAuthService);
   private readonly route = inject(ActivatedRoute);
@@ -92,7 +95,6 @@ export class FinanceWorkspaceComponent {
   private readonly cancel = new Subject<void>();
   private keys = new Map<string, { payload: string; id: string }>();
   protected readonly companyId = signal('');
-  protected readonly companyName = signal('');
   protected readonly accounts = signal<Account[]>([]);
   protected readonly jobs = signal<Job[]>([]);
   protected readonly next = signal<string | null>(null);
@@ -133,9 +135,9 @@ export class FinanceWorkspaceComponent {
           this.jobs.set([]);
           this.next.set(null);
           this.cash.set(null);
-          this.companyName.set('');
           this.selected.set(null);
           this.contract.set(null);
+          this.identity.set(null);
           this.ready.set(false);
           this.error.set('');
           this.message.set('');
@@ -176,7 +178,7 @@ export class FinanceWorkspaceComponent {
                 void this.router.navigateByUrl('/hub');
                 return EMPTY;
               }
-              this.companyName.set(company.name);
+              this.identity.set(company);
               this.ready.set(true);
               this.load();
               const job = query.get('job');

@@ -1,11 +1,10 @@
-<main class="hub">
+<main class="company-space" [attr.data-company]="identity()?.slug">
+  <app-workspace-brand [company]="identity()" section="Daily cash" />
   <header class="hub-header">
-    <a routerLink="/hub">Company hub</a>
     <a [routerLink]="['/hub/workspace', companyId(), 'finance']">Finance</a>
     <a [routerLink]="['/hub/workspace', companyId(), 'expenses']">Supplier bills</a>
   </header>
   <h1>Daily cash and accounts</h1>
-  <p>{{ companyName() }}</p>
   @if (error()) {
     <p role="alert">{{ error() }}</p>
   }

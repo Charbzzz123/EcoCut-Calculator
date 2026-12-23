@@ -1,0 +1,242 @@
+.company-space {
+  color-scheme: dark;
+  color: var(--text-primary);
+  min-height: 100vh;
+  background: var(--surface-hero), var(--surface);
+  padding: 1.25rem max(1rem, calc((100% - 68rem) / 2)) 4rem;
+  overflow-wrap: anywhere;
+  &[data-company='ecoair'] {
+    --surface: #061421;
+    --surface-hero: radial-gradient(ellipse at top left, #143c57, transparent 48rem);
+    --surface-card: #102636;
+    --surface-input: #081a29;
+    --text-muted: #abc7da;
+    --accent-primary: #8bdbff;
+    --workspace-action-bg: #102f46;
+    --workspace-action-border: #397290;
+    --workspace-action-primary-bg: #14527a;
+    --workspace-action-primary-border: #76cbfa;
+  }
+  app-workspace-brand,
+  .hub-header,
+  .account,
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    flex-wrap: wrap;
+  }
+  app-workspace-brand {
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border-soft);
+    padding-bottom: 1rem;
+    margin-bottom: 1rem;
+    img {
+      width: 9rem;
+      height: 4.6rem;
+      transform: scale(1.3);
+      filter: brightness(1.35);
+      object-fit: contain;
+    }
+    strong {
+      font-size: 1.6rem;
+      letter-spacing: -0.04em;
+    }
+    a {
+      text-decoration: none;
+    }
+    a:last-child {
+      color: var(--text-muted);
+      padding: 0.75rem 0;
+    }
+  }
+  .finance-overview {
+    align-items: start;
+    .panel:first-child > ul {
+      max-height: min(42vh, 22rem);
+      overflow-y: auto;
+      padding-inline: 0.3rem;
+    }
+    @media (min-width: 55rem) {
+      .panel:first-child form {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+      }
+    }
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+    gap: 1rem;
+    margin-top: 1rem;
+    .panel {
+      margin: 0;
+    }
+    .job-row {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .job-row span {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+    @media (max-width: 54rem) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  h1 {
+    font-size: clamp(1.75rem, 4vw, 2.4rem);
+    letter-spacing: -0.04em;
+  }
+  h2 {
+    font-size: 1.24rem;
+    margin: 0 0 1rem;
+  }
+  h3 {
+    font-size: 1rem;
+    margin: 1.4rem 0 0.5rem;
+  }
+  .panel {
+    background: var(--surface-card);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--card-radius);
+    padding: clamp(1rem, 3vw, 1.65rem);
+    margin-top: 1rem;
+  }
+  a,
+  summary {
+    color: var(--accent-primary);
+    text-underline-offset: 0.2em;
+  }
+  summary {
+    cursor: pointer;
+    padding: 0.65rem 0;
+    font-weight: 600;
+  }
+  nav a {
+    text-transform: capitalize;
+  }
+  button,
+  .hub-header a,
+  nav a,
+  .primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    max-width: 100%;
+    text-align: center;
+    text-decoration: none;
+    border-radius: 999px;
+    padding: 0.45rem 0.95rem;
+    font: inherit;
+    font-weight: 600;
+    border: 1px solid var(--workspace-action-border);
+    cursor: pointer;
+    background: var(--workspace-action-bg);
+    color: var(--workspace-action-text);
+    &:hover:not(:disabled) {
+      border-color: var(--accent-primary);
+    }
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+  }
+  form button:not([type='button']),
+  .primary,
+  [aria-current='page'] {
+    background: var(--workspace-action-primary-bg);
+    border-color: var(--workspace-action-primary-border);
+    color: var(--workspace-action-primary-text);
+  }
+  form,
+  fieldset,
+  .balances {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 1rem;
+    align-items: end;
+    margin: 1rem 0;
+    > :is(h2, h3, p, details, fieldset, ul, ol) {
+      grid-column: 1/-1;
+    }
+  }
+  label {
+    display: grid;
+    gap: 0.4rem;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+  }
+  label:has(input[type='checkbox']) {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  textarea {
+    font: inherit;
+    font-size: 1rem;
+    color: var(--text-primary);
+    background: var(--surface-input);
+    border: 1px solid var(--border-muted-strong);
+    border-radius: 0.65rem;
+    padding: 0.65rem;
+    width: 100%;
+    min-height: 2.75rem;
+    min-width: 0;
+  }
+  .account select {
+    width: auto;
+    max-width: 100%;
+  }
+  fieldset,
+  label,
+  form > * {
+    min-width: 0;
+  }
+  ul,
+  ol {
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    padding: 0.85rem 0;
+    line-height: 1.65;
+  }
+  li + li {
+    border-top: 1px solid var(--border-soft);
+  }
+  li button {
+    margin: 0.25rem 0.35rem 0.25rem 0;
+  }
+  .balances {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  }
+  dt {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+  }
+  dd {
+    font-size: 1.4rem;
+    font-weight: 650;
+    margin: 0.25rem 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .balances div:nth-child(3),
+  [role='status'] {
+    color: var(--accent-primary);
+  }
+  [role='alert'] {
+    color: var(--text-danger-soft);
+  }
+  @media (max-width: 38rem) {
+    .hub-header a {
+      flex: 1 1 42%;
+      font-size: 0.875rem;
+    }
+    .balances {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}

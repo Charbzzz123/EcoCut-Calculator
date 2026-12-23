@@ -1,18 +1,12 @@
-<main class="hub">
+<main class="company-space" [attr.data-company]="identity()?.slug">
+  <app-workspace-brand [company]="identity()" section="Finance" />
+  <h1>Finance</h1>
   <header class="hub-header">
-    <a class="brand" routerLink="/hub"
-      ><span class="mark" aria-hidden="true">E</span> EcoGrand CRM</a
-    >
     <a [routerLink]="['/hub/workspace', companyId(), 'jobs']">Workspace jobs</a>
     <a [routerLink]="['/hub/workspace', companyId(), 'inventory']">Inventory</a>
     <a [routerLink]="['/hub/workspace', companyId(), 'expenses']">Supplier bills and expenses</a>
     <a [routerLink]="['/hub/workspace', companyId(), 'cash']">Daily cash and accounts</a>
-    <a routerLink="/hub">Company hub</a>
   </header>
-  <h1>Finance · Contracts and payments</h1>
-  @if (companyName()) {
-    <p>Company: {{ companyName() }}</p>
-  }
   @if (error()) {
     <p role="alert">{{ error() }}</p>
   }
@@ -20,112 +14,86 @@
     <p role="status">{{ message() }}</p>
   }
   @if (ready()) {
-    <section class="panel administration">
-      <h2>Money accounts</h2>
-      <ul>
-        @for (account of accounts(); track account.id) {
-          <li>
-            {{ account.name }} · {{ account.kind }} · Opening {{ dollars(account.openingCents) }} on
-            {{ account.openingOn }}
-          </li>
-        } @empty {
-          <li>Add an account before recording a payment.</li>
-        }
-      </ul>
-      <details>
-        <summary>Add account</summary>
-        <form #accountForm="ngForm" (ngSubmit)="addAccount()" class="lead-form">
+    <div class="finance-overview">
+      <section class="panel administration">
+        <h2>Accepted jobs</h2>
+        <form (ngSubmit)="load()" class="lead-form">
           <label
-            >Account name
-            <input name="accountName" [(ngModel)]="form.accountName" required maxlength="100"
+            >Find a job across seasons
+            <input name="search" [(ngModel)]="form.search" maxlength="100"
           /></label>
           <label
-            >Type
-            <select name="accountKind" aria-label="Account type" [(ngModel)]="form.accountKind">
-              <option value="cash">Cash</option>
-              <option value="bank">Bank</option>
-              <option value="card">Card</option>
-            </select></label
+            ><input type="checkbox" name="outstanding" [(ngModel)]="form.outstanding" /> Outstanding
+            only</label
           >
-          <label
-            >Opening amount (CAD)
-            <input name="opening" [(ngModel)]="form.opening" required inputmode="decimal"
-          /></label>
-          <label
-            >Opening date <input type="date" name="openingOn" [(ngModel)]="form.openingOn" required
-          /></label>
-          <button type="submit" class="primary" [disabled]="accountForm.invalid || busy()">
-            Save account
-          </button>
+          <button type="submit" [disabled]="busy()">Search</button>
         </form>
-      </details>
-    </section>
-    <section class="panel administration">
-      <h2>Accepted jobs</h2>
-      <form (ngSubmit)="load()" class="lead-form">
-        <label
-          >Find a job across seasons <input name="search" [(ngModel)]="form.search" maxlength="100"
-        /></label>
-        <label
-          ><input type="checkbox" name="outstanding" [(ngModel)]="form.outstanding" /> Outstanding
-          only</label
-        >
-        <button type="submit" [disabled]="busy()">Search</button>
-      </form>
-      <ul>
-        @for (job of jobs(); track job.jobId) {
-          <li>
-            <button type="button" [disabled]="busy()" (click)="openJob(job.jobId)">
-              {{ job.label }}
-            </button>
-            ·
-            {{
-              job.calendar?.start?.slice(0, 10) ||
-                job.acceptedAt?.slice(0, 10) ||
-                'Date unavailable'
-            }}
-            · {{ job.contractId ? 'Contract recorded' : 'Needs contract' }}
-          </li>
-        } @empty {
-          <li>No matching accepted jobs.</li>
-        }
-      </ul>
-      @if (next(); as cursor) {
-        <button type="button" [disabled]="busy()" (click)="load(cursor)">Next page</button>
-      }
-    </section>
-    <section class="panel administration">
-      <h2>Cash activity</h2>
-      <form (ngSubmit)="loadCash()" class="lead-form">
-        <label
-          >From <input type="date" name="cashFrom" [(ngModel)]="form.cashFrom" required
-        /></label>
-        <label>To <input type="date" name="cashTo" [(ngModel)]="form.cashTo" required /></label>
-        <button type="submit" [disabled]="busy()">Show activity</button>
-      </form>
-      @if (cash(); as activity) {
-        <p>Net cash movement {{ dollars(activity.totalCents) }}</p>
         <ul>
-          @for (row of activity.records; track row.id) {
-            <li>
-              {{ row.effectiveOn }} · {{ row.accountName }} · {{ dollars(row.cents) }}
-              @if (row.jobId) {
-                <button type="button" (click)="openJob(row.jobId)">Open contract</button>
-              } @else {
-                <a [routerLink]="['/hub/workspace', companyId(), 'expenses']"
-                  >Expense or equipment activity</a
-                >
-              }
+          @for (job of jobs(); track job.jobId) {
+            <li class="job-row">
+              <button type="button" [disabled]="busy()" (click)="openJob(job.jobId)">
+                {{ job.label }}
+              </button>
+              <span
+                >{{
+                  job.calendar?.start?.slice(0, 10) ||
+                    job.acceptedAt?.slice(0, 10) ||
+                    'Date unavailable'
+                }}
+                · {{ job.contractId ? 'Contract recorded' : 'Needs contract' }}</span
+              >
             </li>
           } @empty {
-            <li>No activity in this period.</li>
+            <li>No matching accepted jobs.</li>
           }
         </ul>
-        @if (activity.nextOffset !== null) {
-          <button type="button" (click)="loadCash(activity.nextOffset)">Next activity page</button>
+        @if (next(); as cursor) {
+          <button type="button" [disabled]="busy()" (click)="load(cursor)">Next page</button>
         }
-      }
-    </section>
+      </section>
+      <section class="panel administration">
+        <h2>Money accounts</h2>
+        <ul>
+          @for (account of accounts(); track account.id) {
+            <li>
+              {{ account.name }} · {{ account.kind }} · Opening
+              {{ dollars(account.openingCents) }} on
+              {{ account.openingOn }}
+            </li>
+          } @empty {
+            <li>Add an account before recording a payment.</li>
+          }
+        </ul>
+        <details>
+          <summary>Add account</summary>
+          <form #accountForm="ngForm" (ngSubmit)="addAccount()" class="lead-form">
+            <label
+              >Account name
+              <input name="accountName" [(ngModel)]="form.accountName" required maxlength="100"
+            /></label>
+            <label
+              >Type
+              <select name="accountKind" aria-label="Account type" [(ngModel)]="form.accountKind">
+                <option value="cash">Cash</option>
+                <option value="bank">Bank</option>
+                <option value="card">Card</option>
+              </select></label
+            >
+            <label
+              >Opening amount (CAD)
+              <input name="opening" [(ngModel)]="form.opening" required inputmode="decimal"
+            /></label>
+            <label
+              >Opening date
+              <input type="date" name="openingOn" [(ngModel)]="form.openingOn" required
+            /></label>
+            <button type="submit" class="primary" [disabled]="accountForm.invalid || busy()">
+              Save account
+            </button>
+          </form>
+        </details>
+      </section>
+    </div>
     @if (selected(); as job) {
       <section class="panel administration" aria-label="Contract details">
         <h2>{{ job.label }}</h2>
@@ -133,12 +101,24 @@
           <p>
             <strong>{{ status(c) }}</strong>
           </p>
-          <p>
-            Agreed {{ dollars(c.balance.agreedCents) }} · Received
-            {{ dollars(c.balance.receivedCents) }} · Outstanding
-            {{ dollars(c.balance.outstandingCents) }} · Credit due
-            {{ dollars(c.balance.creditDueCents) }}
-          </p>
+          <dl class="balances">
+            <div>
+              <dt>Agreed</dt>
+              <dd>{{ dollars(c.balance.agreedCents) }}</dd>
+            </div>
+            <div>
+              <dt>Received</dt>
+              <dd>{{ dollars(c.balance.receivedCents) }}</dd>
+            </div>
+            <div>
+              <dt>Outstanding</dt>
+              <dd>{{ dollars(c.balance.outstandingCents) }}</dd>
+            </div>
+            <div>
+              <dt>Credit due</dt>
+              <dd>{{ dollars(c.balance.creditDueCents) }}</dd>
+            </div>
+          </dl>
           @if (c.balance.writtenOffCents) {
             <p>Written off {{ dollars(c.balance.writtenOffCents) }}</p>
           }
@@ -268,5 +248,37 @@
         }
       </section>
     }
+    <section class="panel administration">
+      <h2>Cash activity</h2>
+      <form (ngSubmit)="loadCash()" class="lead-form">
+        <label
+          >From <input type="date" name="cashFrom" [(ngModel)]="form.cashFrom" required
+        /></label>
+        <label>To <input type="date" name="cashTo" [(ngModel)]="form.cashTo" required /></label>
+        <button type="submit" [disabled]="busy()">Show activity</button>
+      </form>
+      @if (cash(); as activity) {
+        <p>Net cash movement {{ dollars(activity.totalCents) }}</p>
+        <ul>
+          @for (row of activity.records; track row.id) {
+            <li>
+              {{ row.effectiveOn }} · {{ row.accountName }} · {{ dollars(row.cents) }}
+              @if (row.jobId) {
+                <button type="button" (click)="openJob(row.jobId)">Open contract</button>
+              } @else {
+                <a [routerLink]="['/hub/workspace', companyId(), 'expenses']"
+                  >Expense or equipment activity</a
+                >
+              }
+            </li>
+          } @empty {
+            <li>No activity in this period.</li>
+          }
+        </ul>
+        @if (activity.nextOffset !== null) {
+          <button type="button" (click)="loadCash(activity.nextOffset)">Next activity page</button>
+        }
+      }
+    </section>
   }
 </main>
