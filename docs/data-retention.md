@@ -23,3 +23,7 @@ Keep customer history while there is a documented service need, such as a repeat
 **Current behavior.** The existing delete endpoints remove CRM entries. The single-job endpoint rejects an active run, while whole-client deletion lacks that same guard. Neither server path removes linked Calendar or Quo copies. Track implementation under PROD-1B.
 
 **Acceptance examples for implementation.** If an EcoCut client has an active crew run, whole-client deletion is blocked and the crew run remains linked. If an approved EcoCut purge is followed by a Quo sync or an older backup restore, deleted data stays absent from the live workspace. A separate EcoAir record for the same person stays intact. A failed Calendar cleanup stays pending and can be retried without repeating the CRM deletion.
+
+## Local active-run guard
+
+Whole-client deletion in the legacy entries service now rejects the request if any linked job is running. A failed save leaves the in-memory client intact. The regression test checks that all linked entries remain after rejection. This safeguard is one part of PROD-1B. Policy approval, scoped production deletion, retained records, provider cleanup, reimport prevention and restore reconciliation remain open.

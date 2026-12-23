@@ -514,14 +514,25 @@ export class EntriesService implements OnModuleInit {
   }
 
   async deleteClient(clientId: string): Promise<void> {
-    const before = this.entries.length;
-    this.entries = this.entries.filter(
+    if (
+      this.entries.some(
+        (entry) =>
+          legacyClientKey(entry.form) === clientId &&
+          entry.execution?.status === 'running',
+      )
+    ) {
+      throw new ConflictException(
+        'A client with an in-progress job cannot be deleted until its run ends.',
+      );
+    }
+    const updatedEntries = this.entries.filter(
       (entry) => legacyClientKey(entry.form) !== clientId,
     );
-    if (this.entries.length === before) {
+    if (this.entries.length === updatedEntries.length) {
       throw new NotFoundException(`Client ${clientId} not found`);
     }
-    await this.repository.saveEntries(this.entries);
+    await this.repository.saveEntries(updatedEntries);
+    this.entries = updatedEntries;
     this.rebuildClientSummaries();
   }
 
