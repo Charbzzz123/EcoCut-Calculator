@@ -41,3 +41,9 @@ Google Cloud's general data-processing terms permit processing in locations wher
 - The Finance address-usage card is an estimate based on app request attempts, not invoice data. Recheck rates and actual Google billing before changing it. [Maps pricing](https://developers.google.com/maps/billing-and-pricing/pricing) · [Google cost controls](https://developers.google.com/maps/billing-and-pricing/manage-costs)
 - Quo API request count is not an SMS-cost meter. Current documentation lists outbound SMS credit charges; only Broadcast can send, and delivery remains gated pending explicit launch approval. The app's request count covers this app only. Keep pacing below Quo's per-key request limit and coordinate across server replicas. [Quo pricing](https://www.quo.com/docs/mdx/pricing-support/pricing-overview) · [Quo rate limits](https://www.quo.com/docs/mdx/api-reference/rate-limits.md)
 - Reconcile application counters with provider billing monthly. Set provider quotas, app caps, alerts, and named alert owners. Recheck prices and terms before launch and whenever a provider or feature changes.
+
+## Local usage alerts
+
+Company owners can read `GET /addresses/postgres/companies/:companyId/usage/alerts?month=YYYY-MM`. The response reports each registered Google account's app-recorded requests and configured cap per metric. Levels are normal below 75%, warning from 75%, critical from 90% and stopped at or above the cap. A missing account produces an empty list.
+
+These levels describe app counters. Provider invoices, shared project usage and cloud billing alerts require separate verification. The reservation mechanism remains responsible for enforcing caps.

@@ -21,6 +21,7 @@ import { withOwnerCompanyTransaction } from '../postgres/company-transaction';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import { parseUtcMonthQuery } from '../postgres/utc-month-query';
 import { readAddressUsageCaps } from './address-usage-caps';
+import { addressUsageAlerts } from './address-usage-alerts';
 import {
   findPostgresAddressAccount,
   reservePostgresAddressRequest,
@@ -33,6 +34,28 @@ export class PostgresAddressUsageController {
     private readonly verifier: EntraTokenVerifier,
     @Inject(SYNTHETIC_POSTGRES_POOL) private readonly pool: Pool | null,
   ) {}
+
+  @Get('usage/alerts')
+  @Header('Cache-Control', 'no-store')
+  async alerts(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('companyId', new ParseUUIDPipe()) companyId: string,
+    @Query('month') rawMonth: unknown,
+  ) {
+    const { monthKey, accounts } = await this.usage(
+      authorization,
+      companyId,
+      rawMonth,
+    );
+    const caps = readAddressUsageCaps();
+    return {
+      monthKey,
+      accounts: accounts.map((account) => ({
+        accountKey: account.accountKey,
+        alerts: addressUsageAlerts(account.counts, caps),
+      })),
+    };
+  }
 
   @Post('accounts/:accountKey/reservations')
   @HttpCode(200)
