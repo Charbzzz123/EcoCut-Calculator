@@ -2,7 +2,9 @@ const { join } = require('node:path');
 const { readFileSync } = require('node:fs');
 const { Pool } = require('pg');
 const { chromium, expect } = require('@playwright/test');
+const { randomUUID } = require('node:crypto');
 async function verifyBrowserRetention({
+  admin,
   Test,
   EntraTokenVerifier,
   SYNTHETIC_POSTGRES_POOL,
@@ -107,6 +109,113 @@ async function verifyBrowserRetention({
     await expect(
       page.getByRole('heading', { name: 'Browser empty round' }),
     ).toBeVisible();
+    const headers = { authorization: 'Bearer ' + ownerToken };
+    const api = (path) => origin + '/api' + path;
+    const entries = '/entries/postgres/companies/' + scope.companyId;
+    const retention = '/retention/postgres/companies/' + scope.companyId;
+    const created = await page.request.post(api(entries), {
+      headers: { ...headers, 'Idempotency-Key': randomUUID() },
+      data: {
+        variant: 'customer',
+        form: {
+          firstName: 'Browser',
+          lastName: 'Conversion',
+          address: 'Test Road',
+          phone: '2025550147',
+          email: 'browser-conversion@example.test',
+          jobType: 'Browser conversion',
+          jobValue: '100',
+        },
+        hedges: {},
+      },
+    });
+    expect(created.status()).toBe(201);
+    const client = await created.json();
+    await admin.query(
+      'UPDATE crm_entries.jobs SET execution=$3 WHERE company_id=$1 AND opportunity_id=$2',
+      [
+        scope.companyId,
+        client.id,
+        { status: 'completed', endedAt: '2025-06-10T12:00:00Z' },
+      ],
+    );
+    const pref = await (
+      await page.request.get(api(retention + '/clients/' + client.clientId), {
+        headers,
+      })
+    ).json();
+    expect(
+      (
+        await page.request.post(
+          api(retention + '/clients/' + client.clientId),
+          {
+            headers,
+            data: {
+              requestId: randomUUID(),
+              revision: 0,
+              preferences: { ...pref.preferences, permission: 'granted' },
+              reason: 'Synthetic consent',
+            },
+          },
+        )
+      ).status(),
+    ).toBe(200);
+    const round = randomUUID();
+    expect(
+      (
+        await page.request.post(api(retention + '/rounds/' + round), {
+          headers,
+          data: {
+            requestId: randomUUID(),
+            name: 'Browser conversion round',
+            from: '2025-01-01',
+            to: '2025-12-31',
+            service: 'Browser conversion',
+          },
+        })
+      ).status(),
+    ).toBe(200);
+    const frozen = await (
+      await page.request.get(api(retention + '/rounds/' + round), { headers })
+    ).json();
+    const preview = await (
+      await page.request.get(
+        api(
+          retention +
+            '/preview?from=2025-01-01&to=2025-12-31&service=Browser%20conversion',
+        ),
+        { headers },
+      )
+    ).json();
+    expect(frozen.members, JSON.stringify(preview)).toHaveLength(1);
+    await page.goto(
+      origin + '/hub/workspace/' + scope.companyId + '/callbacks',
+    );
+    await page
+      .getByRole('button', { name: 'Browser conversion round' })
+      .click();
+    try {
+      await page
+        .getByRole('button', { name: 'Link opportunity or book' })
+        .click({ timeout: 5000 });
+    } catch (error) {
+      throw new Error(
+        'Conversion page: ' + (await page.locator('body').innerText()),
+        { cause: error },
+      );
+    }
+    await page.getByLabel('Job value').fill('125');
+    await page.getByLabel('Book now').check();
+    await page.getByLabel('Start', { exact: true }).fill('2090-06-10T12:00');
+    await page.getByLabel('End', { exact: true }).fill('2090-06-10T13:00');
+    await page.getByLabel('Note', { exact: true }).fill('Synthetic booking');
+    await page.getByLabel('Confirm work and outcome').check();
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect(
+      page.getByText(/No eligible unhandled cards remain/),
+    ).toBeVisible();
+    await page.getByText('Cards and recorded outcomes').click();
+    await expect(page.getByText(/Opportunity .*booked/)).toBeVisible();
   } finally {
     if (browser) await browser.close();
     if (app) await app.close();

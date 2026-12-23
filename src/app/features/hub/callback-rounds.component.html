@@ -20,36 +20,98 @@
         <a [routerLink]="['/hub/workspace', company(), 'retention', member.client_id]"
           >Contact preferences</a
         >
-        <form (ngSubmit)="save()">
-          <label
-            >Outcome
-            <select name="outcome" [(ngModel)]="outcome">
-              <option value="no-answer">No answer or voicemail</option>
-              <option value="interested">Interested</option>
-              <option value="book-later">Call later</option>
-              <option value="skip-season">Skip this service this season</option>
-              <option value="skip-all">Skip all services this season</option>
-              <option value="wrong-number">Wrong number</option>
-              <option value="do-not-contact">Do not contact</option>
-              <option value="review">Set aside for review</option>
-            </select>
-          </label>
-          @if (outcome === 'do-not-contact') {
+        @if (preparingWork) {
+          <form (ngSubmit)="saveWork()">
             <label
-              ><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" required /> Confirm
-              stopping proactive contact for this company</label
-            >
-          }
-          @if (outcome === 'no-answer' || outcome === 'book-later') {
+              >Service
+              <input
+                name="service"
+                [(ngModel)]="workService"
+                [readonly]="!!round.service"
+                (ngModelChange)="workMatches.set(null)"
+                maxlength="100"
+                required
+              />
+            </label>
+            <button type="button" (click)="findWork()" [disabled]="busy()">
+              Find matching work
+            </button>
+            @if (workMatches(); as matches) {
+              <label
+                >Opportunity
+                <select name="workId" [(ngModel)]="workId">
+                  @for (match of matches; track match.id) {
+                    <option [value]="match.id">
+                      {{ match.id }} · {{ match.calendar ? 'Booked' : match.status }}
+                    </option>
+                  }
+                  @if (!matches.length) {
+                    <option value="">Create new opportunity</option>
+                  }
+                </select>
+              </label>
+              @if (!matches.length) {
+                <label
+                  >Job value <input name="value" [(ngModel)]="jobValue" required maxlength="100"
+                /></label>
+              }
+              @if (!matches[0]?.calendar) {
+                <label><input type="checkbox" name="book" [(ngModel)]="bookNow" /> Book now</label>
+              }
+              @if (bookNow) {
+                <label
+                  >Start
+                  <input type="datetime-local" name="start" [(ngModel)]="bookingStart" required
+                /></label>
+                <label
+                  >End <input type="datetime-local" name="end" [(ngModel)]="bookingEnd" required
+                /></label>
+              }
+              <label
+                >Note
+                <textarea name="workNote" [(ngModel)]="note" maxlength="1000" required></textarea>
+              </label>
+              <label
+                ><input type="checkbox" name="confirmWork" [(ngModel)]="workConfirmed" required />
+                Confirm work and outcome</label
+              >
+              <button [disabled]="busy()">Confirm</button>
+            }
+            <button type="button" (click)="choose(member)">Cancel</button>
+          </form>
+        } @else {
+          <button type="button" (click)="prepareWork(member)">Link opportunity or book</button>
+          <form (ngSubmit)="save()">
             <label
-              >Next callback <input type="date" name="next" [(ngModel)]="nextOn" required
-            /></label>
-          }
-          <label
-            >Note <textarea name="note" [(ngModel)]="note" maxlength="1000" required></textarea>
-          </label>
-          <button [disabled]="busy()">Save outcome</button>
-        </form>
+              >Outcome
+              <select name="outcome" [(ngModel)]="outcome">
+                <option value="no-answer">No answer or voicemail</option>
+                <option value="interested">Interested</option>
+                <option value="book-later">Call later</option>
+                <option value="skip-season">Skip this service this season</option>
+                <option value="skip-all">Skip all services this season</option>
+                <option value="wrong-number">Wrong number</option>
+                <option value="do-not-contact">Do not contact</option>
+                <option value="review">Set aside for review</option>
+              </select>
+            </label>
+            @if (outcome === 'do-not-contact') {
+              <label
+                ><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" required /> Confirm
+                stopping proactive contact for this company</label
+              >
+            }
+            @if (outcome === 'no-answer' || outcome === 'book-later') {
+              <label
+                >Next callback <input type="date" name="next" [(ngModel)]="nextOn" required
+              /></label>
+            }
+            <label
+              >Note <textarea name="note" [(ngModel)]="note" maxlength="1000" required></textarea>
+            </label>
+            <button [disabled]="busy()">Save outcome</button>
+          </form>
+        }
       } @else {
         <p>No eligible unhandled cards remain.</p>
       }
@@ -58,6 +120,12 @@
         @for (m of round.members; track m.client_id) {
           <article>
             {{ m.name }} · {{ m.outcome || m.reason }}
+            @if (m.work; as work) {
+              <p>Opportunity {{ work.opportunityId }} · {{ work.state }}</p>
+            }
+            @if (!m.work && (m.reason === 'existing work' || m.outcome === 'interested')) {
+              <button (click)="prepareWork(m)">Review matching work</button>
+            }
             @if (m.history.length) {
               <details>
                 <summary>Outcome history</summary>

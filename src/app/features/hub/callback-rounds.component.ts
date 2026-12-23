@@ -21,6 +21,7 @@ interface Member {
   outcome: string | null;
   note: string | null;
   nextOn: string | null;
+  work: { opportunityId: string; state: string } | null;
   history: {
     revision: number;
     outcome: string;
@@ -33,6 +34,7 @@ interface RoundDetail {
   id: string;
   name: string;
   retryDays: number;
+  service: string | null;
   members: Member[];
 }
 @Component({
@@ -59,6 +61,17 @@ export class CallbackRoundsComponent {
   protected note = '';
   protected nextOn = '';
   protected confirmed = false;
+  protected readonly workMatches = signal<
+    { id: string; status: string; calendar: { start: string } | null }[] | null
+  >(null);
+  protected workService = '';
+  protected workId = '';
+  protected jobValue = '';
+  protected bookingStart = '';
+  protected bookingEnd = '';
+  protected bookNow = false;
+  protected workConfirmed = false;
+  protected preparingWork = false;
   private correcting = false;
   private generation = 0;
   private pending: { fingerprint: string; id: string; requestId: string } | null = null;
@@ -114,6 +127,8 @@ export class CallbackRoundsComponent {
     void this.load(this.detail()?.id);
   }
   protected choose(m: Member | null, correcting = false) {
+    this.preparingWork = false;
+    this.workMatches.set(null);
     this.selected.set(m);
     this.correcting = correcting;
     this.confirmed = false;
@@ -129,6 +144,75 @@ export class CallbackRoundsComponent {
         String(d.getDate()).padStart(2, '0'),
       ].join('-');
     }
+  }
+  protected prepareWork(m: Member) {
+    this.choose(m);
+    this.preparingWork = true;
+    this.workService = this.detail()?.service ?? '';
+    this.workId = '';
+    this.jobValue = '';
+    this.bookingStart = '';
+    this.bookingEnd = '';
+    this.bookNow = false;
+    this.workConfirmed = false;
+    this.note = '';
+    if (this.workService) void this.findWork();
+  }
+  protected async findWork() {
+    const m = this.selected(),
+      r = this.detail();
+    if (!m || !r || !this.workService.trim()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const result = await firstValueFrom(
+        this.api.get<{
+          matches: { id: string; status: string; calendar: { start: string } | null }[];
+        }>(
+          this.path() +
+            '/' +
+            r.id +
+            '/clients/' +
+            m.client_id +
+            '/work?service=' +
+            encodeURIComponent(this.workService),
+        ),
+      );
+      this.workMatches.set(result.matches);
+      this.workId = result.matches[0]?.id ?? '';
+    } catch {
+      this.error.set('Matching work could not be loaded.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  protected saveWork() {
+    const m = this.selected(),
+      r = this.detail();
+    if (!m || !r || !this.workConfirmed || !this.workMatches()) return;
+    let booking: { start: string; end: string } | null = null;
+    if (this.bookNow) {
+      const start = new Date(this.bookingStart),
+        end = new Date(this.bookingEnd);
+      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start >= end) {
+        this.error.set('Choose a valid booking window.');
+        return;
+      }
+      booking = { start: start.toISOString(), end: end.toISOString() };
+    }
+    void this.write(
+      '/' + r.id + '/clients/' + m.client_id + '/work',
+      {
+        revision: m.revision ?? 0,
+        service: this.workService,
+        opportunityId: this.workId || null,
+        jobValue: this.jobValue,
+        booking,
+        note: this.note,
+        confirmed: true,
+      },
+      r.id,
+    );
   }
   private async write(path: string, body: Record<string, unknown>, roundId?: string) {
     if (this.busy()) return;
@@ -164,6 +248,12 @@ export class CallbackRoundsComponent {
     const m = this.selected(),
       round = this.detail();
     if (!m || !round || (this.outcome === 'do-not-contact' && !this.confirmed)) return;
+    if (this.outcome === 'interested') {
+      const note = this.note;
+      this.prepareWork(m);
+      this.note = note;
+      return;
+    }
     void this.write(
       '/' + round.id + '/clients/' + m.client_id,
       {

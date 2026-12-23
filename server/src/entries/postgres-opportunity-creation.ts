@@ -95,58 +95,66 @@ export function createPostgresOpportunity(
   requestId: string,
   input: OpportunityCreation,
 ) {
-  const requestHash = sha256(JSON.stringify(input));
-  const { companyId } = scope;
-  return withOwnerCompanyTransaction(pool, scope, 'write', async (db) => {
-    const existing = await db.query<{
-      client_id: string;
-      creation_response: StoredEntry;
-      creation_request_sha256: string;
-    }>(
-      `SELECT client_id, creation_response, creation_request_sha256
-       FROM crm_entries.opportunities WHERE company_id = $1 AND creation_request_id = $2`,
-      [companyId, requestId],
-    );
-    const replay = existing.rows[0];
-    if (replay) {
-      if (replay.creation_request_sha256 !== requestHash) {
-        throw new ConflictException(
-          'This idempotency key was used for a different request.',
-        );
-      }
-      return { ...replay.creation_response, clientId: replay.client_id };
-    }
+  return withOwnerCompanyTransaction(pool, scope, 'write', (db) =>
+    createOpportunityInTransaction(db, scope.companyId, requestId, input),
+  );
+}
 
-    const entry = buildNewEntry(input.entry);
-    const clientId = await resolveClient(
-      db,
-      companyId,
-      entry.form,
-      input.clientId,
-    );
-    await db.query(
-      `INSERT INTO crm_entries.opportunities (
+export async function createOpportunityInTransaction(
+  db: PoolClient,
+  companyId: string,
+  requestId: string,
+  input: OpportunityCreation,
+) {
+  const requestHash = sha256(JSON.stringify(input));
+  const existing = await db.query<{
+    client_id: string;
+    creation_response: StoredEntry;
+    creation_request_sha256: string;
+  }>(
+    `SELECT client_id, creation_response, creation_request_sha256
+       FROM crm_entries.opportunities WHERE company_id = $1 AND creation_request_id = $2`,
+    [companyId, requestId],
+  );
+  const replay = existing.rows[0];
+  if (replay) {
+    if (replay.creation_request_sha256 !== requestHash) {
+      throw new ConflictException(
+        'This idempotency key was used for a different request.',
+      );
+    }
+    return { ...replay.creation_response, clientId: replay.client_id };
+  }
+
+  const entry = buildNewEntry(input.entry);
+  const clientId = await resolveClient(
+    db,
+    companyId,
+    entry.form,
+    input.clientId,
+  );
+  await db.query(
+    `INSERT INTO crm_entries.opportunities (
          company_id, id, client_id, sales_status, created_at, status_changed_at, accepted_at,
          legacy_entry, creation_response, creation_request_id, creation_request_sha256
        ) VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $7, $8, $9)`,
-      [
-        companyId,
-        entry.id,
-        clientId,
-        entry.salesStatus,
-        entry.createdAt,
-        entry.acceptedAt,
-        entry,
-        requestId,
-        requestHash,
-      ],
+    [
+      companyId,
+      entry.id,
+      clientId,
+      entry.salesStatus,
+      entry.createdAt,
+      entry.acceptedAt,
+      entry,
+      requestId,
+      requestHash,
+    ],
+  );
+  if (entry.salesStatus === 'accepted') {
+    await db.query(
+      'INSERT INTO crm_entries.jobs (company_id, opportunity_id) VALUES ($1, $2)',
+      [companyId, entry.id],
     );
-    if (entry.salesStatus === 'accepted') {
-      await db.query(
-        'INSERT INTO crm_entries.jobs (company_id, opportunity_id) VALUES ($1, $2)',
-        [companyId, entry.id],
-      );
-    }
-    return { ...entry, clientId };
-  });
+  }
+  return { ...entry, clientId };
 }
