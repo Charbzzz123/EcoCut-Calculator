@@ -47,3 +47,27 @@ Google Cloud's general data-processing terms permit processing in locations wher
 Company owners can read `GET /addresses/postgres/companies/:companyId/usage/alerts?month=YYYY-MM`. The response reports each registered Google account's app-recorded requests and configured cap per metric. Levels are normal below 75%, warning from 75%, critical from 90% and stopped at or above the cap. A missing account produces an empty list.
 
 These levels describe app counters. Provider invoices, shared project usage and cloud billing alerts require separate verification. The reservation mechanism remains responsible for enforcing caps.
+
+## Offline usage review
+
+Run `node scripts/usage-review.cjs readings.json 2027-01-15T12:00:00Z` with a local JSON array of synthetic readings. The second argument is the review time in UTC. For example
+
+```json
+[
+  {
+    "provider": "Places",
+    "observedAt": "2027-01-15T11:00:00Z",
+    "resetAt": "2027-02-01T00:00:00Z",
+    "used": 75,
+    "allowance": 100,
+    "estimatedCents": 125,
+    "billedCents": null,
+    "currency": "CAD",
+    "hardStopVerified": false
+  }
+]
+```
+
+Use one reading per provider and consistent units for used and allowance. Supported names are Azure/Entra, Cloud Run, Neon, Quo and Places. Monetary amounts are integer cents in CAD, USD or EUR. Missing measurements remain unknown. Readings older than 24 hours or past their reset are treated as unavailable. Thresholds are 75% for warning and 90% for critical. Reaching an allowance does not prove a provider hard stop.
+
+This tool reads a local file and makes no provider calls. It does not collect billing data or enforce limits. Hosted alert delivery, quota enforcement and invoice reconciliation remain separate PROD-6 checks.
