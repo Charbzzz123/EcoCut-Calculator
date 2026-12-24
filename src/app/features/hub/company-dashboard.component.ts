@@ -37,6 +37,7 @@ interface ReviewPage {
   standalone: true,
   imports: [WorkspaceBrandComponent, RouterLink, FormsModule],
   templateUrl: './company-dashboard.component.html',
+  styleUrl: './company-dashboard.component.scss',
 
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

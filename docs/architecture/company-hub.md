@@ -32,6 +32,8 @@ The owner opens the dashboard from the company card or workspace navigation. It 
 
 The local rehearsal verifies the counts against synthetic changes and checks workspace switching through the production API module. The legacy local home no longer displays sample figures.
 
+Current work uses responsive quick-stat cards based on the former hero metric design. Each card links to the selected company's jobs or stock. Counts remain hidden during loading and on failure. Trends are omitted until comparable historical data is available.
+
 ## Client follow-ups
 
 Owners can set one next action and due date per open opportunity or accepted job awaiting scheduling. Notes are optional. The queue offers due-today and overdue filters using the browser's local date. Load more opportunities to search additional pages. Completing or rescheduling a follow-up preserves its earlier details in the history. No messages are sent.
