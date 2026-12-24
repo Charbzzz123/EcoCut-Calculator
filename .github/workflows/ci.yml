@@ -21,8 +21,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
+      - run: npm install --global npm@11.19.1
       - run: npm ci
       - run: npm ci --prefix server
       - name: Build and verify candidate
@@ -37,10 +38,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .nvmrc
           cache: npm
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm install --global npm@11.19.1
+          npm ci
       - name: Lint
         run: npm run lint
       - name: Test (CI)
@@ -75,13 +78,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: server/package-lock.json
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm install --global npm@11.19.1
+          npm ci
       - name: Lint & Test (npm run check)
         run: npm run check
+      - name: Confirm runtime and npm versions
+        run: node --version && npm --version
       - name: Verify SQLite and PostgreSQL import
         env:
           ECOGRAND_PG_RESTORE_TEST_BIN: /usr/bin
@@ -97,10 +104,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - name: Install frontend dependencies
-        run: npm ci
+        run: |
+          npm install --global npm@11.19.1
+          npm ci
       - name: Install backend dependencies
         run: npm ci --prefix server
       - name: Install Playwright browser
