@@ -13,6 +13,10 @@ The merged baseline has 11 frontend audit findings (1 high, 10 moderate) and 19 
 
 ## What was verified
 
+### SEC-3B phase 1
+
+CI and the root package manifest now pin Node 24.22.3 and npm 11.19.1. The frontend, server, staging-candidate and browser jobs use the same versions. Angular and server dependency upgrades remain separate follow-up changes. CI must pass clean installs and the server SQLite checks before this phase is complete.
+
 The candidates were resolved from copies of the merged manifests and lockfiles with Node 24.22.3 and npm 10.9.9 using lockfile-only installs, with engine checking enabled and lifecycle scripts disabled.
 
 | Candidate                                                                | Audit result       | Decision                                                          |
