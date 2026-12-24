@@ -11,22 +11,25 @@
     <p role="alert">{{ error() }}</p>
     <button type="button" (click)="retry()">Retry</button>
   } @else if (data(); as summary) {
-    <section class="panel administration" aria-label="Current company summary">
-      <h2>Current work</h2>
-      <ul class="record-list">
-        <li class="item">
-          <strong>{{ summary.open }}</strong> open opportunities
-          <a [routerLink]="['/hub/workspace', company(), 'jobs']">View jobs</a>
-        </li>
-        <li class="item">
-          <strong>{{ summary.schedule }}</strong> to schedule
-          <a [routerLink]="['/hub/workspace', company(), 'jobs']">Review scheduling</a>
-        </li>
-        <li class="item">
-          <strong>{{ summary.lowStock }}</strong> low stock items
-          <a [routerLink]="['/hub/workspace', company(), 'stock']">Review stock</a>
-        </li>
-      </ul>
+    <section class="quick-stats" aria-labelledby="quick-stats-heading">
+      <h2 id="quick-stats-heading">Current work</h2>
+      <div class="stat-grid">
+        <a class="stat-card" [routerLink]="['/hub/workspace', company(), 'jobs']">
+          <span class="stat-label">Open opportunities</span>
+          <strong>{{ summary.open }}</strong>
+          <span class="stat-action">View jobs <span aria-hidden="true">→</span></span>
+        </a>
+        <a class="stat-card" [routerLink]="['/hub/workspace', company(), 'jobs']">
+          <span class="stat-label">To schedule</span>
+          <strong>{{ summary.schedule }}</strong>
+          <span class="stat-action">Review scheduling <span aria-hidden="true">→</span></span>
+        </a>
+        <a class="stat-card" [routerLink]="['/hub/workspace', company(), 'stock']">
+          <span class="stat-label">Low stock items</span>
+          <strong>{{ summary.lowStock }}</strong>
+          <span class="stat-action">Review stock <span aria-hidden="true">→</span></span>
+        </a>
+      </div>
     </section>
     <section class="panel administration" aria-label="Reminders and customer review">
       <h2>Reminders</h2>

@@ -1,0 +1,56 @@
+.quick-stats {
+  margin-block: 1.5rem;
+
+  h2 {
+    margin: 0 0 0.85rem;
+    font-size: 1.24rem;
+  }
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 1rem;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-medium);
+  color: var(--text-primary);
+  text-decoration: none;
+
+  &:hover {
+    border-color: var(--accent-primary);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--accent-primary);
+    outline-offset: 3px;
+  }
+
+  strong {
+    font-size: 1.75rem;
+    line-height: 1.2;
+  }
+}
+
+.stat-label {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.stat-action {
+  margin-top: 0.25rem;
+  color: var(--accent-primary);
+  font-size: 0.9rem;
+}
