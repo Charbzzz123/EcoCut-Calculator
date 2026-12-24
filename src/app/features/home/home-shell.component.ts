@@ -9,6 +9,7 @@ import {
   Injector,
   signal,
   ViewChild,
+  ChangeDetectionStrategy,
 } from '@angular/core';
 import { QuickActionsComponent } from './components/quick-actions/quick-actions.component.js';
 import { EntryModalComponent } from '@shared/ui/entry-modal/entry-modal.component.js';
@@ -21,14 +22,10 @@ import { HomeFacade } from './home.facade.js';
 @Component({
   selector: 'app-home-shell',
   standalone: true,
-  imports: [
-    CommonModule,
-    QuickActionsComponent,
-    EntryModalComponent,
-    BrandBannerComponent,
-  ],
+  imports: [CommonModule, QuickActionsComponent, EntryModalComponent, BrandBannerComponent],
   templateUrl: './home-shell.component.html',
   styleUrl: './home-shell.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   providers: [HomeFacade],
 })
 export class HomeShellComponent {

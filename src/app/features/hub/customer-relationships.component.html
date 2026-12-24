@@ -127,7 +127,7 @@
                       '/hub/workspace',
                       company(),
                       'relationships',
-                      event.previous?.referrerId,
+                      $safeNavigationMigration(event.previous?.referrerId),
                     ]"
                     >View client</a
                   >
@@ -141,7 +141,7 @@
                       '/hub/workspace',
                       company(),
                       'relationships',
-                      event.next?.referrerId,
+                      $safeNavigationMigration(event.next?.referrerId),
                     ]"
                     >View client</a
                   >

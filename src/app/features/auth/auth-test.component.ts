@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { MsalService } from '@azure/msal-angular';
 import { InteractionRequiredAuthError } from '@azure/msal-browser';
 import { firstValueFrom } from 'rxjs';
@@ -13,6 +13,7 @@ type AuthTestState = 'checking' | 'signed-out' | 'verifying' | 'verified' | 'sig
   standalone: true,
   imports: [LocalBookingsTestComponent],
   templateUrl: './auth-test.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './auth-test.component.scss',
 })
 export class AuthTestComponent implements OnInit {
@@ -52,19 +53,23 @@ export class AuthTestComponent implements OnInit {
     }
     this.state.set('checking');
     this.errorMessage.set('');
-    this.msal.loginRedirect({
+    this.msal
+      .loginRedirect({
         scopes: ['openid', 'profile', config.apiScope],
-      }).subscribe({
+      })
+      .subscribe({
         error: () => this.showError('Sign-in could not start. Please try again.'),
       });
   }
 
   signOut(): void {
     this.state.set('signing-out');
-    this.msal.logoutRedirect({
+    this.msal
+      .logoutRedirect({
         account: this.msal.instance.getActiveAccount(),
         postLogoutRedirectUri: `${window.location.origin}/auth/test`,
-      }).subscribe({
+      })
+      .subscribe({
         error: () =>
           this.showError('Sign-out could not finish. Please close this tab and try again.'),
       });
@@ -81,7 +86,9 @@ export class AuthTestComponent implements OnInit {
         this.state.set('signed-out');
         return;
       }
-      this.showError('The API did not verify this sign-in. Check the local API configuration and try again.');
+      this.showError(
+        'The API did not verify this sign-in. Check the local API configuration and try again.',
+      );
     }
   }
 

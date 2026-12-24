@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, map, of, startWith, Subject, switchMap } from 'rxjs';
@@ -80,6 +80,7 @@ function loadError(error: unknown): string {
       }
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     main {
       width: min(100% - 2rem, 48rem);

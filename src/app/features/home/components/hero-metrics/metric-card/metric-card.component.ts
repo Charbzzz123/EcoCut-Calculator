@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import type { HeroMetric } from '../../../home.models.js';
 
 @Component({
@@ -7,6 +7,7 @@ import type { HeroMetric } from '../../../home.models.js';
   standalone: true,
   imports: [CommonModule],
   templateUrl: './metric-card.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './metric-card.component.scss',
 })
 export class MetricCardComponent {
@@ -23,4 +24,3 @@ export class MetricCardComponent {
     }
   }
 }
-
