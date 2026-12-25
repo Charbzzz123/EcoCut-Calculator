@@ -1,6 +1,16 @@
 import { WorkspaceBrandComponent } from './workspace-brand.component';
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -35,6 +45,7 @@ const sections: Section[] = ['clients', 'jobs', 'crew', 'runs'];
   standalone: true,
   imports: [DatePipe, FormsModule, RouterLink, WorkspaceBrandComponent],
   templateUrl: './company-workspace.component.html',
+  styleUrl: './company-workspace.component.scss',
 
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -44,6 +55,19 @@ export class CompanyWorkspaceComponent {
   private readonly api = inject(HubApiService);
   private readonly auth = inject(HubAuthService);
   private readonly destroy = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly jobHeading = viewChild<ElementRef<HTMLElement>>('jobHeading');
+  private readonly bookingHeading = viewChild<ElementRef<HTMLElement>>('bookingHeading');
+  protected readonly jobId = signal('');
+  protected readonly work = signal('');
+  protected readonly jobNotice = signal('');
+  protected readonly leadError = signal('');
+  protected readonly hasCursor = signal(false);
+  protected readonly jobFilters = [
+    { value: '', label: 'All jobs' },
+    { value: 'open', label: 'Open opportunities' },
+    { value: 'schedule', label: 'To schedule' },
+  ];
   protected filters = { q: '', relationship: '', open: false, schedule: false, service: '' };
   private readonly refresh = new Subject<void>();
   private readonly reloadRoute = new Subject<void>();
@@ -129,6 +153,9 @@ export class CompanyWorkspaceComponent {
         this.booking.set(value);
         this.bookingForm.start = this.localTime(value.state.calendar?.start);
         this.bookingForm.end = this.localTime(value.state.calendar?.end);
+        afterNextRender(() => this.bookingHeading()?.nativeElement.focus(), {
+          injector: this.injector,
+        });
       });
     combineLatest([
       this.route.paramMap,
@@ -140,6 +167,8 @@ export class CompanyWorkspaceComponent {
           id: params.get('companyId') ?? '',
           section: params.get('section') as Section,
           cursor: query.get('after') ?? undefined,
+          job: params.get('section') === 'jobs' ? query.get('job') || '' : '',
+          work: params.get('section') === 'jobs' ? query.get('work') || '' : '',
           filters: {
             q: query.get('q') || '',
             relationship: query.get('relationship') || '',
@@ -148,8 +177,10 @@ export class CompanyWorkspaceComponent {
             service: query.get('service') || '',
           },
         })),
-        tap(({ id, section, filters }) => {
-          if (id !== this.company()?.id || section !== this.section()) {
+        tap(({ id, section, filters, job, work, cursor }) => {
+          this.hasCursor.set(!!cursor);
+          this.leadError.set('');
+          if (id !== this.company()?.id || section !== this.section() || section === 'jobs') {
             this.newCrew = { ...this.emptyCrew };
             this.runDraft.set(null);
             this.crewOptions.set([]);
@@ -157,6 +188,9 @@ export class CompanyWorkspaceComponent {
             this.runAction.set(null);
             this.runNote = '';
           }
+          this.jobId.set(job);
+          this.work.set(work === 'open' || work === 'schedule' ? work : '');
+          if (!job || id !== this.company()?.id) this.jobNotice.set('');
           if (section === 'clients')
             this.filters = {
               q: filters.q,
@@ -186,7 +220,7 @@ export class CompanyWorkspaceComponent {
           });
           if (sections.includes(section)) this.section.set(section);
         }),
-        switchMap(({ id, section, cursor, filters }) => {
+        switchMap(({ id, section, cursor, filters, job, work }) => {
           if (!sections.includes(section)) {
             this.error.set('Unknown workspace section.');
             this.loading.set(false);
@@ -216,6 +250,13 @@ export class CompanyWorkspaceComponent {
                   this.page.set(null);
                   this.loading.set(true);
                   // A refresh after an uncertain write must preserve its warning.
+                  if (job) return this.api.job(id, job);
+                  if (section === 'jobs') {
+                    const query: Record<string, string> = {};
+                    if (work === 'open') query['salesStatus'] = 'open';
+                    if (work === 'schedule') query['toSchedule'] = '1';
+                    return this.api.workspace(id, section, cursor, query);
+                  }
                   return this.api.workspace(
                     id,
                     section,
@@ -240,7 +281,47 @@ export class CompanyWorkspaceComponent {
       .subscribe((page) => {
         this.page.set(page);
         this.loading.set(false);
+        if (this.jobId()) {
+          afterNextRender(() => this.jobHeading()?.nativeElement.focus(), {
+            injector: this.injector,
+          });
+        }
       });
+  }
+
+  private showJob(id: string, notice: string) {
+    this.jobNotice.set(notice);
+    if (this.jobId() === id) {
+      this.refresh.next();
+      return;
+    }
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { job: id },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  protected jobStatus(record: Record<string, unknown>) {
+    const execution = record['execution'] as { status?: string } | undefined;
+    if (execution?.status === 'completed') return 'Completed';
+    if (execution?.status === 'running') return 'In progress';
+    if (record['salesStatus'] === 'open') return 'Open opportunity';
+    if (record['salesStatus'] !== 'accepted') return 'Not proceeding';
+    return record['calendar'] ? 'Booked' : 'To schedule';
+  }
+
+  protected jobAddress(record: Record<string, unknown>) {
+    return (record['form'] as { address?: string } | undefined)?.address;
+  }
+  protected bookedWindow(record: Record<string, unknown>) {
+    const calendar = record['calendar'] as { start?: string; end?: string } | undefined;
+    return calendar?.start &&
+      calendar.end &&
+      Number.isFinite(Date.parse(calendar.start)) &&
+      Number.isFinite(Date.parse(calendar.end))
+      ? calendar
+      : null;
   }
 
   protected changeCompany(event: Event) {
@@ -383,6 +464,7 @@ export class CompanyWorkspaceComponent {
         next: () => {
           this.saving.set(false);
           this.runDraft.set(null);
+          this.jobNotice.set('');
           this.refresh.next();
         },
         error: (error: { status?: number }) => {
@@ -478,6 +560,9 @@ export class CompanyWorkspaceComponent {
     this.error.set('');
     this.bookingRequests.next(id);
   }
+  protected bookingJob(id: string) {
+    return this.page()?.records.find((record) => this.entryId(record) === id);
+  }
   protected closeBooking() {
     this.booking.set(null);
   }
@@ -500,7 +585,8 @@ export class CompanyWorkspaceComponent {
         next: () => {
           this.saving.set(false);
           this.booking.set(null);
-          this.refresh.next();
+          if (this.jobId() || this.work() === 'schedule') this.showJob(booking.id, 'Booking saved');
+          else this.refresh.next();
         },
         error: () => {
           this.saving.set(false);
@@ -524,6 +610,7 @@ export class CompanyWorkspaceComponent {
     const company = this.company();
     if (!company || this.saving()) return;
     const payload = JSON.stringify(this.lead);
+    this.leadError.set('');
     if (this.submission?.payload !== payload)
       this.submission = { payload, key: crypto.randomUUID() };
     this.saving.set(true);
@@ -532,7 +619,7 @@ export class CompanyWorkspaceComponent {
       .createLead(company.id, { ...this.lead }, this.submission.key)
       .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
       .subscribe({
-        next: () => {
+        next: (saved) => {
           this.saving.set(false);
           this.submission = null;
           Object.assign(this.lead, {
@@ -544,12 +631,12 @@ export class CompanyWorkspaceComponent {
             jobType: '',
             jobValue: '',
           });
-          this.refresh.next();
+          this.showJob(saved.id, 'Lead saved');
         },
         error: () => {
           this.saving.set(false);
-          this.error.set(
-            'Lead could not be confirmed. Retry the same details to reuse the request key.',
+          this.leadError.set(
+            'Lead could not be confirmed. Retry the same details with Save lead to avoid creating a duplicate.',
           );
         },
       });
@@ -565,7 +652,8 @@ export class CompanyWorkspaceComponent {
       .subscribe({
         next: () => {
           this.saving.set(false);
-          this.refresh.next();
+          if (this.jobId() || this.work() === 'open') this.showJob(id, 'Opportunity accepted');
+          else this.refresh.next();
         },
         error: () => {
           this.saving.set(false);

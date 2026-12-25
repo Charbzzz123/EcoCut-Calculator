@@ -1,6 +1,6 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { defer, from, switchMap } from 'rxjs';
+import { defer, from, map, switchMap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { HubAuthService } from './hub-auth.service';
 
@@ -120,12 +120,21 @@ export class HubApiService {
         : section === 'jobs'
           ? '/entries/postgres/companies/' + id
           : '/employees/postgres/companies/' + id + (section === 'runs' ? '/history' : '/roster');
-    const query = new URLSearchParams(section === 'clients' ? filters : {});
+    const query = new URLSearchParams(section === 'clients' || section === 'jobs' ? filters : {});
     if (cursor) query.set('after', cursor);
     return this.get<WorkspacePage>(path + (query.size ? '?' + query.toString() : ''));
   }
+  job(company: string, id: string) {
+    return this.get<Record<string, unknown>>(
+      '/entries/postgres/companies/' +
+        encodeURIComponent(company) +
+        '/' +
+        encodeURIComponent(id) +
+        '?includeBookingRevision=1',
+    ).pipe(map((record): WorkspacePage => ({ records: [record], nextCursor: null })));
+  }
   createLead(company: string, form: Record<string, string>, key: string) {
-    return this.post(
+    return this.post<{ id: string }>(
       '/entries/postgres/companies/' + encodeURIComponent(company),
       { variant: 'warm-lead', form, hedges: {} },
       key,

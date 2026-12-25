@@ -41,6 +41,17 @@ export function toEntry(row: EntryRow): StoredEntry {
   };
 }
 
+// Both the dashboard count and the paginated work list use these table aliases.
+export const needsScheduling = `opportunity.sales_status='accepted'
+  AND job.calendar IS NULL AND job.execution->>'status' IS DISTINCT FROM 'completed'`;
+
+function workspaceEntry(row: EntryRow) {
+  return {
+    ...toEntry(row),
+    calendarRevision: row.calendar ? row.calendar_revision : undefined,
+  };
+}
+
 export function listPostgresEntries(
   pool: Pool,
   scope: CompanyScope,
@@ -48,6 +59,7 @@ export function listPostgresEntries(
     limit: number;
     after: string | null;
     salesStatus: SalesStatus | null;
+    toSchedule: boolean;
   },
 ) {
   return withOwnerCompanyTransaction(pool, scope, 'read', async (client) => {
@@ -56,14 +68,18 @@ export function listPostgresEntries(
        WHERE opportunity.company_id = $1
          AND ($2::text IS NULL OR opportunity.id > $2)
          AND ($3::text IS NULL OR opportunity.sales_status = $3)
+         AND (NOT $5::boolean OR (${needsScheduling}))
        ORDER BY opportunity.id
        LIMIT $4`,
-      [scope.companyId, page.after, page.salesStatus, page.limit + 1],
+      [
+        scope.companyId,
+        page.after,
+        page.salesStatus,
+        page.limit + 1,
+        page.toSchedule,
+      ],
     );
-    const records = rows.slice(0, page.limit).map((row) => ({
-      ...toEntry(row),
-      calendarRevision: row.calendar ? row.calendar_revision : undefined,
-    }));
+    const records = rows.slice(0, page.limit).map(workspaceEntry);
     return {
       records,
       nextCursor:
@@ -76,10 +92,12 @@ export function readPostgresEntry(
   pool: Pool,
   scope: CompanyScope,
   entryId: string,
+  includeBookingRevision = false,
 ) {
-  return withOwnerCompanyTransaction(pool, scope, 'read', async (client) =>
-    toEntry(await findPostgresEntry(client, scope.companyId, entryId)),
-  );
+  return withOwnerCompanyTransaction(pool, scope, 'read', async (client) => {
+    const row = await findPostgresEntry(client, scope.companyId, entryId);
+    return includeBookingRevision ? workspaceEntry(row) : toEntry(row);
+  });
 }
 
 export async function findPostgresEntry(

@@ -1,0 +1,24 @@
+.job-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+.company-space .job-filters a {
+  text-transform: none;
+  padding-inline: 0.75rem;
+}
+.job-summary {
+  display: grid;
+  flex: 1 1 16rem;
+  min-width: 0;
+  span {
+    color: var(--text-muted);
+    font-size: 0.95rem;
+  }
+}
+.back-link {
+  display: inline-block;
+  padding-block: 0.6rem;
+  margin-bottom: 0.75rem;
+}

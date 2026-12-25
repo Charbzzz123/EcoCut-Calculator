@@ -48,7 +48,11 @@ test('quick stats follow the selected company and link to its work', async ({ pa
     await page.goto('/hub/workspace/' + company.id + '/home');
     const card = page.getByRole('link', { name: /Open opportunities/ });
     await expect(card).toContainText(value);
-    await expect(card).toHaveAttribute('href', '/hub/workspace/' + company.id + '/jobs');
+    await expect(card).toHaveAttribute('href', '/hub/workspace/' + company.id + '/jobs?work=open');
+    await expect(page.getByRole('link', { name: /To schedule/ })).toHaveAttribute(
+      'href',
+      '/hub/workspace/' + company.id + '/jobs?work=schedule',
+    );
     await expect(page.getByRole('link', { name: /Low stock items/ })).toHaveAttribute(
       'href',
       '/hub/workspace/' + company.id + '/stock',

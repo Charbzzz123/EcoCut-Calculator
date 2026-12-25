@@ -38,7 +38,9 @@ The owner opens the dashboard from the company card or workspace navigation. It 
 
 The local rehearsal verifies the counts against synthetic changes and checks workspace switching through the production API module. The legacy local home no longer displays sample figures.
 
-Current work uses responsive quick-stat cards based on the former hero metric design. Each card links to the selected company's jobs or stock. Counts remain hidden during loading and on failure. Trends are omitted until comparable historical data is available.
+Current work uses responsive quick-stat cards based on the former hero metric design. Open opportunities links to open work. To schedule links to accepted work without a booking or completed execution. Both filters apply before pagination. Choose All jobs to clear them. The stock card opens the company's stock view. Counts remain hidden during loading and on failure. Trends are omitted until comparable historical data is available.
+
+Saving a warm lead opens its scoped job detail even if its ID sorts onto another page. Retry unchanged details in the same form to reuse the submission key. The detail link retains the originating filter and page. Acceptance from Open opportunities and booking from To schedule keep the affected job visible while it leaves the filtered list. Confirm the customer and address in the editor, then review the saved time in the browser's local zone. The detail request opts into the booking revision for dispatch. The default response is unchanged.
 
 ## Client follow-ups
 

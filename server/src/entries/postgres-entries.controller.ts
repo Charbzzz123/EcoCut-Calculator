@@ -86,6 +86,7 @@ export class PostgresEntriesController {
     @Query('limit') rawLimit: unknown,
     @Query('after') after: unknown,
     @Query('salesStatus') rawSalesStatus: unknown,
+    @Query('toSchedule') toSchedule: unknown,
   ) {
     const identity = await this.verifier.verifyAuthorization(authorization);
     if (!this.pool) throw new ServiceUnavailableException();
@@ -96,12 +97,19 @@ export class PostgresEntriesController {
     if (rawSalesStatus !== undefined && !salesStatus) {
       throw new BadRequestException('Specify a valid sales status once.');
     }
+    if (
+      toSchedule !== undefined &&
+      (toSchedule !== '1' || rawSalesStatus !== undefined)
+    ) {
+      throw new BadRequestException('Use toSchedule=1 without a sales status.');
+    }
     return listPostgresEntries(
       this.pool,
       { ...identity, companyId },
       {
         ...page,
         salesStatus: salesStatus ?? null,
+        toSchedule: toSchedule === '1',
       },
     );
   }
@@ -359,12 +367,21 @@ export class PostgresEntriesController {
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
     @Param('entryId') entryId: string,
+    @Query('includeBookingRevision') revision: unknown,
   ) {
     const identity = await this.verifier.verifyAuthorization(authorization);
     if (!this.pool) throw new ServiceUnavailableException();
     if (!entryId || entryId.includes('\0')) {
       throw new BadRequestException('Invalid entry ID.');
     }
-    return readPostgresEntry(this.pool, { ...identity, companyId }, entryId);
+    if (revision !== undefined && revision !== '1') {
+      throw new BadRequestException('Use includeBookingRevision=1.');
+    }
+    return readPostgresEntry(
+      this.pool,
+      { ...identity, companyId },
+      entryId,
+      revision === '1',
+    );
   }
 }

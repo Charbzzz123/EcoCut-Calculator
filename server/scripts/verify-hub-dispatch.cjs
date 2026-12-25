@@ -24,6 +24,31 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
     }, '/api/' + path);
   const dashboard = 'dashboard/postgres/companies/' + companyId;
   const baseline = await read(dashboard);
+  async function checkQueue(query, expected, jobId, included) {
+    const ids = new Set();
+    let cursor = '';
+    do {
+      const params = new URLSearchParams({ ...query, limit: '10' });
+      if (cursor) params.set('after', cursor);
+      const page = await read(
+        'entries/postgres/companies/' + companyId + '?' + params,
+      );
+      for (const record of page.records) {
+        assert.ok(!ids.has(record.id));
+        ids.add(record.id);
+        if (query.toSchedule) {
+          assert.equal(record.salesStatus, 'accepted');
+          assert.ok(
+            !record.calendar && record.execution?.status !== 'completed',
+          );
+        } else assert.equal(record.salesStatus, 'open');
+      }
+      assert.ok(!page.nextCursor || page.nextCursor !== cursor);
+      cursor = page.nextCursor;
+    } while (cursor);
+    assert.equal(ids.size, expected);
+    assert.equal(ids.has(jobId), included);
+  }
   async function checkWorkload(clientId, open, schedule) {
     const summary = await read(dashboard);
     assert.equal(summary.open, baseline.open + open);
@@ -86,7 +111,8 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
 
   await link('Workspace').click();
   await link('jobs').click();
-  await expect(button('First page')).toBeVisible();
+  const workspaceList = page.getByRole('list', { name: 'Workspace records' });
+  await expect(workspaceList).toBeVisible();
   await page.getByText('Add warm lead').click();
   await field('First name').fill('Casey');
   await field('Last name').fill('Mapleproof');
@@ -108,7 +134,6 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
       );
     });
   }
-  const refreshed = listResponse('jobs');
   await submit('Save lead', '');
   const job = await savedRecord(
     `SELECT id, client_id AS "clientId" FROM crm_entries.opportunities
@@ -124,7 +149,7 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
       assert.equal(result.status(), 200);
       // Chromium can release a prior response body during navigation. Follow
       // the rendered list and its controls instead of inspecting that body.
-      await expect(button('First page')).toBeVisible();
+      await expect(workspaceList).toBeVisible();
       if (await row.count()) break;
       const cursor = new URL(result.url()).searchParams.get('after');
       assert.ok(!visited.has(cursor), 'Repeated cursor');
@@ -135,12 +160,22 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
     }
     await expect(row).toHaveCount(1);
   }
-  await findWork(refreshed);
+  await expect(page.getByRole('heading', { name: 'Lead saved' })).toBeVisible();
+  await expect(row).toHaveCount(1);
+  assert.equal(new URL(page.url()).searchParams.get('job'), job.id);
   await checkWorkload(job.clientId, 1, 0);
+  await checkQueue({ salesStatus: 'open' }, baseline.open + 1, job.id, true);
   await expect(button('Assign crew', row)).toHaveCount(0);
   await button('Accept opportunity', row).click();
   await expect(button('Schedule or move', row)).toBeVisible();
   await checkWorkload(job.clientId, 0, 1);
+  await checkQueue({ salesStatus: 'open' }, baseline.open, job.id, false);
+  await checkQueue({ toSchedule: '1' }, baseline.schedule + 1, job.id, true);
+  await link('Dashboard').click();
+  const toSchedule = listResponse('jobs');
+  await page.getByRole('link', { name: /To schedule/ }).click();
+  await findWork(toSchedule);
+  await expect(link('To schedule')).toHaveAttribute('aria-current', 'page');
   await expect(button('Assign crew', row)).toHaveCount(0);
   const calendar = '/' + job.id + '/calendar';
   const edit = button('Schedule or move', row);
@@ -167,6 +202,9 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   });
   for (const [i, slot] of [near, later, near].entries()) {
     await edit.click();
+    const editor = page.getByRole('region', { name: 'Local booking' });
+    await expect(editor).toContainText('Mapleproof');
+    await expect(editor).toContainText('12 Synthetic Lane');
     if (i) await expect(start).toHaveValue((i === 1 ? near : later)[0]);
     await start.fill(slot[0]);
     await end.fill(slot[1]);
@@ -175,7 +213,10 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
       page.getByRole('region', { name: 'Local booking' }),
     ).toHaveCount(0);
     await expect(button('Assign crew', row)).toBeVisible();
+    await expect(row).toContainText('(local time)');
     await checkWorkload(job.clientId, 0, 0);
+    if (!i)
+      await checkQueue({ toSchedule: '1' }, baseline.schedule, job.id, false);
     if (i === 1) {
       await page.setViewportSize({ width: 390, height: 844 });
       await button('Assign crew', row).click();
@@ -216,7 +257,7 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
     'href',
     '/hub/workspace/' + otherCompanyId + '/jobs',
   );
-  await expect(button('First page')).toBeVisible();
+  await expect(workspaceList).toBeVisible();
   await expect(field('Company')).toHaveValue(otherCompanyId);
   await expect(page.getByText(/Mapleproof|Robin Rehearsal/)).toHaveCount(0);
   const reloaded = listResponse('jobs');
