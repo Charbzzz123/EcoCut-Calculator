@@ -192,6 +192,7 @@ test('crew assignment and completion use the selected company', async ({ page })
               displayLabel: 'Trim job',
               salesStatus: 'accepted',
               form: { address: 'Synthetic address' },
+              calendarRevision: '7',
               calendar: { start: '2099-06-01T10:00:00Z', end: '2099-06-01T11:00:00Z' },
             },
           ],
@@ -238,7 +239,12 @@ test('crew assignment and completion use the selected company', async ({ page })
   await page.getByRole('button', { name: 'Start job', exact: true }).click();
   await expect
     .poll(() => started)
-    .toMatchObject({ jobEntryId: 'job', employeeIds: ['crew'], startImmediately: true });
+    .toMatchObject({
+      jobEntryId: 'job',
+      employeeIds: ['crew'],
+      startImmediately: true,
+      expectedBookingRevision: '7',
+    });
   await page.getByRole('link', { name: 'runs' }).click();
   await page.getByRole('button', { name: 'Finish job' }).click();
   await page.getByRole('button', { name: 'Confirm' }).click();

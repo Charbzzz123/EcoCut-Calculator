@@ -85,7 +85,7 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   await field('Phone').fill('(514) 555-0179');
   await field('Job type').fill('Trim');
   await field('Job value').fill('450');
-  function listResponse(section, cursor = null) {
+  function listResponse(section, first = true) {
     const path =
       section === 'jobs'
         ? '/entries/postgres/companies/' + companyId
@@ -95,7 +95,7 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
       return (
         r.request().method() === 'GET' &&
         url.pathname.endsWith(path) &&
-        url.searchParams.get('after') === cursor
+        url.searchParams.has('after') !== first
       );
     });
   }
@@ -107,19 +107,17 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   async function findWork(response, section = 'jobs') {
     const visited = new Set();
     for (;;) {
-      const { records, nextCursor } = await (await response).json();
-      if (
-        records.some(
-          (r) => (section === 'jobs' ? r.id : r.jobEntryId) === job.id,
-        )
-      )
-        break;
-      assert.ok(
-        nextCursor && !visited.has(nextCursor),
-        'Missing job or repeated cursor',
-      );
-      visited.add(nextCursor);
-      response = listResponse(section, nextCursor);
+      const result = await response;
+      assert.equal(result.status(), 200);
+      // Chromium can release a prior response body during navigation. Follow
+      // the rendered list and its controls instead of inspecting that body.
+      await expect(button('First page')).toBeVisible();
+      if (await row.count()) break;
+      const cursor = new URL(result.url()).searchParams.get('after');
+      assert.ok(!visited.has(cursor), 'Repeated cursor');
+      visited.add(cursor);
+      await expect(button('Next page')).toBeVisible();
+      response = listResponse(section, false);
       await button('Next page').click();
     }
     await expect(row).toHaveCount(1);
@@ -214,6 +212,45 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   await expect(field('Company')).toHaveValue(companyId);
   await button('Assign crew', row).click();
   await field('Robin Rehearsal').check();
+  // Simulate another editor without refreshing the dispatcher's open form.
+  const moveElsewhere = async (slot) => {
+    const path = '/api/entries/postgres/companies/' + companyId + calendar;
+    const status = await page.evaluate(
+      async ({ path, slot }) => {
+        const { revision } = await (await fetch(path)).json();
+        const response = await fetch(path, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            expectedRevision: revision,
+            start: new Date(slot[0]).toISOString(),
+            end: new Date(slot[1]).toISOString(),
+          }),
+        });
+        return response.status;
+      },
+      { path, slot },
+    );
+    assert.equal(status, 200);
+  };
+  await moveElsewhere(later);
+  const stale = page.waitForResponse((r) =>
+    r.url().endsWith('/assignments/start-next-job'),
+  );
+  await button('Start job').click();
+  assert.equal((await stale).status(), 409);
+  await expect(page.getByRole('alert')).toContainText(
+    'Review the latest booking',
+  );
+  await expect(button('Assign crew', row)).toBeVisible();
+  await moveElsewhere(near);
+  await link('runs').click();
+  await expect(link('runs')).toHaveAttribute('aria-current', 'page');
+  const fresh = listResponse('jobs');
+  await link('jobs').click();
+  await findWork(fresh);
+  await button('Assign crew', row).click();
+  await field('Robin Rehearsal').check();
   const pendingHours = await admin.query(
     'SELECT 1 FROM crm_crew.hours WHERE company_id=$1 AND (job_id=$2 OR employee_id=$3)',
     [companyId, job.id, worker.id],
@@ -259,7 +296,7 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   );
   assert.equal(rows.length, 1);
   assert.equal(rows[0].client_id, job.clientId);
-  assert.equal(Number(rows[0].calendar_revision), 3);
+  assert.equal(Number(rows[0].calendar_revision), 5);
   assert.equal(rows[0].state, 'completed');
   assert.equal(rows[0].id, history.id);
   assert.equal(rows[0].employee_id, worker.id);

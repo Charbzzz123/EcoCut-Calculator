@@ -221,6 +221,25 @@ export function applyPostgresJobRun(
   const maintainingManualHours =
     action.type === 'edit-hours' || action.type === 'remove-hours';
   return withOwnerCompanyTransaction(pool, scope, 'write', async (client) => {
+    // Booking edits share this company write lock. The separate development
+    // board also supports manual dispatch without a booking revision.
+    if (
+      action.type === 'create' &&
+      action.payload.expectedBookingRevision !== undefined
+    ) {
+      const { jobEntryId, expectedBookingRevision } = action.payload;
+      const current = await client.query(
+        `SELECT 1 FROM crm_entries.jobs
+         WHERE company_id=$1 AND opportunity_id=$2 AND calendar IS NOT NULL
+           AND calendar_revision=$3::bigint`,
+        [scope.companyId, jobEntryId, expectedBookingRevision],
+      );
+      if (current.rowCount !== 1) {
+        throw new ConflictException(
+          'Booking changed. Review the appointment before starting.',
+        );
+      }
+    }
     const loadedEntries = await loadEntries(client, scope.companyId);
     const loadedCrew = await loadCrew(client, scope.companyId);
     let entries = loadedEntries;

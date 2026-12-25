@@ -59,6 +59,7 @@ export class CompanyWorkspaceComponent {
     start: string;
     end: string;
     movable: boolean;
+    revision: string;
   } | null>(null);
   protected readonly crewOptions = signal<{ id: string; name: string }[]>([]);
   protected readonly selectedCrew = signal<Set<string>>(new Set());
@@ -310,7 +311,12 @@ export class CompanyWorkspaceComponent {
     const company = this.company();
     const calendar = record['calendar'] as { start: string; end: string } | undefined;
     const form = record['form'] as { address?: string } | undefined;
+    const revision = record['calendarRevision'];
     if (!company || !calendar) return;
+    if (typeof revision !== 'string') {
+      this.error.set('Booking details are missing. Refresh before assigning crew.');
+      return;
+    }
     this.cancelDraftLoad.next();
     this.booking.set(null);
     this.runDraft.set({
@@ -320,6 +326,7 @@ export class CompanyWorkspaceComponent {
       start: calendar.start,
       end: calendar.end,
       movable: this.canBook(record),
+      revision,
     });
     this.selectedCrew.set(new Set());
     this.crewOptions.set([]);
@@ -368,6 +375,7 @@ export class CompanyWorkspaceComponent {
         scheduledEnd: draft.end,
         employeeIds: [...this.selectedCrew()],
         jobEntryId: draft.id,
+        expectedBookingRevision: draft.revision,
         startImmediately: true,
       })
       .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
@@ -377,10 +385,14 @@ export class CompanyWorkspaceComponent {
           this.runDraft.set(null);
           this.refresh.next();
         },
-        error: () => {
+        error: (error: { status?: number }) => {
           this.saving.set(false);
           this.runDraft.set(null);
-          this.error.set('Start could not be confirmed. Check job history before retrying.');
+          this.error.set(
+            error.status === 409
+              ? 'Job did not start. Review the latest booking and crew availability before retrying.'
+              : 'Start could not be confirmed. Check job history before retrying.',
+          );
           this.refresh.next();
         },
       });

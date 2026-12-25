@@ -33,6 +33,7 @@ for (const scenario of ['crew', 'jobs', 'runs', 'conflict']) {
         : {
             id: 'work',
             displayLabel: 'Cut booking',
+            calendarRevision: '2',
             salesStatus: 'accepted',
             calendar: { start: '2099-01-01T10:00:00Z', end: '2099-01-01T11:00:00Z' },
             runStartedAt: '2099-01-01T10:00:00Z',
@@ -58,7 +59,7 @@ for (const scenario of ['crew', 'jobs', 'runs', 'conflict']) {
         await page.getByRole('button', { name: 'Start job', exact: true }).click();
         await expect(panel).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Assign crew' })).toBeVisible();
-        await expect(page.getByRole('alert')).toContainText('Start could not be confirmed');
+        await expect(page.getByRole('alert')).toContainText('Job did not start');
         await page.getByRole('button', { name: 'Assign crew' }).click();
         await expect(panel).toContainText('2099');
         await expect(panel).toContainText('clock in now');

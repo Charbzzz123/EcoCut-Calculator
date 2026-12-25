@@ -174,6 +174,7 @@ export class HubApiService {
       scheduledEnd: string;
       employeeIds: string[];
       jobEntryId: string;
+      expectedBookingRevision: string;
       startImmediately: true;
     },
   ) {

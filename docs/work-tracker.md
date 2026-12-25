@@ -24,6 +24,8 @@ Use the [step-by-step cases and evidence rules](runbooks/connected-workflows.md)
 
 ### First local findings
 
+- QA-3f · An in-memory service check accepted a stale start after another editor moved a booking 30 days out. Cancelled, open and inactive-worker cases were rejected. The hub now supplies the displayed booking revision and the PostgreSQL transaction rejects changes before clock-in. Keep testing stale edits on the separate development board, which does not send that revision.
+
 - QA-1 through QA-5 · [Chromium with disposable PostgreSQL](../server/scripts/verify-hub-dispatch.cjs), synthetic owner. A warm lead raised Open by one. Acceptance shifted it to To schedule. Booking restored both counts. Client Book found the same ID as a lead then a customer. Robin appeared in Inventory and crew selection. Moved a local booking out 30 days on desktop and back at 390 px, with no hours before start. Started and finished, matched hours to history and verified CAD 450 still outstanding. Cash entry counts and the other company's job, worker, hour and contract counts stayed unchanged. The test follows pagination when needed. Both work cards currently lead to the unfiltered Jobs list.
 - QA-6 and QA-7 · The local PostgreSQL run also exercised scoped callback outcomes, reminders, retention metrics, CRM restart and logical restore. The dispatch run exposed incomplete report fixtures. Keep synthetic job IDs and forms consistent across suites. A restored full operating day and the remaining screen matrix still need separate evidence.
 
