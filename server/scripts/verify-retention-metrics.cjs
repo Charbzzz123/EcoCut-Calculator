@@ -44,8 +44,11 @@ async function verifyRetentionMetrics({
     const id = randomUUID();
     await admin.query(
       `INSERT INTO crm_entries.opportunities(company_id,id,client_id,sales_status,created_at,status_changed_at,legacy_entry)
-      VALUES($1,$2,$3,'accepted',now(),now(),$4)`,
-      [scope.companyId, id, clientId, { form: { jobType: service } }],
+      SELECT company_id,$2,id,'accepted',now(),now(),
+        jsonb_build_object('id',$2::text,'createdAt',now(),'variant','warm-lead',
+          'hedges','{}'::jsonb,'form',contact || jsonb_build_object('jobType',$4::text))
+      FROM crm_entries.clients WHERE company_id=$1 AND id=$3`,
+      [scope.companyId, id, clientId, service],
     );
     await admin.query(
       'INSERT INTO crm_entries.jobs(company_id,opportunity_id,execution,calendar) VALUES($1,$2,$3,$4)',

@@ -3,9 +3,9 @@
   @if (companies().length) {
     <div class="account">
       <label for="workspace-company">Company</label>
-      <select id="workspace-company" [value]="company()?.id ?? ''" (change)="changeCompany($event)">
+      <select id="workspace-company" (change)="changeCompany($event)">
         @for (item of companies(); track item.id) {
-          <option [value]="item.id">{{ item.name }}</option>
+          <option [value]="item.id" [selected]="item.id === company()?.id">{{ item.name }}</option>
         }
       </select>
     </div>
@@ -33,7 +33,9 @@
             ? 'Client Book'
             : section() === 'jobs'
               ? 'Opportunities and jobs'
-              : 'Crew roster'
+              : section() === 'runs'
+                ? 'Job runs'
+                : 'Crew roster'
         }}
       </h2>
       @if (section() === 'clients') {
@@ -120,7 +122,19 @@
       @if (runDraft(); as draft) {
         <section class="panel administration" aria-label="Start job">
           <h3>Start {{ draft.label }}</h3>
-          <p>Select the crew to clock in.</p>
+          @if (draft.address) {
+            <p>{{ draft.address }}</p>
+          }
+          <p>
+            Booked for {{ draft.start | date: 'medium' }} – {{ draft.end | date: 'medium' }}
+            (local time).
+          </p>
+          <p>Select the crew to clock in now. Starting leaves the booking unchanged.</p>
+          @if (draft.movable) {
+            <button type="button" [disabled]="saving()" (click)="openBooking(draft.id)">
+              Move booking instead
+            </button>
+          }
           @for (member of crewOptions(); track member.id) {
             <label class="item"
               ><input

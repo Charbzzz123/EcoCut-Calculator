@@ -4,6 +4,8 @@ PROD-7D is the hands-on testing session before the owner pilot. Run the final se
 
 ## How to run
 
+Start from the [connected workflow cases](connected-workflows.md) and their open defects. Repeat those checks on the release candidate, then explore unscripted combinations using the scenario inventory below.
+
 1. Record the commit, environment, browser, viewport, company, role and starting fixture state.
 2. Walk each scenario on desktop and mobile. Use keyboard navigation for at least one pass. Observe loading, empty, error and retry states.
 3. Compare the visible result with the API and persisted records. Reload, switch companies and reopen the record to confirm the result persists.

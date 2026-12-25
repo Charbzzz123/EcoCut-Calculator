@@ -1,4 +1,5 @@
 import { WorkspaceBrandComponent } from './workspace-brand.component';
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -32,7 +33,7 @@ const sections: Section[] = ['clients', 'jobs', 'crew', 'runs'];
 @Component({
   selector: 'app-company-workspace',
   standalone: true,
-  imports: [FormsModule, RouterLink, WorkspaceBrandComponent],
+  imports: [DatePipe, FormsModule, RouterLink, WorkspaceBrandComponent],
   templateUrl: './company-workspace.component.html',
 
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,6 +48,7 @@ export class CompanyWorkspaceComponent {
   private readonly refresh = new Subject<void>();
   private readonly reloadRoute = new Subject<void>();
   private readonly cancel = new Subject<void>();
+  private readonly cancelDraftLoad = new Subject<void>();
   private readonly bookingRequests = new Subject<string>();
   private readonly clientRequests = new Subject<{ id: string; after?: string }>();
   protected readonly clientDetail = signal<{ id: string; data: ClientDetail } | null>(null);
@@ -56,12 +58,14 @@ export class CompanyWorkspaceComponent {
     address: string;
     start: string;
     end: string;
+    movable: boolean;
   } | null>(null);
   protected readonly crewOptions = signal<{ id: string; name: string }[]>([]);
   protected readonly selectedCrew = signal<Set<string>>(new Set());
   protected readonly runAction = signal<{ id: string; action: 'end' | 'clock-out' } | null>(null);
   protected runNote = '';
-  protected readonly newCrew = { firstName: '', lastName: '', phone: '', role: '', hourlyRate: 0 };
+  private readonly emptyCrew = { firstName: '', lastName: '', phone: '', role: '', hourlyRate: 0 };
+  protected newCrew = { ...this.emptyCrew };
   protected readonly booking = signal<{ id: string; state: BookingState } | null>(null);
   protected readonly bookingForm = { start: '', end: '' };
   protected readonly companies = signal<HubCompany[]>([]);
@@ -109,6 +113,7 @@ export class CompanyWorkspaceComponent {
           this.booking.set(null);
           if (!company) return EMPTY;
           return this.api.booking(company.id, id).pipe(
+            takeUntil(this.cancelDraftLoad),
             takeUntil(this.cancel),
             catchError(() => {
               this.error.set('Booking could not be loaded. Refresh and try again.');
@@ -142,7 +147,15 @@ export class CompanyWorkspaceComponent {
             service: query.get('service') || '',
           },
         })),
-        tap(({ section, filters }) => {
+        tap(({ id, section, filters }) => {
+          if (id !== this.company()?.id || section !== this.section()) {
+            this.newCrew = { ...this.emptyCrew };
+            this.runDraft.set(null);
+            this.crewOptions.set([]);
+            this.selectedCrew.set(new Set());
+            this.runAction.set(null);
+            this.runNote = '';
+          }
           if (section === 'clients')
             this.filters = {
               q: filters.q,
@@ -201,7 +214,7 @@ export class CompanyWorkspaceComponent {
                 switchMap(() => {
                   this.page.set(null);
                   this.loading.set(true);
-                  this.error.set('');
+                  // A refresh after an uncertain write must preserve its warning.
                   return this.api.workspace(
                     id,
                     section,
@@ -298,12 +311,15 @@ export class CompanyWorkspaceComponent {
     const calendar = record['calendar'] as { start: string; end: string } | undefined;
     const form = record['form'] as { address?: string } | undefined;
     if (!company || !calendar) return;
+    this.cancelDraftLoad.next();
+    this.booking.set(null);
     this.runDraft.set({
       id: this.entryId(record),
       label: this.label(record),
       address: form?.address ?? '',
       start: calendar.start,
       end: calendar.end,
+      movable: this.canBook(record),
     });
     this.selectedCrew.set(new Set());
     this.crewOptions.set([]);
@@ -315,6 +331,7 @@ export class CompanyWorkspaceComponent {
           page.nextCursor ? this.api.workspace(company.id, 'crew', page.nextCursor) : EMPTY,
         ),
         reduce((all, page) => [...all, ...page.records], [] as Record<string, unknown>[]),
+        takeUntil(this.cancelDraftLoad),
         takeUntil(this.cancel),
         takeUntilDestroyed(this.destroy),
       )
@@ -409,13 +426,7 @@ export class CompanyWorkspaceComponent {
       .subscribe({
         next: () => {
           this.saving.set(false);
-          Object.assign(this.newCrew, {
-            firstName: '',
-            lastName: '',
-            phone: '',
-            role: '',
-            hourlyRate: 0,
-          });
+          this.newCrew = { ...this.emptyCrew };
           this.refresh.next();
         },
         error: () => {
@@ -450,6 +461,8 @@ export class CompanyWorkspaceComponent {
     this.clientDetail.set(null);
   }
   protected openBooking(id: string) {
+    this.cancelDraftLoad.next();
+    this.runDraft.set(null);
     this.error.set('');
     this.bookingRequests.next(id);
   }
@@ -532,6 +545,7 @@ export class CompanyWorkspaceComponent {
   protected accept(id: string) {
     const company = this.company();
     if (!company || this.saving()) return;
+    this.error.set('');
     this.saving.set(true);
     this.api
       .accept(company.id, id)
