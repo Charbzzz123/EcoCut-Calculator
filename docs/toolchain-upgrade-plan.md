@@ -25,9 +25,16 @@ Angular, CLI and build packages now use 22.3.4, 22.3.2 and 22.3.2. Angular ESLin
 
 On Node 24.22.3 and npm 11.19.1, frontend lint, all 652 unit tests, production build, the hub rehearsal build, browser typecheck and all 10 hub browser journeys pass. The production bundle emits 570 kB initial raw size against the existing 500 kB warning budget, still below the 1 MB error budget. The full dependency audit has two moderate findings in `glob` and `minimatch`, zero high findings and zero production-only findings. A dry-run audit fix did not resolve them. The application migration introduces no database changes.
 
+### SEC-3B phase 3
+
+Jest 30.5.2 is the current stable release. Updated `ts-jest` from 29.4.6 to 29.4.15, whose peer range supports Jest 30 and TypeScript 6. The broad audit fix would have downgraded test tooling. Instead, narrowly override the vulnerable test-tool dependencies to `glob` 14.0.6, `minimatch` 11.0.10, and `semver` 7.8.6 only beneath `@babel/core`. The server audit then reports zero findings. These are development-tool dependencies.
+
+After a clean Windows install, the server's 315 unit tests with coverage, 4 E2E tests, lint, Nest build and native SQLite smoke test pass. No test runner replacement was needed. CI must repeat the clean install and server checks on Linux before phase 3 closes.
+
 | Candidate                                                                 | Audit result       | Decision                                                          |
 | ------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------- |
 | Angular 22.3.4, CLI/build 22.3.2, Angular ESLint 22.9.0, TypeScript 6.0.3 | 2 moderate, 0 high | Implemented in phase 2. Production-only audit reports zero.       |
+| Jest 30.5.2, ts-jest 29.4.15 and scoped dependency overrides              | 0 findings         | Implemented in phase 3 after coverage and E2E checks.             |
 | Nest CLI/schematics 12 with TypeScript 6 and updated ts-jest, on Nest 11  | 18 moderate, 1 low | Defer the CLI change as an audit fix. It leaves 19 findings total |
 
 These results verify package resolution and what npm audit reported on that date. Application behavior and production builds still need verification on the implementation branches.
