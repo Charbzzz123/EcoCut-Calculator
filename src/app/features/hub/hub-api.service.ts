@@ -39,7 +39,13 @@ export interface ClientDetail {
   address: string;
   phone: string;
   email?: string;
-  history: { entryId: string; displayLabel: string; salesStatus?: string; jobValue: string }[];
+  history: {
+    entryId: string;
+    displayLabel: string;
+    salesStatus?: string;
+    jobValue: string;
+    execution?: { status: string };
+  }[];
   nextCursor: string | null;
 }
 export interface BookingState {
@@ -124,6 +130,25 @@ export class HubApiService {
     const query = new URLSearchParams(section === 'clients' || section === 'jobs' ? filters : {});
     if (cursor) query.set('after', cursor);
     return this.get<WorkspacePage>(path + (query.size ? '?' + query.toString() : ''));
+  }
+  runs(company: string, job: string, cursor?: string) {
+    const query = new URLSearchParams({ view: 'runs' });
+    if (job) query.set('job', job);
+    if (cursor) query.set('after', cursor);
+    return this.get<WorkspacePage & { timeZone: string }>(
+      '/employees/postgres/companies/' +
+        encodeURIComponent(company) +
+        '/history?' +
+        query.toString(),
+    );
+  }
+  runTotals(company: string, job: string) {
+    return this.get<{ hours: number; open: number; unverified: number }>(
+      '/employees/postgres/companies/' +
+        encodeURIComponent(company) +
+        '/history?view=totals&job=' +
+        encodeURIComponent(job),
+    );
   }
   job(company: string, id: string) {
     return this.get<Record<string, unknown>>(
@@ -214,7 +239,13 @@ export class HubApiService {
       payload,
     );
   }
-  finishRun(company: string, id: string, action: 'end' | 'clock-out', note: string) {
+  finishRun(
+    company: string,
+    id: string,
+    action: 'end' | 'clock-out',
+    note: string,
+    activeIds: string[],
+  ) {
     return this.post(
       '/employees/postgres/companies/' +
         encodeURIComponent(company) +
@@ -222,7 +253,7 @@ export class HubApiService {
         encodeURIComponent(id) +
         '/' +
         action,
-      action === 'end' ? { completionNote: note } : { reason: note },
+      action === 'end' ? { completionNote: note, activeIds } : { reason: note, activeIds },
     );
   }
   addCrew(

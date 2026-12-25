@@ -100,6 +100,21 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
      WHERE company_id=$1 AND legacy_record->>'fullName'=$2`,
     'Robin Rehearsal',
   );
+  await field('First name').fill(' robin ');
+  await field('Last name').fill('REHEARSAL');
+  await field('Phone').fill('5145550178');
+  await field('Role').fill('Crew');
+  await field('Hourly rate').fill('25');
+  await button('Save crew member').click();
+  await expect(page.getByRole('alert')).toContainText('already exists');
+  await field('First name').fill('Lee');
+  await field('Last name').fill('Rehearsal');
+  await field('Phone').fill('5145550177');
+  await submit('Save crew member', '/roster');
+  const lee = await savedRecord(
+    "SELECT id FROM crm_crew.roster WHERE company_id=$1 AND legacy_record->>'fullName'=$2",
+    'Lee Rehearsal',
+  );
   await link('Inventory').click();
   await button('Add equipment').click();
   await page.getByText('Advanced', { exact: true }).click();
@@ -363,27 +378,189 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   await findWork(fresh);
   await button('Assign crew', row).click();
   await field('Robin Rehearsal').check();
+  await field('Lee Rehearsal').check();
+  await button(
+    'Cancel',
+    page.getByRole('region', { name: 'Start job' }),
+  ).click();
+  await button('Assign crew', row).click();
+  await expect(field('Robin Rehearsal')).not.toBeChecked();
+  await field('Robin Rehearsal').check();
+  await field('Lee Rehearsal').check();
   const pendingHours = await admin.query(
     'SELECT 1 FROM crm_crew.hours WHERE company_id=$1 AND (job_id=$2 OR employee_id=$3)',
     [companyId, job.id, worker.id],
   );
   assert.equal(pendingHours.rowCount, 0);
   assert.deepEqual(await counts(), before);
+  const dispatchRequest = page.waitForRequest((r) =>
+    r.url().endsWith('/assignments/start-next-job'),
+  );
   await submit('Start job', '/assignments/start-next-job');
+  const payload = (await dispatchRequest).postDataJSON();
+  const blocked = await page.evaluate(
+    async ({ companyId, calendar, payload, later }) => {
+      const path = '/api/entries/postgres/companies/' + companyId + calendar;
+      const write = async (url, method, body) =>
+        (
+          await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          })
+        ).status;
+      const revision = payload.expectedBookingRevision;
+      return [
+        await write(
+          '/api/employees/postgres/companies/' +
+            companyId +
+            '/assignments/start-next-job',
+          'POST',
+          payload,
+        ),
+        await write(path, 'PATCH', {
+          expectedRevision: revision,
+          reviewedStart: payload.scheduledStart,
+          start: new Date(later[0] + 'Z').toISOString(),
+          end: new Date(later[1] + 'Z').toISOString(),
+        }),
+        await write(path + '?expectedRevision=' + revision, 'DELETE'),
+      ];
+    },
+    { companyId, calendar, payload, later },
+  );
+  assert.deepEqual(blocked, [409, 409, 409]);
   await expect(button('Start job')).toHaveCount(0);
   const history = await savedRecord(
-    'SELECT id, employee_id FROM crm_crew.history WHERE company_id=$1 AND job_id=$2',
+    'SELECT id,assignment_id FROM crm_crew.history WHERE company_id=$1 AND job_id=$2 AND employee_id=$3',
     job.id,
+    worker.id,
   );
-  assert.equal(history.employee_id, worker.id);
+  const second = await savedRecord(
+    'SELECT id,assignment_id FROM crm_crew.history WHERE company_id=$1 AND job_id=$2 AND employee_id=$3',
+    job.id,
+    lee.id,
+  );
+  assert.equal(history.assignment_id, second.assignment_id);
+  const review = 'employees/postgres/companies/' + companyId + '/history?view=';
+  const totals = () =>
+    read(review + 'totals&job=' + encodeURIComponent(job.id));
+  assert.deepEqual(await totals(), { hours: 0, open: 2, unverified: 0 });
+  assert.deepEqual(
+    await read(
+      'employees/postgres/companies/' +
+        otherCompanyId +
+        '/history?view=totals&job=' +
+        encodeURIComponent(job.id),
+    ),
+    { hours: 0, open: 0, unverified: 0 },
+  );
+  const active = await read(
+    review + 'runs&limit=1&job=' + encodeURIComponent(job.id),
+  );
+  assert.equal(active.records.length, 1);
+  assert.equal(active.records[0].members.length, 2);
   const runs = listResponse('runs');
   await link('runs').click();
   await expect(link('runs')).toHaveAttribute('aria-current', 'page');
   await findWork(runs, 'runs');
+  await expect(row).toContainText('2 on the clock');
+  await button('Clock out Robin Rehearsal early', row).click();
+  await expect(button('Confirm')).toBeDisabled();
+  await field('Note').fill('Synthetic early exit');
+  await submit('Confirm', '/history/' + history.id + '/clock-out');
+  await expect(row).toContainText('1 on the clock');
+  await expect(row).toContainText('Synthetic early exit');
+  const staleFinish = () =>
+    page.evaluate(
+      async ({ companyId, ids }) =>
+        (
+          await fetch(
+            '/api/employees/postgres/companies/' +
+              companyId +
+              '/history/' +
+              ids[1] +
+              '/end',
+            {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ activeIds: ids }),
+            },
+          )
+        ).status,
+      { companyId, ids: [history.id, second.id] },
+    );
+  assert.equal(await staleFinish(), 409);
+  assert.deepEqual(await totals(), { hours: 0.25, open: 1, unverified: 0 });
+  const running = await savedRecord(
+    "SELECT execution->>'status' AS state FROM crm_entries.jobs WHERE company_id=$1 AND opportunity_id=$2",
+    job.id,
+  );
+  assert.equal(running.state, 'running');
+  await row.getByRole('link', { name: 'Contract and payments' }).click();
+  const labor = page.getByRole('region', { name: 'Recorded crew hours' });
+  await expect(labor).toContainText('0.25 person-hours recorded');
+  await expect(contract.getByRole('heading', { level: 2 })).toBeFocused();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  const clientHistory = async () =>
+    (
+      await read('clients/postgres/companies/' + companyId + '/' + job.clientId)
+    ).history.find((h) => h.entryId === job.id);
+  assert.equal((await clientHistory()).execution.status, 'running');
+  await link('View crew and hours').click();
+  await expect(workspaceList.getByRole('listitem')).toHaveCount(1);
   await button('Finish job', row).click();
+  const panel = page.getByRole('region', { name: 'Finish crew work' });
+  await expect(panel).toContainText('Lee Rehearsal');
+  await expect(panel).not.toContainText('Robin Rehearsal');
   await field('Note').fill('Synthetic finish');
-  await submit('Confirm', '/history/' + history.id + '/end');
+  await submit('Confirm', '/history/' + second.id + '/end');
   await expect(button('Confirm')).toHaveCount(0);
+  await expect(row).toContainText('0.5 person-hours recorded');
+  assert.equal(await staleFinish(), 409);
+  assert.deepEqual(await totals(), { hours: 0.5, open: 0, unverified: 0 });
+  const finished = (await clientHistory()).execution;
+  assert.equal(finished.status, 'completed');
+  assert.equal(finished.totalHours, 0.5);
+  const report = await read(
+    'employees/postgres/companies/' +
+      companyId +
+      '/reporting/lifecycle?employeeIds=' +
+      [worker.id, lee.id].join(','),
+  );
+  assert.equal(report.perEmployee.length, 2);
+  assert.equal(report.totals.totalTracked, 2);
+  assert.equal(report.totals.completedOnTime + report.totals.completedLate, 2);
+  const roster = await read(
+    'employees/postgres/companies/' + companyId + '/readiness',
+  );
+  for (const id of [worker.id, lee.id]) {
+    const ready = roster.find((person) => person.employeeId === id);
+    assert.equal(ready.completedHours, 0.25);
+    assert.equal(ready.readinessState, 'available');
+  }
+  await page.reload();
+  await expect(row).toContainText('0.5 person-hours recorded');
+  await expect(row).toContainText('elapsed');
+  // A broken clock link must be flagged, never silently counted as closed labor.
+  const altered = await admin.query(
+    'UPDATE crm_crew.hours SET hours=2 WHERE company_id=$1 AND history_id=$2',
+    [companyId, history.id],
+  );
+  assert.equal(altered.rowCount, 1);
+  try {
+    assert.deepEqual(await totals(), { hours: 0.25, open: 0, unverified: 1 });
+  } finally {
+    await admin.query(
+      'UPDATE crm_crew.hours SET hours=0.25 WHERE company_id=$1 AND history_id=$2',
+      [companyId, history.id],
+    );
+  }
   const completed = listResponse('jobs');
   await link('jobs').click();
   await expect(link('jobs')).toHaveAttribute('aria-current', 'page');
@@ -409,16 +586,22 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
     WHERE o.company_id=$1 AND o.id=$2`,
     [companyId, job.id],
   );
-  assert.equal(rows.length, 1);
+  await expect(labor).toContainText('0.5 person-hours recorded');
+  assert.equal(rows.length, 2);
   assert.equal(rows[0].client_id, job.clientId);
   assert.equal(Number(rows[0].calendar_revision), 9);
   assert.equal(rows[0].booking_history.length, 5);
   assert.equal(rows[0].booking_history[2].start, missed);
   assert.equal(rows[0].state, 'completed');
-  assert.equal(rows[0].id, history.id);
-  assert.equal(rows[0].employee_id, worker.id);
-  assert.equal(rows[0].status, 'completed');
-  assert.equal(rows[0].reconciled, true);
+  assert.deepEqual(
+    new Set(rows.map((r) => r.id)),
+    new Set([history.id, second.id]),
+  );
+  assert.deepEqual(
+    new Set(rows.map((r) => r.employee_id)),
+    new Set([worker.id, lee.id]),
+  );
+  assert.ok(rows.every((r) => r.status === 'completed' && r.reconciled));
   assert.equal(Number(rows[0].agreed_cents), 45000);
   assert.equal(rows[0].change, null);
   await checkWorkload(job.clientId, 0, 0);

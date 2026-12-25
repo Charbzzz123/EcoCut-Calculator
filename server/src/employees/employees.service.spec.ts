@@ -1072,6 +1072,104 @@ describe('EmployeesService', () => {
     expect(service.listJobHistoryEntries()).toHaveLength(historyCount);
   });
 
+  it.each(['09:00', '23:00'])(
+    'reconciles two clocks, an early exit and finish retries starting at %s UTC',
+    async (hour) => {
+      const start = Date.parse('2026-07-07T' + hour + ':00Z');
+      jest.useFakeTimers({ now: start });
+      try {
+        const robin = await service.createEmployeeProfile(
+          {
+            firstName: 'Robin',
+            lastName: 'Example',
+            phone: '(514) 555-0178',
+            role: 'Crew',
+            hourlyRate: 25,
+          },
+          'owner',
+        );
+        const result = await service.createStartNextJobAssignment(
+          {
+            jobLabel: 'Synthetic job',
+            address: '10 Sample Lane',
+            scheduledStart: new Date(start).toISOString(),
+            scheduledEnd: new Date(start + 7200000).toISOString(),
+            employeeIds: [robin.id, 'emp-owner'],
+            jobEntryId: 'entry-1',
+            startImmediately: true,
+          },
+          'owner',
+        );
+        const [first, last] = result.createdHistory;
+        expect(result.createdHours).toHaveLength(2);
+        const clocks = () =>
+          service
+            .listHoursEntries()
+            .filter((h) => h.assignmentId === result.assignmentId);
+        jest.setSystemTime(start + 5400000);
+        await service.clockOutAssignmentMember(
+          first.id,
+          { reason: 'Synthetic early exit' },
+          'owner',
+        );
+        expect(entriesService.entries[0].execution?.status).toBe('running');
+        expect(clocks().find((h) => h.employeeId === robin.id)?.hours).toBe(
+          1.5,
+        );
+        expect(clocks().filter((h) => !h.clockOutAt)).toHaveLength(1);
+        jest.setSystemTime(start + 7200000);
+        entriesService.failExecutionCompletion = true;
+        await expect(
+          service.endAssignmentRun(last.id, 'owner'),
+        ).rejects.toThrow();
+        expect(clocks().filter((h) => !h.clockOutAt)).toHaveLength(1);
+        entriesService.failExecutionCompletion = false;
+        await service.endAssignmentRun(last.id, 'owner');
+        await expect(
+          service.endAssignmentRun(last.id, 'owner'),
+        ).rejects.toThrow(ConflictException);
+        expect(clocks()).toHaveLength(2);
+        expect(clocks().every((h) => h.clockOutAt)).toBe(true);
+        expect(clocks().reduce((sum, h) => sum + h.hours, 0)).toBe(3.5);
+        expect(entriesService.entries[0].execution).toMatchObject({
+          status: 'completed',
+          totalHours: 3.5,
+          startedAt: new Date(start).toISOString(),
+          endedAt: new Date(start + 7200000).toISOString(),
+        });
+        const restarted = new EmployeesService(
+          repository,
+          entriesService as unknown as EntriesService,
+        );
+        await restarted.onModuleInit();
+        expect(
+          restarted.getLifecycleReport({ employeeIds: [robin.id] }).totals
+            .totalTracked,
+        ).toBe(1);
+        expect(
+          restarted
+            .listStartNextJobReadiness()
+            .find((r) => r.employeeId === robin.id),
+        ).toMatchObject({ completedHours: 1.5, readinessState: 'available' });
+        for (const clock of clocks()) {
+          expect(
+            restarted
+              .listJobHistoryEntries()
+              .find((h) => h.id === clock.historyEntryId),
+          ).toMatchObject({
+            employeeId: clock.employeeId,
+            linkedHoursEntryId: clock.id,
+            hoursWorked: clock.hours,
+            runStartedAt: clock.clockInAt,
+            runEndedAt: clock.clockOutAt,
+          });
+        }
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
   it('uses the server dispatch time for immediate manual jobs too', async () => {
     const requestedDurationMs = 90 * 60 * 1000;
     const requestedStart = new Date('2099-03-20T13:00:00.000Z');

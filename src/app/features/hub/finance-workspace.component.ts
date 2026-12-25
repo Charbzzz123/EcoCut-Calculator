@@ -1,6 +1,16 @@
 import { WorkspaceBrandComponent } from './workspace-brand.component';
 import type { HubCompany } from './hub-api.service';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -86,6 +96,12 @@ function money(value: string): number | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FinanceWorkspaceComponent {
+  private readonly injector = inject(Injector);
+  protected readonly contractHeading = viewChild<ElementRef<HTMLElement>>('contractHeading');
+  protected readonly labor = signal<
+    { hours: number; open: number; unverified: number } | null | 'error'
+  >(null);
+  private readonly changeJob = new Subject<void>();
   protected readonly identity = signal<HubCompany | null>(null);
   private readonly api = inject(HubApiService);
   private readonly auth = inject(HubAuthService);
@@ -136,6 +152,7 @@ export class FinanceWorkspaceComponent {
           this.next.set(null);
           this.cash.set(null);
           this.selected.set(null);
+          this.labor.set(null);
           this.contract.set(null);
           this.identity.set(null);
           this.ready.set(false);
@@ -274,18 +291,37 @@ export class FinanceWorkspaceComponent {
     });
   }
   protected openJob(id: string) {
-    this.request(this.api.get<Job>(this.base() + '/job?id=' + encodeURIComponent(id)), (job) => {
-      this.selected.set(job);
-      this.contract.set(null);
-      this.form.agreed = '';
-      this.form.dueOn = '';
-      this.form.acceptedOn = job.acceptedAt?.slice(0, 10) || today();
-      if (job.contractId) this.openContract(job.contractId);
-    });
+    this.changeJob.next();
+    this.request(
+      this.api
+        .get<Job>(this.base() + '/job?id=' + encodeURIComponent(id))
+        .pipe(takeUntil(this.changeJob)),
+      (job) => {
+        afterNextRender(() => this.contractHeading()?.nativeElement.focus(), {
+          injector: this.injector,
+        });
+        this.selected.set(job);
+        this.labor.set(null);
+        this.api
+          .runTotals(this.companyId(), job.jobId)
+          .pipe(takeUntil(this.changeJob), takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+          .subscribe({
+            next: (summary) => this.labor.set(summary),
+            error: () => this.labor.set('error'),
+          });
+        this.contract.set(null);
+        this.form.agreed = '';
+        this.form.dueOn = '';
+        this.form.acceptedOn = job.acceptedAt?.slice(0, 10) || today();
+        if (job.contractId) this.openContract(job.contractId);
+      },
+    );
   }
   private openContract(id: string) {
     this.request(
-      this.api.get<Contract>(this.base() + '/contracts/' + encodeURIComponent(id)),
+      this.api
+        .get<Contract>(this.base() + '/contracts/' + encodeURIComponent(id))
+        .pipe(takeUntil(this.changeJob)),
       (c) => {
         this.contract.set(c);
       },

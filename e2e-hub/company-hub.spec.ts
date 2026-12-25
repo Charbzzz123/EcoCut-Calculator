@@ -229,7 +229,16 @@ test('crew assignment and completion use the selected company', async ({ page })
         json: {
           records: [
             {
-              id: 'history',
+              id: 'run',
+              members: [
+                {
+                  id: 'history',
+                  active: !ended,
+                  name: 'Test Crew',
+                  status: ended ? 'completed' : 'scheduled',
+                  hours: ended ? 1 : null,
+                },
+              ],
               displayLabel: 'Trim job',
               runStartedAt: '2099-06-01T10:00:00Z',
               runEndedAt: ended ? '2099-06-01T11:00:00Z' : null,
@@ -259,7 +268,8 @@ test('crew assignment and completion use the selected company', async ({ page })
       startImmediately: true,
       expectedBookingRevision: '7',
     });
-  await page.getByRole('link', { name: 'runs' }).click();
+  await page.getByRole('link', { name: 'View runs', exact: true }).click();
+  await expect(page).toHaveURL(/runs\?job=job$/);
   await page.getByRole('button', { name: 'Finish job' }).click();
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expect.poll(() => ended).toBe(true);

@@ -96,8 +96,18 @@ type JobRunAction =
   | { type: 'remove-hours'; hoursId: string }
   | { type: 'create'; payload: CreateStartNextJobAssignmentDto }
   | { type: 'start'; historyId: string }
-  | { type: 'finish'; historyId: string; completionNote?: string | null }
-  | { type: 'clock-out'; historyId: string; reason?: string }
+  | {
+      type: 'finish';
+      historyId: string;
+      completionNote?: string | null;
+      activeIds?: string[];
+    }
+  | {
+      type: 'clock-out';
+      historyId: string;
+      reason?: string;
+      activeIds?: string[];
+    }
   | { type: 'schedule'; historyId: string; patch: UpdateScheduledHistoryDto }
   | { type: 'cancel'; historyId: string }
   | { type: 'complete'; historyId: string }
@@ -252,6 +262,30 @@ export function applyPostgresJobRun(
     }
     const loadedEntries = await loadEntries(client, scope.companyId);
     const loadedCrew = await loadCrew(client, scope.companyId);
+    if (
+      (action.type === 'finish' || action.type === 'clock-out') &&
+      action.activeIds
+    ) {
+      const run = loadedCrew.history.find(
+        (h) => h.id === action.historyId,
+      )?.assignmentId;
+      const live = loadedCrew.history
+        .filter(
+          (h) =>
+            h.assignmentId === run &&
+            h.status === 'scheduled' &&
+            h.runStartedAt &&
+            !h.runEndedAt,
+        )
+        .map((h) => h.id);
+      if (
+        !run ||
+        !live.includes(action.historyId) ||
+        !isDeepStrictEqual(live.sort(), [...action.activeIds].sort()) ||
+        (action.type === 'clock-out' && live.length < 2)
+      )
+        throw new ConflictException('Crew changed. Review the current run.');
+    }
     let entries = loadedEntries;
     let crew = loadedCrew;
     const entriesService = new EntriesService({
