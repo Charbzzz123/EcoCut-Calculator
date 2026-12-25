@@ -54,7 +54,12 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
     await button(name).click();
     const response = await pending;
     assert.ok(response.ok(), name + ' returned ' + response.status());
-    return response.json();
+  }
+  // Check committed identifiers independently of the browser's response cache.
+  async function savedRecord(query, ...params) {
+    const result = await admin.query(query, [companyId, ...params]);
+    assert.equal(result.rowCount, 1, 'Expected one saved record');
+    return result.rows[0];
   }
   await link('Workspace').click();
   await link('crew').click();
@@ -64,8 +69,12 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   await field('Phone').fill('(514) 555-0178');
   await field('Role').fill('Crew');
   await field('Hourly rate').fill('25');
-  const worker = await submit('Save crew member', '/roster');
-  assert.ok(worker.id);
+  await submit('Save crew member', '/roster');
+  const worker = await savedRecord(
+    `SELECT id FROM crm_crew.roster
+     WHERE company_id=$1 AND legacy_record->>'fullName'=$2`,
+    'Robin Rehearsal',
+  );
   await link('Inventory').click();
   await button('Add equipment').click();
   await page.getByText('Advanced', { exact: true }).click();
@@ -100,8 +109,12 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
     });
   }
   const refreshed = listResponse('jobs');
-  const job = await submit('Save lead', '');
-  assert.ok(job.id && job.clientId);
+  await submit('Save lead', '');
+  const job = await savedRecord(
+    `SELECT id, client_id AS "clientId" FROM crm_entries.opportunities
+     WHERE company_id=$1 AND legacy_entry->'form'->>'lastName'=$2`,
+    'Mapleproof',
+  );
   const row = page.getByRole('listitem').filter({ hasText: 'Mapleproof' });
   // The workspace pages by ID, so even a new lead can be on a later page.
   async function findWork(response, section = 'jobs') {
@@ -257,11 +270,13 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   );
   assert.equal(pendingHours.rowCount, 0);
   assert.deepEqual(await counts(), before);
-  const run = await submit('Start job', '/assignments/start-next-job');
-  assert.equal(run.createdHistory.length, 1);
-  const history = run.createdHistory[0];
-  assert.equal(history.employeeId, worker.id);
-  assert.equal(history.jobEntryId, job.id);
+  await submit('Start job', '/assignments/start-next-job');
+  await expect(button('Start job')).toHaveCount(0);
+  const history = await savedRecord(
+    'SELECT id, employee_id FROM crm_crew.history WHERE company_id=$1 AND job_id=$2',
+    job.id,
+  );
+  assert.equal(history.employee_id, worker.id);
   const runs = listResponse('runs');
   await link('runs').click();
   await expect(link('runs')).toHaveAttribute('aria-current', 'page');
@@ -269,6 +284,7 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   await button('Finish job', row).click();
   await field('Note').fill('Synthetic finish');
   await submit('Confirm', '/history/' + history.id + '/end');
+  await expect(button('Confirm')).toHaveCount(0);
   const completed = listResponse('jobs');
   await link('jobs').click();
   await expect(link('jobs')).toHaveAttribute('aria-current', 'page');
