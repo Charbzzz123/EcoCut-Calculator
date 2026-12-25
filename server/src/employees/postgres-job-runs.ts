@@ -6,6 +6,7 @@ import {
   type CompanyScope,
 } from '../postgres/company-transaction';
 import { EntriesService } from '../entries/entries.service';
+import { companyZone } from '../entries/postgres-dispatch';
 import type { StoredEntry } from '../entries/entries.types';
 import { computeReadiness } from './crew-readiness';
 import {
@@ -231,12 +232,21 @@ export function applyPostgresJobRun(
       const current = await client.query(
         `SELECT 1 FROM crm_entries.jobs
          WHERE company_id=$1 AND opportunity_id=$2 AND calendar IS NOT NULL
-           AND calendar_revision=$3::bigint`,
-        [scope.companyId, jobEntryId, expectedBookingRevision],
+           AND calendar_revision=$3::bigint
+           AND (calendar->>'end')::timestamptz > statement_timestamp()
+           AND ((calendar->>'start')::timestamptz <= statement_timestamp()
+             OR ($4::boolean AND timezone(${companyZone}, (calendar->>'start')::timestamptz)::date
+                = timezone(${companyZone}, statement_timestamp())::date))`,
+        [
+          scope.companyId,
+          jobEntryId,
+          expectedBookingRevision,
+          action.payload.confirmEarlyStart === true,
+        ],
       );
       if (current.rowCount !== 1) {
         throw new ConflictException(
-          'Booking changed. Review the appointment before starting.',
+          'Review the booking date and time before starting.',
         );
       }
     }

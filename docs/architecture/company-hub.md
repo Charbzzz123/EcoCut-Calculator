@@ -18,9 +18,13 @@ The API resolves issuer and subject from the access token. Database functions us
 
 ## Verification
 
-In Jobs, **Schedule or move** edits the local booking. **Assign crew** shows the address when present and the booked window in browser local time. **Move booking instead** opens the same editor for local bookings. Saving the move leaves the crew off the clock. Reopen Assign crew to start work. Start job clocks in immediately and keeps the appointment. Runs lists work history. Switching company or workspace section clears unsaved crew profiles, assignment selections and run actions.
+**Dashboard → Next up** and **Jobs → Next up** open the same planner. Search by client, address, service or start date. Active windows come first, then later work in start order. Missed appointments have their own list. Use To schedule for undated jobs and Runs for active work. The owner-scoped dispatch read returns a snapshot of unfinished bookings across all pages. Only the clock is requested on ordinary job lists. Both use the latest company reporting zone, defaulting to UTC.
 
-The Jobs list returns the current calendar revision for booked work. The hub sends that revision on Start job. The server checks it inside the company write transaction shared with booking edits. A changed or cancelled booking returns a conflict before any crew writes. Review the refreshed appointment and select crew again. Older callers and the separate development board can still submit without a revision.
+Use **Schedule or move** to postpone work. **Move to today** suggests a same-duration gap among company bookings. It makes no reservation. Check the current and proposed times before saving. A reviewed move of a past window requires the displayed start and current revision. Migration 048 records prior windows on local moves. Provider-linked bookings and work with crew history remain protected. Saving leaves employees off the clock and sends no message.
+
+**Assign crew** checks availability over the booked duration starting now. Inactive employees are hidden. Unavailable workers are disabled with a reason. Starting early requires confirmation for a later appointment today. For missed or future-day work, move the booking first. Start job clocks in immediately and keeps the appointment. Switching company or workspace section clears unsaved crew profiles, assignment selections and run actions.
+
+The Jobs list returns the current calendar revision for booked work. The hub sends that revision on Start job. The server checks the revision and company-day start rules inside the company write transaction shared with booking edits. A changed or cancelled booking returns a conflict before any crew writes. Review the refreshed appointment and select crew again. Older callers and the separate development board can still submit without a revision.
 
 The [connected workflow checks](../runbooks/connected-workflows.md) describe the remaining dispatch gaps and test sequence. The [browser journey](../../server/scripts/verify-hub-dispatch.cjs) runs inside the company isolation rehearsal and follows the same job across scheduling, Finance and crew execution.
 
@@ -40,7 +44,7 @@ The local rehearsal verifies the counts against synthetic changes and checks wor
 
 Current work uses responsive quick-stat cards based on the former hero metric design. Open opportunities links to open work. To schedule links to accepted work without a booking or completed execution. Both filters apply before pagination. Choose All jobs to clear them. The stock card opens the company's stock view. Counts remain hidden during loading and on failure. Trends are omitted until comparable historical data is available.
 
-Saving a warm lead opens its scoped job detail even if its ID sorts onto another page. Retry unchanged details in the same form to reuse the submission key. The detail link retains the originating filter and page. Acceptance from Open opportunities and booking from To schedule keep the affected job visible while it leaves the filtered list. Confirm the customer and address in the editor, then review the saved time in the browser's local zone. The detail request opts into the booking revision for dispatch. The default response is unchanged.
+Saving a warm lead opens its scoped job detail even if its ID sorts onto another page. Retry unchanged details in the same form to reuse the submission key. The detail link retains the originating filter and page. Acceptance from Open opportunities and booking from To schedule keep the affected job visible while it leaves the filtered list. Confirm the customer and address in the editor, then review the saved time in the company reporting zone. The detail request opts into the booking revision for dispatch. The default response is unchanged.
 
 ## Client follow-ups
 

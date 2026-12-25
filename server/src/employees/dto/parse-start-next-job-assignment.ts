@@ -43,6 +43,7 @@ export function parseStartNextJobAssignment(
     employeeIds,
     startImmediately,
     expectedBookingRevision,
+    confirmEarlyStart,
     jobEntryId,
     continuityCategory,
     continuityReason,
@@ -55,6 +56,9 @@ export function parseStartNextJobAssignment(
     !Array.isArray(employeeIds) ||
     !employeeIds.every(isText) ||
     (startImmediately !== undefined && typeof startImmediately !== 'boolean') ||
+    (confirmEarlyStart !== undefined &&
+      (typeof confirmEarlyStart !== 'boolean' ||
+        expectedBookingRevision === undefined)) ||
     (expectedBookingRevision !== undefined &&
       (!startImmediately || !isText(jobEntryId) || !jobEntryId.trim())) ||
     !isOptionalText(jobEntryId) ||
@@ -74,6 +78,7 @@ export function parseStartNextJobAssignment(
       expectedBookingRevision === undefined
         ? undefined
         : parseBookingRevision(expectedBookingRevision),
+    confirmEarlyStart,
     jobEntryId,
     continuityCategory,
     continuityReason,

@@ -13,6 +13,22 @@ for (const scenario of ['crew', 'jobs', 'runs', 'conflict']) {
     const writes: string[] = [];
     await page.route('**/api/**', (route) => {
       const request = route.request();
+      if (new URL(route.request().url()).searchParams.has('dispatch'))
+        return route.fulfill({
+          json: { records: [], timeZone: 'UTC', now: '2099-01-01T10:10:00Z' },
+        });
+      if (route.request().url().endsWith('/readiness'))
+        return route.fulfill({
+          json: [
+            {
+              employeeId: 'person',
+              fullName: 'Cut worker',
+              status: 'active',
+              readinessState: 'available',
+              upcomingWindows: [],
+            },
+          ],
+        });
       const path = new URL(request.url()).pathname;
       if (request.method() !== 'GET') writes.push(path);
       if (path.endsWith('/assignments/start-next-job')) {

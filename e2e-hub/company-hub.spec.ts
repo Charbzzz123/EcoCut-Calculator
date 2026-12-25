@@ -175,6 +175,20 @@ test('crew assignment and completion use the selected company', async ({ page })
   let started: unknown;
   let ended = false;
   await page.route('**/api/**', async (route) => {
+    if (new URL(route.request().url()).searchParams.has('dispatch'))
+      return route.fulfill({ json: { records: [], timeZone: 'UTC', now: '2099-06-01T10:10:00Z' } });
+    if (route.request().url().endsWith('/readiness'))
+      return route.fulfill({
+        json: [
+          {
+            employeeId: 'crew',
+            fullName: 'Test Crew',
+            status: 'active',
+            readinessState: 'available',
+            upcomingWindows: [],
+          },
+        ],
+      });
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/hub/companies')
       return route.fulfill({

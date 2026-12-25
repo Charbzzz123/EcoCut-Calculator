@@ -38,7 +38,7 @@ Close a handoff only when the visible result agrees with stored evidence, both c
 ## What to run next
 
 1. Repeat JOB-FIND with cases 1b and 2a. Save Casey from page two of Open opportunities. Interrupt the reply and retry unchanged. The same lead opens once. Accept it, refresh and return to the previous filter and cursor. Open To schedule, confirm the editor identifies Casey and the site, then book it. Check the saved time and both filtered lists. Repeat with the companies reversed. Continue with 3a–b.
-2. Run 3c–f and 4a–c together. Use a dispatcher and a second tab for the same company. Log both timelines from booking through clock-out. Prioritize wrong-job starts, stale dates and double-booked crews before choosing the JOB-PLAN layout.
+2. Run 3c–f and 4a–c together. Use a dispatcher and a second tab for the same company. Log both timelines from booking through clock-out. Prioritize wrong-job starts, stale dates and double-booked crews.
 3. Complete the same day with 4d and 5a–e. Trace the money, hours and materials to their source rows. Cross-check the following morning after restart. Use a second customer for the correction cases so the first remains a control.
 4. Return next season with 2b–c and 6a–d. Repeat 1a–c and 7a–f across the changed screens. Reverse companies and restore a snapshot from before the second season. Confirm the first season still reconciles and no queued work is delivered.
 
@@ -62,9 +62,9 @@ For each pass, start a fresh evidence row per variation. Leave the outcome unrun
 
 ## QA-3 · What should I start next?
 
-**Current gap.** The hub [lists by opportunity ID](../../server/src/entries/postgres-entries.ts). [Assign crew](../../src/app/features/hub/company-workspace.component.ts) checks acceptance, a time window and execution state. It does not rank by proximity. The [start panel](../../src/app/features/hub/company-workspace.component.html) shows the booked time and offers Move booking instead for local bookings. The operator can still start distant work. A worker can be checked before the server validates availability.
+**JOB-PLAN.** From Dashboard or Jobs, open Next up. Compare the [ordered list](../../src/app/features/hub/job-plan.ts) to a separate inventory of all bookings. Use Missed to recover expired work. Compare the dates with the company reporting zone shown in the editor (UTC by default). Verify [crew selection](../../src/app/features/hub/company-workspace.component.html) against actual availability for a full job starting now. Check the overlap reason, unavailable and inactive employees, and the separate confirmation for starting early today.
 
-**Proposed acceptance for JOB-PLAN.** Keep a single appointment editor under Jobs. Offer a Next up view there and a dashboard shortcut. A separate planning calendar would need a distinct use case such as comparing several crews. Start job means clock in now. Moving a booking alone must never clock anyone in.
+**Appointment changes.** Move to today suggests a gap. Schedule or move accepts another date. Try a fully booked day and review the fallback. Saving an appointment never starts a job. Check that starting separately removes it from Next up and exposes the run in Runs.
 
 Use a fixed business date D at 09:00. Create the rows in reverse time order and shuffle IDs across pages. With a second browser in another zone, compare UTC instants, local labels and the day used to group records.
 
@@ -77,7 +77,7 @@ Use a fixed business date D at 09:00. Create the rows in reverse time order and 
 | 3e   | Try a reversed interval, midnight, daylight-saving gap and repeated hour, touching windows, partial overlap, a provider-linked booking and two simultaneous editors. | Show the exact interval and affected worker. Permit compatible adjacent slots. Reject invalid or stale changes and show the current booking. Never silently shift an ambiguous time or detach a provider event. Use fakes only.            |
 | 3f   | Keep a start form open while another tab moves or cancels the job. Try starting from the old tab.                                                                    | Recheck date, status, latest revision and crew on submit. A changed booking requires review. No active run or hours on rejection.                                                                                                          |
 
-The [local booking API](../../server/src/entries/postgres-job-booking.ts) currently requires both the old and new starts to be in the future for a move. Test a missed appointment explicitly. Proposed recovery is a reviewed rebooking that preserves the missed slot in history. Never backdate a clock-in to make the times agree.
+The [local booking API](../../server/src/entries/postgres-job-booking.ts) requires a future destination. For a past start, first submit without the reviewed start and expect a conflict. Review the missed appointment, save a new time and compare the prior start, end and revision in booking_history. Never backdate a clock-in to make the times agree.
 
 ## QA-4 · Crew, hours and pay
 

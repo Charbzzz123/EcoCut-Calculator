@@ -1,7 +1,16 @@
 import { WorkspaceBrandComponent } from './workspace-brand.component';
-import { DatePipe } from '@angular/common';
+import {
+  CompanyClock,
+  slotOf,
+  crewChoices,
+  queue,
+  suggestToday,
+  type Slot,
+  type Readiness,
+} from './job-plan';
 import {
   afterNextRender,
+  computed,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
@@ -18,8 +27,8 @@ import {
   catchError,
   combineLatest,
   EMPTY,
-  expand,
-  reduce,
+  forkJoin,
+  interval,
   from,
   map,
   Subject,
@@ -43,7 +52,7 @@ const sections: Section[] = ['clients', 'jobs', 'crew', 'runs'];
 @Component({
   selector: 'app-company-workspace',
   standalone: true,
-  imports: [DatePipe, FormsModule, RouterLink, WorkspaceBrandComponent],
+  imports: [FormsModule, RouterLink, WorkspaceBrandComponent],
   templateUrl: './company-workspace.component.html',
   styleUrl: './company-workspace.component.scss',
 
@@ -63,7 +72,49 @@ export class CompanyWorkspaceComponent {
   protected readonly jobNotice = signal('');
   protected readonly leadError = signal('');
   protected readonly hasCursor = signal(false);
+  protected readonly clock = signal(new CompanyClock('UTC'));
+  private drift = 0;
+  protected readonly now = signal(Date.now());
+  protected readonly started = signal(false);
+  protected readonly search = signal('');
+  protected readonly dateFilter = signal('');
+  protected readonly missed = signal(false);
+  protected readonly isPlan = computed(() => this.work() === 'next' && !this.jobId());
+  protected readonly records = computed(() => {
+    const rows = this.page()?.records ?? [];
+    return this.isPlan()
+      ? queue(rows, this.clock(), this.now(), this.search(), this.dateFilter(), this.missed())
+      : rows;
+  });
+  protected readonly missedCount = computed(() =>
+    this.isPlan()
+      ? queue(this.page()?.records ?? [], this.clock(), this.now(), '', '', true).length
+      : 0,
+  );
+  protected readonly bookingError = signal('');
+  protected readonly bookingHint = signal('');
+  protected readonly crewHeading = viewChild<ElementRef<HTMLElement>>('crewHeading');
+  protected readonly loadingCrew = signal(false);
+  protected readonly crewError = signal(false);
+  protected readonly early = signal(false);
+  private readonly readiness = signal<Readiness[]>([]);
+  protected readonly crewOptions = computed(() => {
+    const draft = this.runDraft();
+    return draft ? crewChoices(this.readiness(), draft, this.now(), this.clock()) : [];
+  });
+  protected readonly ready = computed(() => {
+    const selected = this.selectedCrew();
+    const draft = this.runDraft();
+    return (
+      !!draft &&
+      this.allowed(draft) &&
+      (this.clock().phase(draft, this.now()) !== 'Later today' || this.early()) &&
+      selected.size > 0 &&
+      this.crewOptions().filter((m) => !m.reason && selected.has(m.id)).length === selected.size
+    );
+  });
   protected readonly jobFilters = [
+    { value: 'next', label: 'Next up' },
     { value: '', label: 'All jobs' },
     { value: 'open', label: 'Open opportunities' },
     { value: 'schedule', label: 'To schedule' },
@@ -73,7 +124,7 @@ export class CompanyWorkspaceComponent {
   private readonly reloadRoute = new Subject<void>();
   private readonly cancel = new Subject<void>();
   private readonly cancelDraftLoad = new Subject<void>();
-  private readonly bookingRequests = new Subject<string>();
+  private readonly bookingRequests = new Subject<{ id: string; today: boolean }>();
   private readonly clientRequests = new Subject<{ id: string; after?: string }>();
   protected readonly clientDetail = signal<{ id: string; data: ClientDetail } | null>(null);
   protected readonly runDraft = signal<{
@@ -85,7 +136,6 @@ export class CompanyWorkspaceComponent {
     movable: boolean;
     revision: string;
   } | null>(null);
-  protected readonly crewOptions = signal<{ id: string; name: string }[]>([]);
   protected readonly selectedCrew = signal<Set<string>>(new Set());
   protected readonly runAction = signal<{ id: string; action: 'end' | 'clock-out' } | null>(null);
   protected runNote = '';
@@ -113,6 +163,9 @@ export class CompanyWorkspaceComponent {
   private submission: { payload: string; key: string } | null = null;
 
   constructor() {
+    interval(30000)
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe(() => this.now.set(Date.now() + this.drift));
     this.clientRequests
       .pipe(
         switchMap(({ id, after }) => {
@@ -133,26 +186,47 @@ export class CompanyWorkspaceComponent {
       .subscribe((value) => this.clientDetail.set(value));
     this.bookingRequests
       .pipe(
-        switchMap((id) => {
+        switchMap(({ id, today }) => {
           const company = this.company();
           this.booking.set(null);
           if (!company) return EMPTY;
-          return this.api.booking(company.id, id).pipe(
+          return forkJoin({
+            state: this.api.booking(company.id, id),
+            plan: this.api.dispatch(company.id, !today),
+          }).pipe(
             takeUntil(this.cancelDraftLoad),
             takeUntil(this.cancel),
             catchError(() => {
               this.error.set('Booking could not be loaded. Refresh and try again.');
               return EMPTY;
             }),
-            map((state) => ({ id, state })),
+            map(({ state, plan }) => ({ id, state, plan, today })),
           );
         }),
         takeUntilDestroyed(this.destroy),
       )
       .subscribe((value) => {
+        this.useClock(value.plan);
         this.booking.set(value);
+        this.bookingHint.set('');
+        this.bookingError.set('');
         this.bookingForm.start = this.localTime(value.state.calendar?.start);
         this.bookingForm.end = this.localTime(value.state.calendar?.end);
+        if (value.today && value.state.calendar) {
+          const slot = suggestToday(
+            this.clock(),
+            this.now(),
+            value.id,
+            value.state.calendar,
+            value.plan.records,
+          );
+          Object.assign(this.bookingForm, slot ?? { start: '', end: '' });
+          this.bookingHint.set(
+            slot
+              ? 'Suggested time avoids other bookings and keeps the same duration. Review before saving.'
+              : 'No free window of that length remains today. Choose another time.',
+          );
+        }
         afterNextRender(() => this.bookingHeading()?.nativeElement.focus(), {
           injector: this.injector,
         });
@@ -178,18 +252,24 @@ export class CompanyWorkspaceComponent {
           },
         })),
         tap(({ id, section, filters, job, work, cursor }) => {
-          this.hasCursor.set(!!cursor);
+          this.started.set(false);
+          this.hasCursor.set(!!cursor && work !== 'next');
           this.leadError.set('');
           if (id !== this.company()?.id || section !== this.section() || section === 'jobs') {
             this.newCrew = { ...this.emptyCrew };
             this.runDraft.set(null);
-            this.crewOptions.set([]);
+            this.readiness.set([]);
             this.selectedCrew.set(new Set());
             this.runAction.set(null);
             this.runNote = '';
           }
+          if (id !== this.company()?.id || work !== this.work()) {
+            this.search.set('');
+            this.dateFilter.set('');
+            this.missed.set(false);
+          }
           this.jobId.set(job);
-          this.work.set(work === 'open' || work === 'schedule' ? work : '');
+          this.work.set(work === 'next' || work === 'open' || work === 'schedule' ? work : '');
           if (!job || id !== this.company()?.id) this.jobNotice.set('');
           if (section === 'clients')
             this.filters = {
@@ -250,12 +330,23 @@ export class CompanyWorkspaceComponent {
                   this.page.set(null);
                   this.loading.set(true);
                   // A refresh after an uncertain write must preserve its warning.
-                  if (job) return this.api.job(id, job);
                   if (section === 'jobs') {
+                    if (work === 'next' && !job)
+                      return this.api.dispatch(id).pipe(tap((plan) => this.useClock(plan)));
                     const query: Record<string, string> = {};
                     if (work === 'open') query['salesStatus'] = 'open';
                     if (work === 'schedule') query['toSchedule'] = '1';
-                    return this.api.workspace(id, section, cursor, query);
+                    return forkJoin({
+                      plan: this.api.dispatch(id, true),
+                      data: job
+                        ? this.api.job(id, job)
+                        : this.api.workspace(id, section, cursor, query),
+                    }).pipe(
+                      map(({ plan, data }) => {
+                        this.useClock(plan);
+                        return data;
+                      }),
+                    );
                   }
                   return this.api.workspace(
                     id,
@@ -314,16 +405,28 @@ export class CompanyWorkspaceComponent {
   protected jobAddress(record: Record<string, unknown>) {
     return (record['form'] as { address?: string } | undefined)?.address;
   }
-  protected bookedWindow(record: Record<string, unknown>) {
-    const calendar = record['calendar'] as { start?: string; end?: string } | undefined;
-    return calendar?.start &&
-      calendar.end &&
-      Number.isFinite(Date.parse(calendar.start)) &&
-      Number.isFinite(Date.parse(calendar.end))
-      ? calendar
-      : null;
+  protected readonly bookedWindow = slotOf;
+  private useClock(plan: { timeZone: string; now: string }) {
+    this.clock.set(new CompanyClock(plan.timeZone || 'UTC'));
+    this.drift = Number.isFinite(Date.parse(plan.now)) ? Date.parse(plan.now) - Date.now() : 0;
+    this.now.set(Date.now() + this.drift);
   }
-
+  protected filterPlan(search: string, date: string) {
+    this.cancelDraftLoad.next();
+    this.runDraft.set(null);
+    this.closeBooking();
+    this.started.set(false);
+    this.dateFilter.set(date);
+    this.search.set(search);
+  }
+  protected toggleMissed() {
+    this.filterPlan('', '');
+    this.missed.update((v) => !v);
+  }
+  protected allowed(slot: Slot) {
+    const phase = this.clock().phase(slot, this.now());
+    return phase === 'Due now' || phase === 'Later today';
+  }
   protected changeCompany(event: Event) {
     const id = (event.target as HTMLSelectElement).value;
     void this.router.navigate(['/hub/workspace', id, this.section()]);
@@ -393,7 +496,7 @@ export class CompanyWorkspaceComponent {
     const calendar = record['calendar'] as { start: string; end: string } | undefined;
     const form = record['form'] as { address?: string } | undefined;
     const revision = record['calendarRevision'];
-    if (!company || !calendar) return;
+    if (!company || !calendar || !this.allowed(calendar)) return;
     if (typeof revision !== 'string') {
       this.error.set('Booking details are missing. Refresh before assigning crew.');
       return;
@@ -410,30 +513,29 @@ export class CompanyWorkspaceComponent {
       revision,
     });
     this.selectedCrew.set(new Set());
-    this.crewOptions.set([]);
+    this.started.set(false);
+    this.early.set(false);
+    this.readiness.set([]);
+    this.loadingCrew.set(true);
+    this.crewError.set(false);
     this.error.set('');
+    afterNextRender(() => this.crewHeading()?.nativeElement.focus(), { injector: this.injector });
     this.api
-      .workspace(company.id, 'crew')
+      .readiness(company.id)
       .pipe(
-        expand((page) =>
-          page.nextCursor ? this.api.workspace(company.id, 'crew', page.nextCursor) : EMPTY,
-        ),
-        reduce((all, page) => [...all, ...page.records], [] as Record<string, unknown>[]),
         takeUntil(this.cancelDraftLoad),
         takeUntil(this.cancel),
         takeUntilDestroyed(this.destroy),
       )
       .subscribe({
-        next: (rows) =>
-          this.crewOptions.set(
-            rows
-              .filter((r) => r['status'] === 'active')
-              .map((r) => ({
-                id: String(r['id']),
-                name: String(r['fullName']),
-              })),
-          ),
-        error: () => this.error.set('Crew could not be loaded. Close and try again.'),
+        next: (rows) => {
+          this.loadingCrew.set(false);
+          this.readiness.set(rows);
+        },
+        error: () => {
+          this.loadingCrew.set(false);
+          this.crewError.set(true);
+        },
       });
   }
   protected selectCrew(id: string, event: Event) {
@@ -445,7 +547,7 @@ export class CompanyWorkspaceComponent {
   protected startRun() {
     const company = this.company();
     const draft = this.runDraft();
-    if (!company || !draft || !this.selectedCrew().size || this.saving()) return;
+    if (!company || !draft || !this.ready() || this.saving()) return;
     this.saving.set(true);
     this.error.set('');
     this.api
@@ -457,6 +559,7 @@ export class CompanyWorkspaceComponent {
         employeeIds: [...this.selectedCrew()],
         jobEntryId: draft.id,
         expectedBookingRevision: draft.revision,
+        confirmEarlyStart: this.early(),
         startImmediately: true,
       })
       .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
@@ -465,6 +568,7 @@ export class CompanyWorkspaceComponent {
           this.saving.set(false);
           this.runDraft.set(null);
           this.jobNotice.set('');
+          this.started.set(true);
           this.refresh.next();
         },
         error: (error: { status?: number }) => {
@@ -534,7 +638,7 @@ export class CompanyWorkspaceComponent {
     if (!value) return '';
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return '';
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    return this.clock().input(date.getTime());
   }
   protected canBook(record: Record<string, unknown>) {
     const calendar = record['calendar'] as { eventId?: string } | undefined;
@@ -554,11 +658,13 @@ export class CompanyWorkspaceComponent {
   protected closeClient() {
     this.clientDetail.set(null);
   }
-  protected openBooking(id: string) {
+  protected openBooking(id: string, today = false) {
     this.cancelDraftLoad.next();
     this.runDraft.set(null);
     this.error.set('');
-    this.bookingRequests.next(id);
+    this.started.set(false);
+    this.closeBooking();
+    this.bookingRequests.next({ id, today });
   }
   protected bookingJob(id: string) {
     return this.page()?.records.find((record) => this.entryId(record) === id);
@@ -569,11 +675,17 @@ export class CompanyWorkspaceComponent {
   protected saveBooking() {
     const company = this.company();
     const booking = this.booking();
-    const start = new Date(this.bookingForm.start);
-    const end = new Date(this.bookingForm.end);
+    const start = new Date(this.clock().parse(this.bookingForm.start));
+    const end = new Date(this.clock().parse(this.bookingForm.end));
     if (!company || !booking || this.saving()) return;
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end) {
-      this.error.set('Choose a valid start and end time.');
+      this.bookingError.set(
+        'Choose a valid time range. Avoid skipped or repeated hours when clocks change.',
+      );
+      return;
+    }
+    if (start.getTime() <= Date.now() + this.drift) {
+      this.bookingError.set('Choose a future start time.');
       return;
     }
     this.saving.set(true);
@@ -585,12 +697,15 @@ export class CompanyWorkspaceComponent {
         next: () => {
           this.saving.set(false);
           this.booking.set(null);
-          if (this.jobId() || this.work() === 'schedule') this.showJob(booking.id, 'Booking saved');
+          if (this.jobId() || this.work() === 'schedule' || this.work() === 'next')
+            this.showJob(booking.id, 'Booking saved');
           else this.refresh.next();
         },
         error: () => {
           this.saving.set(false);
-          this.error.set('Booking could not be confirmed. Reload it before retrying.');
+          this.error.set(
+            'Booking could not be confirmed. Review the latest slot and any existing crew assignments before retrying.',
+          );
           this.booking.set(null);
           this.refresh.next();
         },

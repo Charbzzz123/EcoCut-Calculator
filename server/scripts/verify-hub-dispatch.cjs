@@ -130,6 +130,7 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
       return (
         r.request().method() === 'GET' &&
         url.pathname.endsWith(path) &&
+        !url.searchParams.has('dispatch') &&
         url.searchParams.has('after') !== first
       );
     });
@@ -181,25 +182,24 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   const edit = button('Schedule or move', row);
   const start = field('Start');
   const end = field('End');
-  const [near, later] = await page.evaluate(() => {
-    const d = new Date(Date.now() + 2 * 3600000);
-    d.setMinutes(0, 0, 0);
-    // Avoid the repeated or skipped hour around a local clock change.
-    if (d.getHours() < 5) d.setHours(9);
-    if (d.getHours() > 21) {
-      d.setDate(d.getDate() + 1);
-      d.setHours(9);
-    }
-    const local = (time) =>
-      new Date(time.getTime() - time.getTimezoneOffset() * 60000)
-        .toISOString()
-        .slice(0, 16);
-    return [0, 30].map((offset) => {
-      const slot = new Date(d);
-      slot.setDate(slot.getDate() + offset);
-      return [local(slot), local(new Date(slot.getTime() + 3600000))];
-    });
-  });
+  const utcSlot = (minutes) => {
+    const ms = Math.floor(Date.now() / 60000) * 60000 + minutes * 60000;
+    return [ms, ms + 3600000].map((t) =>
+      new Date(t).toISOString().slice(0, 16),
+    );
+  };
+  const near = utcSlot(10),
+    later = utcSlot(30 * 1440);
+  const simulateElapsedTime = async (minutes) => {
+    const [start, end] = utcSlot(minutes).map((t) =>
+      new Date(t + 'Z').toISOString(),
+    );
+    await admin.query(
+      'UPDATE crm_entries.jobs SET calendar=$3 WHERE company_id=$1 AND opportunity_id=$2',
+      [companyId, job.id, { start, end }],
+    );
+    return start;
+  };
   for (const [i, slot] of [near, later, near].entries()) {
     await edit.click();
     const editor = page.getByRole('region', { name: 'Local booking' });
@@ -212,19 +212,42 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
     await expect(
       page.getByRole('region', { name: 'Local booking' }),
     ).toHaveCount(0);
-    await expect(button('Assign crew', row)).toBeVisible();
-    await expect(row).toContainText('(local time)');
+    await expect(row).toContainText('UTC');
     await checkWorkload(job.clientId, 0, 0);
     if (!i)
       await checkQueue({ toSchedule: '1' }, baseline.schedule, job.id, false);
     if (i === 1) {
       await page.setViewportSize({ width: 390, height: 844 });
-      await button('Assign crew', row).click();
-      await field('Robin Rehearsal').check();
-      const panel = page.getByRole('region', { name: 'Start job' });
-      await expect(panel).toContainText('12 Synthetic Lane');
-      await button('Move booking instead', panel).click();
-      await expect(start).toHaveValue(later[0]);
+      await expect(button('Assign crew', row)).toHaveCount(0);
+      await button('Move to today', row).click();
+      await expect(editor).toContainText('Current booking');
+      const rejection = await page.evaluate(
+        async ({ companyId, job, worker, later }) =>
+          (
+            await fetch(
+              '/api/employees/postgres/companies/' +
+                companyId +
+                '/assignments/start-next-job',
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  jobLabel: 'Mapleproof',
+                  address: '12 Synthetic Lane',
+                  scheduledStart: new Date(later[0] + 'Z').toISOString(),
+                  scheduledEnd: new Date(later[1] + 'Z').toISOString(),
+                  employeeIds: [worker.id],
+                  jobEntryId: job.id,
+                  expectedBookingRevision: '2',
+                  confirmEarlyStart: true,
+                  startImmediately: true,
+                }),
+              },
+            )
+          ).status,
+        { companyId, job, worker, later },
+      );
+      assert.equal(rejection, 409);
       await expect(button('Start job')).toHaveCount(0);
       await button(
         'Cancel',
@@ -232,6 +255,39 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
       ).click();
     }
   }
+  const missed = await simulateElapsedTime(-120);
+  const unreviewed = await page.evaluate(
+    async ({ path, near }) => {
+      const { revision } = await (await fetch(path)).json();
+      return (
+        await fetch(path, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            expectedRevision: revision,
+            start: new Date(near[0] + 'Z').toISOString(),
+            end: new Date(near[1] + 'Z').toISOString(),
+          }),
+        })
+      ).status;
+    },
+    { path: '/api/entries/postgres/companies/' + companyId + calendar, near },
+  );
+  assert.equal(unreviewed, 409);
+  await link('Dashboard').click();
+  await link('Next up').click();
+  await page.getByRole('button', { name: /^Missed/ }).click();
+  await field('Client, service or address').fill('Mapleproof');
+  await expect(row).toContainText('Missed');
+  await expect(button('Assign crew', row)).toHaveCount(0);
+  await button('Move to today', row).click();
+  await start.fill(near[0]);
+  await end.fill(near[1]);
+  await submit('Save booking', calendar, 'PATCH');
+  await expect(
+    page.getByRole('heading', { name: 'Booking saved' }),
+  ).toBeVisible();
+  await simulateElapsedTime(-10);
   await row.getByRole('link', { name: 'Contract and payments' }).click();
   const contract = page.getByRole('region', { name: 'Contract details' });
   await expect(contract).toContainText('Mapleproof');
@@ -271,14 +327,15 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
     const path = '/api/entries/postgres/companies/' + companyId + calendar;
     const status = await page.evaluate(
       async ({ path, slot }) => {
-        const { revision } = await (await fetch(path)).json();
+        const { revision, calendar } = await (await fetch(path)).json();
         const response = await fetch(path, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             expectedRevision: revision,
-            start: new Date(slot[0]).toISOString(),
-            end: new Date(slot[1]).toISOString(),
+            reviewedStart: calendar.start,
+            start: new Date(slot[0] + 'Z').toISOString(),
+            end: new Date(slot[1] + 'Z').toISOString(),
           }),
         });
         return response.status;
@@ -296,8 +353,9 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   await expect(page.getByRole('alert')).toContainText(
     'Review the latest booking',
   );
-  await expect(button('Assign crew', row)).toBeVisible();
+  await expect(button('Move to today', row)).toBeVisible();
   await moveElsewhere(near);
+  await simulateElapsedTime(-10);
   await link('runs').click();
   await expect(link('runs')).toHaveAttribute('aria-current', 'page');
   const fresh = listResponse('jobs');
@@ -338,7 +396,7 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   ).toContainText('450.00');
   const { rows } = await admin.query(
     `
-    SELECT o.client_id, j.calendar_revision, j.execution->>'status' AS state,
+    SELECT o.client_id, j.calendar_revision,j.booking_history, j.execution->>'status' AS state,
       h.id, h.employee_id, h.status, t.hours=h.hours_worked AS reconciled,
       c.agreed_cents, x.id AS change
     FROM crm_entries.opportunities o
@@ -353,7 +411,9 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   );
   assert.equal(rows.length, 1);
   assert.equal(rows[0].client_id, job.clientId);
-  assert.equal(Number(rows[0].calendar_revision), 5);
+  assert.equal(Number(rows[0].calendar_revision), 9);
+  assert.equal(rows[0].booking_history.length, 5);
+  assert.equal(rows[0].booking_history[2].start, missed);
   assert.equal(rows[0].state, 'completed');
   assert.equal(rows[0].id, history.id);
   assert.equal(rows[0].employee_id, worker.id);
