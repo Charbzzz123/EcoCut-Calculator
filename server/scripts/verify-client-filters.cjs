@@ -38,6 +38,28 @@ async function verifyClientFilters({
   };
   const lead = await create('FilterLead', 'warm-lead', 'Hedge trimming');
   const customer = await create('FilterCustomer', 'customer', 'Lawn mowing');
+  for (const query of [
+    'toSchedule=yes',
+    'toSchedule=1&salesStatus=open',
+    'toSchedule=1&toSchedule=1',
+  ])
+    await call('get', entries + '?' + query).expect(400);
+  await call(
+    'get',
+    entries + '/' + customer.id + '?includeBookingRevision=no',
+  ).expect(400);
+  await request(app.getHttpServer())
+    .get(entries + '?toSchedule=1')
+    .auth(unknownToken, { type: 'bearer' })
+    .expect(403);
+  await call(
+    'get',
+    '/entries/postgres/companies/' +
+      otherCompanyId +
+      '/' +
+      customer.id +
+      '?includeBookingRevision=1',
+  ).expect(403);
   const get = async (query) =>
     (await call('get', clients + '?' + new URLSearchParams(query)).expect(200))
       .body;

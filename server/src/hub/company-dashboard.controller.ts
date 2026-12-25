@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { EntraTokenVerifier } from '../auth/entra-token-verifier';
+import { needsScheduling } from '../entries/postgres-entries';
 import { SYNTHETIC_POSTGRES_POOL } from '../postgres/synthetic-postgres.module';
 import { withOwnerCompanyTransaction } from '../postgres/company-transaction';
 import { CompanyOwnerApi } from '../security/api-access';
@@ -48,10 +49,9 @@ export class CompanyDashboardController {
           await c.query<{ open: number; schedule: number; lowStock: number }>(
             `SELECT
         (SELECT count(*)::int FROM crm_entries.opportunities WHERE company_id=$1 AND sales_status='open') AS open,
-        (SELECT count(*)::int FROM crm_entries.opportunities o LEFT JOIN crm_entries.jobs j
-          ON (j.company_id,j.opportunity_id)=(o.company_id,o.id)
-          WHERE o.company_id=$1 AND o.sales_status='accepted' AND j.calendar IS NULL
-          AND j.execution->>'status' IS DISTINCT FROM 'completed') AS schedule,
+        (SELECT count(*)::int FROM crm_entries.opportunities opportunity LEFT JOIN crm_entries.jobs job
+          ON (job.company_id,job.opportunity_id)=(opportunity.company_id,opportunity.id)
+          WHERE opportunity.company_id=$1 AND ${needsScheduling}) AS schedule,
         (SELECT count(*)::int FROM (
           SELECT u.item_id,u.minimum FROM crm_inventory.stock_units u
           JOIN crm_inventory.items i ON (i.company_id,i.id)=(u.company_id,u.item_id)

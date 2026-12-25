@@ -14,12 +14,20 @@
     <section class="quick-stats" aria-labelledby="quick-stats-heading">
       <h2 id="quick-stats-heading">Current work</h2>
       <div class="stat-grid">
-        <a class="stat-card" [routerLink]="['/hub/workspace', company(), 'jobs']">
+        <a
+          class="stat-card"
+          [routerLink]="['/hub/workspace', company(), 'jobs']"
+          [queryParams]="{ work: 'open' }"
+        >
           <span class="stat-label">Open opportunities</span>
           <strong>{{ summary.open }}</strong>
-          <span class="stat-action">View jobs <span aria-hidden="true">→</span></span>
+          <span class="stat-action">Review opportunities <span aria-hidden="true">→</span></span>
         </a>
-        <a class="stat-card" [routerLink]="['/hub/workspace', company(), 'jobs']">
+        <a
+          class="stat-card"
+          [routerLink]="['/hub/workspace', company(), 'jobs']"
+          [queryParams]="{ work: 'schedule' }"
+        >
           <span class="stat-label">To schedule</span>
           <strong>{{ summary.schedule }}</strong>
           <span class="stat-action">Review scheduling <span aria-hidden="true">→</span></span>

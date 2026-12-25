@@ -27,12 +27,31 @@
       <a [routerLink]="['/hub/workspace', active.id, 'inventory']">Inventory</a>
     </nav>
     <section class="panel administration">
-      <h2>
+      @if (jobId()) {
+        <a
+          class="back-link"
+          [routerLink]="[]"
+          [queryParams]="{ job: null }"
+          queryParamsHandling="merge"
+        >
+          ← Back to
+          {{
+            work() === 'open'
+              ? 'open opportunities'
+              : work() === 'schedule'
+                ? 'jobs to schedule'
+                : 'all jobs'
+          }}
+        </a>
+      }
+      <h2 #jobHeading tabindex="-1">
         {{
           section() === 'clients'
             ? 'Client Book'
             : section() === 'jobs'
-              ? 'Opportunities and jobs'
+              ? jobId()
+                ? jobNotice() || 'Job details'
+                : 'Opportunities and jobs'
               : section() === 'runs'
                 ? 'Job runs'
                 : 'Crew roster'
@@ -72,7 +91,17 @@
           <button type="button" (click)="clearFilters()">Clear filters</button>
         </form>
       }
-      @if (section() === 'jobs') {
+      @if (section() === 'jobs' && !jobId()) {
+        <nav class="job-filters" aria-label="Filter jobs">
+          @for (filter of jobFilters; track filter.value) {
+            <a
+              [routerLink]="[]"
+              [queryParams]="{ work: filter.value || null }"
+              [attr.aria-current]="work() === filter.value ? 'page' : null"
+              >{{ filter.label }}</a
+            >
+          }
+        </nav>
         <details>
           <summary>Add warm lead</summary>
           <form #leadForm="ngForm" (ngSubmit)="createLead()" class="lead-form">
@@ -86,6 +115,9 @@
             <p>Provide at least one address, phone or email.</p>
             <label>Job type <input name="jobType" [(ngModel)]="lead.jobType" required /></label>
             <label>Job value <input name="jobValue" [(ngModel)]="lead.jobValue" required /></label>
+            @if (leadError()) {
+              <p role="alert">{{ leadError() }}</p>
+            }
             <button class="primary" type="submit" [disabled]="leadForm.invalid || saving()">
               Save lead
             </button>
@@ -235,7 +267,17 @@
       }
       @if (booking(); as selected) {
         <section class="panel administration" aria-label="Local booking">
-          <h3>{{ selected.state.calendar ? 'Move local booking' : 'Schedule locally' }}</h3>
+          <h3 #bookingHeading tabindex="-1">
+            {{ selected.state.calendar ? 'Move local booking' : 'Schedule locally' }}
+          </h3>
+          @if (bookingJob(selected.id); as job) {
+            <div class="job-summary">
+              <strong>{{ label(job) }}</strong>
+              @if (jobAddress(job); as address) {
+                <span>{{ address }}</span>
+              }
+            </div>
+          }
           <form #bookingEditor="ngForm" (ngSubmit)="saveBooking()" class="lead-form">
             <p>Times use this browser’s local time zone.</p>
             <label
@@ -256,10 +298,28 @@
         @if (section() === 'clients' && data.total !== undefined) {
           <p role="status">{{ data.total }} matching clients</p>
         }
-        <ul class="record-list">
+        <ul class="record-list" aria-label="Workspace records">
           @for (record of data.records; track $index) {
             <li class="item">
-              <span>{{ label(record) }}</span>
+              @if (section() === 'jobs') {
+                <div class="job-summary">
+                  <strong>{{ label(record) }}</strong>
+                  <span
+                    >{{ jobStatus(record) }}
+                    @if (jobAddress(record); as address) {
+                      · {{ address }}
+                    }
+                  </span>
+                  @if (bookedWindow(record); as slot) {
+                    <span
+                      >{{ slot.start | date: 'medium' }} – {{ slot.end | date: 'medium' }} (local
+                      time)</span
+                    >
+                  }
+                </div>
+              } @else {
+                <span>{{ label(record) }}</span>
+              }
               @if (section() === 'clients') {
                 <span
                   >{{ record['relationshipStatus'] }} · {{ record['openOpportunityCount'] }} open ·
@@ -307,17 +367,25 @@
               {{
                 section() === 'clients'
                   ? 'No matching clients. Try clearing filters.'
-                  : 'No records found.'
+                  : work() === 'open'
+                    ? 'No open opportunities.'
+                    : work() === 'schedule'
+                      ? 'No jobs waiting to be scheduled.'
+                      : 'No records found.'
               }}
             </li>
           }
         </ul>
-        <div class="account">
-          @if (data.nextCursor) {
-            <button type="button" (click)="nextPage()">Next page</button>
-          }
-          <button type="button" (click)="firstPage()">First page</button>
-        </div>
+        @if (!jobId() && (hasCursor() || data.nextCursor)) {
+          <div class="account">
+            @if (data.nextCursor) {
+              <button type="button" (click)="nextPage()">Next page</button>
+            }
+            @if (hasCursor()) {
+              <button type="button" (click)="firstPage()">First page</button>
+            }
+          </div>
+        }
       }
     </section>
   }
