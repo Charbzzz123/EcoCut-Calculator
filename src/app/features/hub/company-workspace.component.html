@@ -169,10 +169,22 @@
             {{ selectedClient.data.address }} · {{ selectedClient.data.phone }} ·
             {{ selectedClient.data.email }}
           </p>
-          <a [routerLink]="['/hub/workspace', company()?.id, 'relationships', selectedClient.id]"
+          <a
+            [routerLink]="[
+              '/hub/workspace',
+              $safeNavigationMigration(company()?.id),
+              'relationships',
+              selectedClient.id,
+            ]"
             >Customer relationships</a
           >
-          <a [routerLink]="['/hub/workspace', company()?.id, 'retention', selectedClient.id]"
+          <a
+            [routerLink]="[
+              '/hub/workspace',
+              $safeNavigationMigration(company()?.id),
+              'retention',
+              selectedClient.id,
+            ]"
             >Contact preferences and callback</a
           >
           <h4>Job history</h4>
@@ -182,7 +194,11 @@
                 {{ job.displayLabel }} · {{ job.salesStatus }} · {{ job.jobValue }}
                 @if (job.salesStatus === 'accepted') {
                   <a
-                    [routerLink]="['/hub/workspace', company()?.id, 'finance']"
+                    [routerLink]="[
+                      '/hub/workspace',
+                      $safeNavigationMigration(company()?.id),
+                      'finance',
+                    ]"
                     [queryParams]="{ job: job.entryId }"
                     >Contract and payments</a
                   >

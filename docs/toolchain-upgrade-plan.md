@@ -15,14 +15,20 @@ The merged baseline has 11 frontend audit findings (1 high, 10 moderate) and 19 
 
 ### SEC-3B phase 1
 
-CI and the root package manifest now pin Node 24.22.3 and npm 11.19.1. The frontend, server, staging-candidate and browser jobs use the same versions. Angular and server dependency upgrades remain separate follow-up changes. CI must pass clean installs and the server SQLite checks before this phase is complete.
+CI and the root package manifest now pin Node 24.22.3 and npm 11.19.1. The frontend, server, staging-candidate and browser jobs use the same versions. The CI run passed clean installs and server SQLite checks on Linux. Windows native SQLite passed a local smoke check. The Angular and server framework upgrades remain in separate changes.
 
 The candidates were resolved from copies of the merged manifests and lockfiles with Node 24.22.3 and npm 10.9.9 using lockfile-only installs, with engine checking enabled and lifecycle scripts disabled.
 
-| Candidate                                                                | Audit result       | Decision                                                          |
-| ------------------------------------------------------------------------ | ------------------ | ----------------------------------------------------------------- |
-| Angular 22 toolchain                                                     | 2 moderate, 0 high | First framework upgrade after Node CI alignment                   |
-| Nest CLI/schematics 12 with TypeScript 6 and updated ts-jest, on Nest 11 | 18 moderate, 1 low | Defer the CLI change as an audit fix. It leaves 19 findings total |
+### SEC-3B phase 2
+
+Angular, CLI and build packages now use 22.3.4, 22.3.2 and 22.3.2. Angular ESLint is 22.9.0 and TypeScript is 6.0.3. The official migrations ran. They preserved existing change-detection behavior by marking 12 existing components `Eager`. ESLint retains the OnPush recommendation for other components while these files await individual review. The migration also adjusted safe navigation expressions and enabled extended diagnostics for old redundant null checks.
+
+On Node 24.22.3 and npm 11.19.1, frontend lint, all 652 unit tests, production build, the hub rehearsal build, browser typecheck and all 10 hub browser journeys pass. The production bundle emits 570 kB initial raw size against the existing 500 kB warning budget, still below the 1 MB error budget. The full dependency audit has two moderate findings in `glob` and `minimatch`, zero high findings and zero production-only findings. A dry-run audit fix did not resolve them. The application migration introduces no database changes.
+
+| Candidate                                                                 | Audit result       | Decision                                                          |
+| ------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------- |
+| Angular 22.3.4, CLI/build 22.3.2, Angular ESLint 22.9.0, TypeScript 6.0.3 | 2 moderate, 0 high | Implemented in phase 2. Production-only audit reports zero.       |
+| Nest CLI/schematics 12 with TypeScript 6 and updated ts-jest, on Nest 11  | 18 moderate, 1 low | Defer the CLI change as an audit fix. It leaves 19 findings total |
 
 These results verify package resolution and what npm audit reported on that date. Application behavior and production builds still need verification on the implementation branches.
 

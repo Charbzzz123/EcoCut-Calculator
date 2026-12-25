@@ -1,4 +1,11 @@
-import { Component, input, effect, inject, ViewEncapsulation } from '@angular/core';
+import {
+  Component,
+  input,
+  effect,
+  inject,
+  ViewEncapsulation,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { HubCompany } from './hub-api.service';
@@ -8,6 +15,7 @@ import { HubCompany } from './hub-api.service';
   styleUrl: './workspace-brand.component.scss',
   encapsulation: ViewEncapsulation.None,
   imports: [RouterLink],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (company(); as active) {
       <a

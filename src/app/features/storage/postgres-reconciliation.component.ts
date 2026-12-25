@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, distinctUntilChanged, map, of, startWith, Subject, switchMap } from 'rxjs';
@@ -15,6 +15,7 @@ type ReportState =
   standalone: true,
   imports: [RouterLink],
   templateUrl: './postgres-reconciliation.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     main {
       width: min(100% - 2rem, 64rem);

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 import type { QuickAction, QuickActionCommand } from '../../home.models.js';
 
 @Component({
@@ -7,6 +7,7 @@ import type { QuickAction, QuickActionCommand } from '../../home.models.js';
   standalone: true,
   imports: [CommonModule],
   templateUrl: './quick-actions.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './quick-actions.component.scss',
 })
 export class QuickActionsComponent {

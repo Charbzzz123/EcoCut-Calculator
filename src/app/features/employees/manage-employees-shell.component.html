@@ -436,7 +436,10 @@
                         <input
                           class="field__input"
                           type="text"
-                          [value]="selectedHoursJobOption()?.scheduledStart | date: 'MMM d, y'"
+                          [value]="
+                            $safeNavigationMigration(selectedHoursJobOption()?.scheduledStart)
+                              | date: 'MMM d, y'
+                          "
                           readonly
                         />
                       </div>
@@ -1087,7 +1090,10 @@
                 <input
                   class="field__input"
                   type="text"
-                  [value]="selectedHoursJobOption()?.scheduledStart | date: 'MMM d, y'"
+                  [value]="
+                    $safeNavigationMigration(selectedHoursJobOption()?.scheduledStart)
+                      | date: 'MMM d, y'
+                  "
                   readonly
                 />
               </div>
