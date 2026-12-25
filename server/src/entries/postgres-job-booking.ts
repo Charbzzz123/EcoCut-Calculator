@@ -43,6 +43,7 @@ export function reschedulePostgresJobBooking(
   entryId: string,
   expectedRevision: string,
   booking: Pick<EntryCalendarDto, 'start' | 'end'>,
+  reviewedStart?: string,
 ) {
   const { companyId } = scope;
   return withOwnerCompanyTransaction(pool, scope, 'write', async (client) => {
@@ -78,17 +79,22 @@ export function reschedulePostgresJobBooking(
       );
     }
     await requireNoCrewWork(client, companyId, entryId);
+    const reviewed = reviewedStart === calendar.start;
+    if (reviewed)
+      await client.query("SELECT set_config('crm.reviewed_booking',$1,true)", [
+        entryId,
+      ]);
     const { rows } = await client.query<PostgresBookingState>(
       `UPDATE crm_entries.jobs SET calendar = calendar || $3::jsonb
        WHERE company_id = $1 AND opportunity_id = $2 AND calendar_revision = $4::bigint
-         AND (calendar->>'start')::timestamptz > statement_timestamp()
+         AND ($6::boolean OR (calendar->>'start')::timestamptz > statement_timestamp())
          AND $5::timestamptz > statement_timestamp()
        RETURNING calendar, calendar_revision::text AS revision`,
-      [companyId, entryId, booking, expectedRevision, booking.start],
+      [companyId, entryId, booking, expectedRevision, booking.start, reviewed],
     );
     if (!rows[0])
       throw new ConflictException(
-        'Only future bookings can move to a future time.',
+        'Review the original appointment and choose a future time.',
       );
     return rows[0];
   });

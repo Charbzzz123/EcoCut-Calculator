@@ -1,6 +1,12 @@
 <main class="company-space" [attr.data-company]="identity()?.slug">
   <app-workspace-brand [company]="identity()" section="Dashboard" />
   <header class="hub-header">
+    <a
+      class="primary"
+      [routerLink]="['/hub/workspace', company(), 'jobs']"
+      [queryParams]="{ work: 'next' }"
+      >Next up</a
+    >
     <a [routerLink]="['/hub/workspace', company(), 'clients']">Client Book</a>
     <a [routerLink]="['/hub/workspace', company(), 'follow-ups']">Follow-ups</a>
     <a [routerLink]="['/hub/workspace', company(), 'finance']">Finance</a>

@@ -10,6 +10,7 @@ export interface CreateStartNextJobAssignmentDto {
   startImmediately?: boolean;
   /** Company hub dispatch must still match the booking shown to the owner. */
   expectedBookingRevision?: string;
+  confirmEarlyStart?: boolean;
   jobEntryId?: string | null;
   continuityCategory?: EmployeeContinuityCategory | null;
   continuityReason?: string | null;

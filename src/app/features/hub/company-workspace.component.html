@@ -40,7 +40,9 @@
               ? 'open opportunities'
               : work() === 'schedule'
                 ? 'jobs to schedule'
-                : 'all jobs'
+                : work() === 'next'
+                  ? 'next up'
+                  : 'all jobs'
           }}
         </a>
       }
@@ -102,27 +104,62 @@
             >
           }
         </nav>
-        <details>
-          <summary>Add warm lead</summary>
-          <form #leadForm="ngForm" (ngSubmit)="createLead()" class="lead-form">
+        @if (isPlan()) {
+          <div class="plan-filters">
             <label
-              >First name <input name="firstName" [(ngModel)]="lead.firstName" required
+              >Client, service or address<input
+                type="search"
+                [disabled]="saving()"
+                [ngModel]="search()"
+                (ngModelChange)="filterPlan($event, dateFilter())"
             /></label>
-            <label>Last name <input name="lastName" [(ngModel)]="lead.lastName" required /></label>
-            <label>Address <input name="address" [(ngModel)]="lead.address" /></label>
-            <label>Phone <input name="phone" [(ngModel)]="lead.phone" /></label>
-            <label>Email <input name="email" type="email" [(ngModel)]="lead.email" /></label>
-            <p>Provide at least one address, phone or email.</p>
-            <label>Job type <input name="jobType" [(ngModel)]="lead.jobType" required /></label>
-            <label>Job value <input name="jobValue" [(ngModel)]="lead.jobValue" required /></label>
-            @if (leadError()) {
-              <p role="alert">{{ leadError() }}</p>
+            <label
+              >Booking date<input
+                type="date"
+                [disabled]="saving()"
+                [ngModel]="dateFilter()"
+                (ngModelChange)="filterPlan(search(), $event)"
+            /></label>
+            @if (search() || dateFilter()) {
+              <button type="button" [disabled]="saving()" (click)="filterPlan('', '')">
+                Clear filters
+              </button>
             }
-            <button class="primary" type="submit" [disabled]="leadForm.invalid || saving()">
-              Save lead
+            <button type="button" [disabled]="saving()" (click)="toggleMissed()">
+              {{ missed() ? 'Back to next up' : 'Missed (' + missedCount() + ')' }}
             </button>
-          </form>
-        </details>
+          </div>
+          <p role="status">
+            {{ missed() ? 'Missed appointments · newest first' : 'Next up · earliest first' }} ·
+            {{ clock().zone }}
+          </p>
+        } @else {
+          <details>
+            <summary>Add warm lead</summary>
+            <form #leadForm="ngForm" (ngSubmit)="createLead()" class="lead-form">
+              <label
+                >First name <input name="firstName" [(ngModel)]="lead.firstName" required
+              /></label>
+              <label
+                >Last name <input name="lastName" [(ngModel)]="lead.lastName" required
+              /></label>
+              <label>Address <input name="address" [(ngModel)]="lead.address" /></label>
+              <label>Phone <input name="phone" [(ngModel)]="lead.phone" /></label>
+              <label>Email <input name="email" type="email" [(ngModel)]="lead.email" /></label>
+              <p>Provide at least one address, phone or email.</p>
+              <label>Job type <input name="jobType" [(ngModel)]="lead.jobType" required /></label>
+              <label
+                >Job value <input name="jobValue" [(ngModel)]="lead.jobValue" required
+              /></label>
+              @if (leadError()) {
+                <p role="alert">{{ leadError() }}</p>
+              }
+              <button class="primary" type="submit" [disabled]="leadForm.invalid || saving()">
+                Save lead
+              </button>
+            </form>
+          </details>
+        }
       }
       @if (section() === 'crew') {
         <details>
@@ -151,38 +188,69 @@
           </form>
         </details>
       }
+      @if (started()) {
+        <p role="status">
+          Job started.
+          @if (!jobId()) {
+            <a [routerLink]="['/hub/workspace', active.id, 'runs']">View runs</a>
+          }
+        </p>
+      }
       @if (runDraft(); as draft) {
         <section class="panel administration" aria-label="Start job">
-          <h3>Start {{ draft.label }}</h3>
+          <h3 #crewHeading tabindex="-1">Start {{ draft.label }}</h3>
           @if (draft.address) {
             <p>{{ draft.address }}</p>
           }
-          <p>
-            Booked for {{ draft.start | date: 'medium' }} – {{ draft.end | date: 'medium' }}
-            (local time).
-          </p>
+          <p>Booked for {{ clock().range(draft) }} · {{ clock().zone }}</p>
           <p>Select the crew to clock in now. Starting leaves the booking unchanged.</p>
           @if (draft.movable) {
             <button type="button" [disabled]="saving()" (click)="openBooking(draft.id)">
               Move booking instead
             </button>
           }
-          @for (member of crewOptions(); track member.id) {
-            <label class="item"
-              ><input
-                type="checkbox"
-                [checked]="selectedCrew().has(member.id)"
-                (change)="selectCrew(member.id, $event)"
-              />
-              {{ member.name }}</label
-            >
-          } @empty {
-            <p>Loading crew or no active crew available.</p>
+          @if (!allowed(draft)) {
+            <p role="alert">
+              This booking is outside today's remaining work. Review the time before starting.
+            </p>
+          } @else if (loadingCrew()) {
+            <p role="status">Checking crew availability…</p>
+          } @else if (crewError()) {
+            <p role="alert">Crew unavailable. Close and reopen to retry.</p>
+          } @else {
+            <h4>Crew · {{ selectedCrew().size }} selected</h4>
+            @for (member of crewOptions(); track member.id) {
+              <label class="crew-choice"
+                ><input
+                  type="checkbox"
+                  [disabled]="!!member.reason || saving()"
+                  [checked]="selectedCrew().has(member.id)"
+                  (change)="selectCrew(member.id, $event)"
+                /><span
+                  >{{ member.name }}
+                  @if (member.reason) {
+                    <small>{{ member.reason }}</small>
+                  }
+                </span></label
+              >
+            } @empty {
+              <p>No active crew. Add a crew member in Crew first.</p>
+            }
+            @if (clock().phase(draft, now()) === 'Later today') {
+              <label class="crew-choice early"
+                ><input
+                  type="checkbox"
+                  aria-label="Confirm early start"
+                  [ngModel]="early()"
+                  (ngModelChange)="early.set($event)"
+                /><span>Clock in now, before the booked start time</span></label
+              >
+            }
           }
           <button
             class="primary"
             type="button"
-            [disabled]="!selectedCrew().size || saving()"
+            [disabled]="!ready() || saving()"
             (click)="startRun()"
           >
             Start job
@@ -279,7 +347,18 @@
             </div>
           }
           <form #bookingEditor="ngForm" (ngSubmit)="saveBooking()" class="lead-form">
-            <p>Times use this browser’s local time zone.</p>
+            <p>
+              Times in {{ clock().zone }}. Saving won’t clock anyone in.
+              @if (selected.state.calendar; as slot) {
+                <br />Current booking · {{ clock().range(slot) }}
+              }
+              @if (bookingHint()) {
+                <br />{{ bookingHint() }}
+              }
+            </p>
+            @if (bookingError()) {
+              <p role="alert">{{ bookingError() }}</p>
+            }
             <label
               >Start
               <input type="datetime-local" name="start" [(ngModel)]="bookingForm.start" required
@@ -299,7 +378,7 @@
           <p role="status">{{ data.total }} matching clients</p>
         }
         <ul class="record-list" aria-label="Workspace records">
-          @for (record of data.records; track $index) {
+          @for (record of records(); track $index) {
             <li class="item">
               @if (section() === 'jobs') {
                 <div class="job-summary">
@@ -311,9 +390,11 @@
                     }
                   </span>
                   @if (bookedWindow(record); as slot) {
-                    <span
-                      >{{ slot.start | date: 'medium' }} – {{ slot.end | date: 'medium' }} (local
-                      time)</span
+                    <span>
+                      @if (canStart(record)) {
+                        <b>{{ clock().phase(slot, now()) }}</b> ·
+                      }
+                      {{ clock().range(slot) }} · {{ clock().zone }}</span
                     >
                   }
                 </div>
@@ -335,9 +416,30 @@
                 >
               }
               @if (canStart(record)) {
-                <button type="button" [disabled]="saving()" (click)="openRun(record)">
-                  Assign crew
-                </button>
+                @if (bookedWindow(record); as slot) {
+                  @if (allowed(slot)) {
+                    <button
+                      class="primary"
+                      type="button"
+                      [disabled]="saving()"
+                      (click)="openRun(record)"
+                    >
+                      Assign crew
+                    </button>
+                  } @else if (canBook(record)) {
+                    <button
+                      type="button"
+                      [disabled]="saving()"
+                      (click)="openBooking(entryId(record), true)"
+                    >
+                      Move to today
+                    </button>
+                  } @else {
+                    <span>Reschedule in the linked calendar before starting.</span>
+                  }
+                }
+              } @else if (section() === 'jobs' && jobStatus(record) === 'In progress') {
+                <a [routerLink]="['/hub/workspace', active.id, 'runs']">View runs</a>
               }
               @if (canFinish(record)) {
                 <button type="button" [disabled]="saving()" (click)="openRunAction(record, 'end')">
@@ -371,7 +473,11 @@
                     ? 'No open opportunities.'
                     : work() === 'schedule'
                       ? 'No jobs waiting to be scheduled.'
-                      : 'No records found.'
+                      : isPlan()
+                        ? missed()
+                          ? 'No matching missed appointments.'
+                          : 'No matching upcoming bookings. Check To schedule for undated jobs.'
+                        : 'No records found.'
               }}
             </li>
           }

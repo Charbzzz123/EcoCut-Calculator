@@ -37,6 +37,10 @@ test('a retried lead opens the saved job and returns to the same page and filter
     if (pathname === base + '/new-job/calendar')
       return route.fulfill({ json: { calendar: null, revision: '0' } });
     if (pathname === base) {
+      if (searchParams.has('dispatch'))
+        return route.fulfill({
+          json: { records: [], timeZone: 'UTC', now: new Date().toISOString() },
+        });
       listQueries.push(searchParams.toString());
       const second = searchParams.has('after');
       return route.fulfill({

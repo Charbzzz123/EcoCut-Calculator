@@ -44,6 +44,7 @@ import {
 import { parseBookingRevision } from './dto/parse-booking-revision';
 import { parseLocalBookingChange } from './dto/parse-local-booking-change';
 import { listPostgresEntries, readPostgresEntry } from './postgres-entries';
+import { readDispatch } from './postgres-dispatch';
 
 @CompanyOwnerApi()
 @Controller('entries/postgres/companies/:companyId')
@@ -87,10 +88,28 @@ export class PostgresEntriesController {
     @Query('after') after: unknown,
     @Query('salesStatus') rawSalesStatus: unknown,
     @Query('toSchedule') toSchedule: unknown,
+    @Query('dispatch') dispatch: unknown,
   ) {
     const identity = await this.verifier.verifyAuthorization(authorization);
     if (!this.pool) throw new ServiceUnavailableException();
     const page = parsePageQuery(rawLimit, after);
+    if (dispatch !== undefined) {
+      if (
+        (dispatch !== '1' && dispatch !== 'clock') ||
+        [rawLimit, after, rawSalesStatus, toSchedule].some(
+          (v) => v !== undefined,
+        )
+      ) {
+        throw new BadRequestException(
+          'Choose a dispatch view without other filters.',
+        );
+      }
+      return readDispatch(
+        this.pool,
+        { ...identity, companyId },
+        dispatch === 'clock',
+      );
+    }
     const salesStatus = SALES_STATUSES.find(
       (status) => status === rawSalesStatus,
     );
@@ -290,13 +309,15 @@ export class PostgresEntriesController {
     if (!entryId || entryId.includes('\0')) {
       throw new BadRequestException('Invalid entry ID.');
     }
-    const { expectedRevision, booking } = parseLocalBookingChange(body);
+    const { expectedRevision, booking, reviewedStart } =
+      parseLocalBookingChange(body, true);
     return reschedulePostgresJobBooking(
       this.pool,
       { ...identity, companyId },
       entryId,
       expectedRevision,
       booking,
+      reviewedStart,
     );
   }
 

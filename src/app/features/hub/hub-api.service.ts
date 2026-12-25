@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { defer, from, map, switchMap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { HubAuthService } from './hub-auth.service';
+import type { Readiness } from './job-plan';
 
 export interface HubCompany {
   id: string;
@@ -133,6 +134,19 @@ export class HubApiService {
         '?includeBookingRevision=1',
     ).pipe(map((record): WorkspacePage => ({ records: [record], nextCursor: null })));
   }
+  dispatch(company: string, clockOnly = false) {
+    return this.get<WorkspacePage & { timeZone: string; now: string }>(
+      '/entries/postgres/companies/' +
+        encodeURIComponent(company) +
+        '?dispatch=' +
+        (clockOnly ? 'clock' : '1'),
+    );
+  }
+  readiness(company: string) {
+    return this.get<Readiness[]>(
+      '/employees/postgres/companies/' + encodeURIComponent(company) + '/readiness',
+    );
+  }
   createLead(company: string, form: Record<string, string>, key: string) {
     return this.post<{ id: string }>(
       '/entries/postgres/companies/' + encodeURIComponent(company),
@@ -169,7 +183,12 @@ export class HubApiService {
       switchMap((token) =>
         this.http.request(state.calendar ? 'PATCH' : 'PUT', environment.apiBaseUrl + path, {
           headers: new HttpHeaders({ Authorization: 'Bearer ' + token }),
-          body: { expectedRevision: state.revision, start, end },
+          body: {
+            expectedRevision: state.revision,
+            start,
+            end,
+            reviewedStart: state.calendar?.start,
+          },
         }),
       ),
     );
@@ -184,6 +203,7 @@ export class HubApiService {
       employeeIds: string[];
       jobEntryId: string;
       expectedBookingRevision: string;
+      confirmEarlyStart: boolean;
       startImmediately: true;
     },
   ) {
