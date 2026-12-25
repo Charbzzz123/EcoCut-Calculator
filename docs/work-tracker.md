@@ -2,9 +2,37 @@
 
 **Returning customer queue — local rehearsal complete.** CRM-12 covers restart, logical restore and mobile checks. BRAND-1 still waits for the stable hub and PROD-8.
 
-**Next — FIN-14 owner walkthrough.** Local automated desktop, mobile and recovery rehearsal passed. Charbel's desktop and mobile acceptance remains open before the final PROD-5 candidate. See the [walkthrough example](finance-and-equipment.md#owner-pilot-acceptance-example).
+**Current focus — connected workflow verification.** Run the local checks below using synthetic records. FIN-14 remains parked for Charbel's [desktop and mobile walkthrough](finance-and-equipment.md#owner-pilot-acceptance-example) before the final PROD-5 candidate.
 
 [Completed work and local evidence](history/0003-work-tracker-2026-12-16.md) · [Earlier PostgreSQL progress](history/0002-prod-4e-progress-2026-12-10.md) · [Roadmap](production-roadmap.md) · [Release checklist](release-checklist.md)
+
+## Connected workflow verification
+
+Use the [step-by-step cases and evidence rules](runbooks/connected-workflows.md). These are development checks feeding PROD-7B/C. Repeat affected journeys after changes and keep the full PROD-7D playthrough at the end.
+
+| ID | State | What to verify before closing |
+| --- | --- | --- |
+| QA-1 | In progress | Access requests, denied links, revocation, company switches with drafts and delayed responses. Verify form state and both companies' stored records. |
+| QA-2 | In progress | Lead → acceptance → schedule. Reconcile dashboard counts, Client Book, repeat jobs, duplicate contacts, referrals, household links and eligibility in Finance. |
+| JOB-FIND | Open from QA-2 | Save a lead beyond page one. Show a direct way back to that exact record after save or retry, including on mobile. Preserve filters and avoid duplicate creation. Verify both dashboard work counts can be traced to matching jobs. |
+| QA-3 | In progress | Test today, missed, undated and distant work, both move directions, conflicts, stale tabs and time zones. Record current gaps against JOB-PLAN. |
+| JOB-PLAN | Proposed after QA-3 | Reuse Jobs → Schedule or move. Rank eligible work across pages, show dates and consequences before start and recover missed bookings. See cases 3a–f before choosing the final UX. |
+| QA-4 | In progress | Trace new staff through Inventory, crew selection, conflicts, clock-out, actual hours and history. Keep approved pay integration under FIN-17. |
+| QA-5 | In progress | Follow one job through contract, receipts, bills, cash count, transfers, stock, equipment and corrections. Reconcile exact amounts and test duplicate saves. |
+| QA-6 | In progress | Check follow-ups, repeat bookings, restrictions, recurring tasks, customer reports, read-only Chats and provider failures with fakes. |
+| QA-7 | In progress | Record screen-level desktop, mobile and keyboard results, error recovery and restore comparisons. Retest fixes in adjacent workflows and refresh the route inventory. |
+
+### First local findings
+
+- QA-3f · An in-memory service check accepted a stale start after another editor moved a booking 30 days out. Cancelled, open and inactive-worker cases were rejected. The hub now supplies the displayed booking revision and the PostgreSQL transaction rejects changes before clock-in. Keep testing stale edits on the separate development board, which does not send that revision.
+
+- QA-1 through QA-5 · [Chromium with disposable PostgreSQL](../server/scripts/verify-hub-dispatch.cjs), synthetic owner. A warm lead raised Open by one. Acceptance shifted it to To schedule. Booking restored both counts. Client Book found the same ID as a lead then a customer. Robin appeared in Inventory and crew selection. Moved a local booking out 30 days on desktop and back at 390 px, with no hours before start. Started and finished, matched hours to history and verified CAD 450 still outstanding. Cash entry counts and the other company's job, worker, hour and contract counts stayed unchanged. The test follows pagination when needed. Both work cards currently lead to the unfiltered Jobs list.
+- QA-6 and QA-7 · The local PostgreSQL run also exercised scoped callback outcomes, reminders, retention metrics, CRM restart and logical restore. The dispatch run exposed incomplete report fixtures. Keep synthetic job IDs and forms consistent across suites. A restored full operating day and the remaining screen matrix still need separate evidence.
+
+- QA-1 · With two owner memberships, the picker could show the first company while the title and records belonged to the second. Bind selection to the active company as options render. Regression checks now compare the selected value after the new workspace loads.
+- QA-1 and QA-4 · In Chromium, switch EcoCut → EcoAir with a draft worker, selected crew or open clock-out dialog. The previous company's details remained on screen. Cleared these drafts on company or section change. All three [regression cases](../e2e-hub/workspace-drafts.spec.ts) passed with simulated responses. No cross-company database write was demonstrated.
+- QA-3 · A simulated rejected start refreshed the list and erased the warning. The warning now survives refresh. Assign crew shows the local appointment, address if available and a shortcut to move a local booking. Starting still clocks in now. JOB-PLAN remains open for ordering, explicit review of distant work and missed appointments.
+- QA-7 · Chromium, simulated EcoCut Jobs, one worker. Enter opened Assign crew and Space selected the worker. No horizontal overflow at 1440, 390 or 320 px. At 390×844, navigation took three rows and Start job fell below the fold. Retest the button hierarchy, keyboard focus and visibility with long lists. Inspect loading versus empty crew, similar labels in Runs and the development logo size warning.
 
 ## Production readiness — next work in order
 

@@ -72,8 +72,19 @@ async function verifyRetentionDashboard({
     if (ended) {
       const job = randomUUID();
       await admin.query(
-        "INSERT INTO crm_entries.opportunities(company_id,id,client_id,sales_status,created_at,status_changed_at,legacy_entry) VALUES($1,$2,$3,'accepted',now(),now(),'{}')",
-        [scope.companyId, job, id],
+        "INSERT INTO crm_entries.opportunities(company_id,id,client_id,sales_status,created_at,status_changed_at,legacy_entry) VALUES($1,$2,$3,'accepted',now(),now(),$4)",
+        [
+          scope.companyId,
+          job,
+          id,
+          {
+            id: job,
+            createdAt: new Date().toISOString(),
+            variant: 'warm-lead',
+            hedges: {},
+            form: { firstName: name, lastName: 'Synthetic', jobType: 'Trim' },
+          },
+        ],
       );
       await admin.query(
         'INSERT INTO crm_entries.jobs(company_id,opportunity_id,execution) VALUES($1,$2,$3)',

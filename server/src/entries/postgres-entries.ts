@@ -15,13 +15,14 @@ export interface EntryRow {
   status_changed_at: Date;
   accepted_at: Date | null;
   calendar: StoredEntry['calendar'] | null;
+  calendar_revision: string | null;
   execution: StoredEntry['execution'] | null;
 }
 
 export const entryProjection = `
   SELECT opportunity.id, opportunity.legacy_entry, opportunity.created_at,
          opportunity.sales_status, opportunity.status_changed_at,
-         opportunity.accepted_at, job.calendar, job.execution
+         opportunity.accepted_at, job.calendar, job.calendar_revision::text, job.execution
   FROM crm_entries.opportunities AS opportunity
   LEFT JOIN crm_entries.jobs AS job
     ON job.company_id = opportunity.company_id
@@ -59,7 +60,10 @@ export function listPostgresEntries(
        LIMIT $4`,
       [scope.companyId, page.after, page.salesStatus, page.limit + 1],
     );
-    const records = rows.slice(0, page.limit).map(toEntry);
+    const records = rows.slice(0, page.limit).map((row) => ({
+      ...toEntry(row),
+      calendarRevision: row.calendar ? row.calendar_revision : undefined,
+    }));
     return {
       records,
       nextCursor:

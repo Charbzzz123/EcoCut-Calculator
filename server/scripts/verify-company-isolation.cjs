@@ -406,6 +406,9 @@ async function verifyCompanyIsolation({
           .click();
         await expect(page.getByText('Isolation A')).toBeVisible();
         await expect(page.getByText('Isolation B')).toHaveCount(0);
+        await require('./verify-hub-dispatch.cjs').verifyHubDispatch(
+          page, admin, scope.companyId, otherCompanyId,
+        );
         assert.deepEqual(errors, []);
         await page.close();
       } finally {

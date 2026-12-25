@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { parseBookingRevision } from '../../entries/dto/parse-booking-revision';
 import type { EmployeeContinuityCategory } from '../employees.types';
 import type { CreateStartNextJobAssignmentDto } from './create-start-next-job-assignment.dto';
 
@@ -41,6 +42,7 @@ export function parseStartNextJobAssignment(
     scheduledEnd,
     employeeIds,
     startImmediately,
+    expectedBookingRevision,
     jobEntryId,
     continuityCategory,
     continuityReason,
@@ -53,6 +55,8 @@ export function parseStartNextJobAssignment(
     !Array.isArray(employeeIds) ||
     !employeeIds.every(isText) ||
     (startImmediately !== undefined && typeof startImmediately !== 'boolean') ||
+    (expectedBookingRevision !== undefined &&
+      (!startImmediately || !isText(jobEntryId) || !jobEntryId.trim())) ||
     !isOptionalText(jobEntryId) ||
     !isOptionalCategory(continuityCategory) ||
     !isOptionalText(continuityReason)
@@ -66,6 +70,10 @@ export function parseStartNextJobAssignment(
     scheduledEnd,
     employeeIds,
     startImmediately,
+    expectedBookingRevision:
+      expectedBookingRevision === undefined
+        ? undefined
+        : parseBookingRevision(expectedBookingRevision),
     jobEntryId,
     continuityCategory,
     continuityReason,

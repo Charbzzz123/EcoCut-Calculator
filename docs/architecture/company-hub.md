@@ -18,6 +18,12 @@ The API resolves issuer and subject from the access token. Database functions us
 
 ## Verification
 
+In Jobs, **Schedule or move** edits the local booking. **Assign crew** shows the address when present and the booked window in browser local time. **Move booking instead** opens the same editor for local bookings. Saving the move leaves the crew off the clock. Reopen Assign crew to start work. Start job clocks in immediately and keeps the appointment. Runs lists work history. Switching company or workspace section clears unsaved crew profiles, assignment selections and run actions.
+
+The Jobs list returns the current calendar revision for booked work. The hub sends that revision on Start job. The server checks it inside the company write transaction shared with booking edits. A changed or cancelled booking returns a conflict before any crew writes. Review the refreshed appointment and select crew again. Older callers and the separate development board can still submit without a revision.
+
+The [connected workflow checks](../runbooks/connected-workflows.md) describe the remaining dispatch gaps and test sequence. The [browser journey](../../server/scripts/verify-hub-dispatch.cjs) runs inside the company isolation rehearsal and follows the same job across scheduling, Finance and crew execution.
+
 Run `npm run test:hub:e2e` for the isolated browser rehearsal and `.\scripts\local-postgres.ps1 Test -RehearseRestore` for database and API checks. The browser fixture replaces identity only in the explicit `hub-rehearsal` build. Never deploy that build. The normal production build uses real MSAL and the server's Entra verifier.
 
 The rehearsal covers synthetic sign-in, company switching with a late response, access requests, approval, revocation, rate limits, client history, local booking and crew assignment and completion. Live Entra redirects, hosted TLS, actual company provisioning and provider integrations remain deployment checks. Final isolation testing stays under PROD-3E.

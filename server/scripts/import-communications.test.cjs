@@ -5430,7 +5430,7 @@ test(
             await admin.query(
               `INSERT INTO crm_entries.opportunities
                 (company_id, id, client_id, sales_status, created_at, status_changed_at, legacy_entry)
-               SELECT company_id, 'open-entry', client_id, 'open', created_at, status_changed_at, legacy_entry
+               SELECT company_id, 'open-entry', client_id, 'open', created_at, status_changed_at, legacy_entry || jsonb_build_object('id', 'open-entry')
                  FROM crm_entries.opportunities WHERE company_id = $1 AND id = 'job'`,
               [scope.companyId],
             );

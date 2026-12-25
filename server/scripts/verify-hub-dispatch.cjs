@@ -1,0 +1,326 @@
+const assert = require('node:assert/strict');
+const { expect } = require('@playwright/test');
+
+// Reuse the signed owner, loopback-only routing and restricted pool of the isolation rehearsal.
+async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
+  async function counts() {
+    const { rows } = await admin.query(
+      `SELECT
+        (SELECT count(*) FROM crm_entries.opportunities WHERE company_id=$2) AS other_jobs,
+        (SELECT count(*) FROM crm_crew.roster WHERE company_id=$2) AS other_crew,
+        (SELECT count(*) FROM crm_crew.hours WHERE company_id=$2) AS other_hours,
+        (SELECT count(*) FROM crm_finance.contracts WHERE company_id=$2) AS other_contracts,
+        (SELECT count(*) FROM crm_finance.cash_ledger WHERE company_id IN ($1,$2)) AS cash_entries`,
+      [companyId, otherCompanyId],
+    );
+    return rows[0];
+  }
+  const before = await counts();
+  const read = (path) =>
+    page.evaluate(async (url) => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Read failed with ' + response.status);
+      return response.json();
+    }, '/api/' + path);
+  const dashboard = 'dashboard/postgres/companies/' + companyId;
+  const baseline = await read(dashboard);
+  async function checkWorkload(clientId, open, schedule) {
+    const summary = await read(dashboard);
+    assert.equal(summary.open, baseline.open + open);
+    assert.equal(summary.schedule, baseline.schedule + schedule);
+    const filter = open ? 'relationship=lead&open=1' : 'relationship=customer';
+    const clients = await read(
+      'clients/postgres/companies/' +
+        companyId +
+        '?q=Mapleproof&' +
+        filter +
+        (schedule ? '&schedule=1' : ''),
+    );
+    assert.deepEqual(
+      clients.records.map((r) => r.clientId),
+      [clientId],
+    );
+  }
+  const link = (name) => page.getByRole('link', { name, exact: true });
+  const button = (name, root = page) =>
+    root.getByRole('button', { name, exact: true });
+  const field = (name) => page.getByLabel(name, { exact: true });
+  async function submit(name, suffix, method = 'POST') {
+    const pending = page.waitForResponse(
+      (r) =>
+        r.request().method() === method &&
+        new URL(r.url()).pathname.endsWith('/companies/' + companyId + suffix),
+    );
+    await button(name).click();
+    const response = await pending;
+    assert.ok(response.ok(), name + ' returned ' + response.status());
+  }
+  // Check committed identifiers independently of the browser's response cache.
+  async function savedRecord(query, ...params) {
+    const result = await admin.query(query, [companyId, ...params]);
+    assert.equal(result.rowCount, 1, 'Expected one saved record');
+    return result.rows[0];
+  }
+  await link('Workspace').click();
+  await link('crew').click();
+  await page.getByText('Add crew member').click();
+  await field('First name').fill('Robin');
+  await field('Last name').fill('Rehearsal');
+  await field('Phone').fill('(514) 555-0178');
+  await field('Role').fill('Crew');
+  await field('Hourly rate').fill('25');
+  await submit('Save crew member', '/roster');
+  const worker = await savedRecord(
+    `SELECT id FROM crm_crew.roster
+     WHERE company_id=$1 AND legacy_record->>'fullName'=$2`,
+    'Robin Rehearsal',
+  );
+  await link('Inventory').click();
+  await button('Add equipment').click();
+  await page.getByText('Advanced', { exact: true }).click();
+  await expect(
+    field('Assigned employee')
+      .locator('option')
+      .filter({ hasText: 'Robin Rehearsal' }),
+  ).toHaveAttribute('value', worker.id);
+
+  await link('Workspace').click();
+  await link('jobs').click();
+  await expect(button('First page')).toBeVisible();
+  await page.getByText('Add warm lead').click();
+  await field('First name').fill('Casey');
+  await field('Last name').fill('Mapleproof');
+  await field('Address').fill('12 Synthetic Lane');
+  await field('Phone').fill('(514) 555-0179');
+  await field('Job type').fill('Trim');
+  await field('Job value').fill('450');
+  function listResponse(section, first = true) {
+    const path =
+      section === 'jobs'
+        ? '/entries/postgres/companies/' + companyId
+        : '/employees/postgres/companies/' + companyId + '/history';
+    return page.waitForResponse((r) => {
+      const url = new URL(r.url());
+      return (
+        r.request().method() === 'GET' &&
+        url.pathname.endsWith(path) &&
+        url.searchParams.has('after') !== first
+      );
+    });
+  }
+  const refreshed = listResponse('jobs');
+  await submit('Save lead', '');
+  const job = await savedRecord(
+    `SELECT id, client_id AS "clientId" FROM crm_entries.opportunities
+     WHERE company_id=$1 AND legacy_entry->'form'->>'lastName'=$2`,
+    'Mapleproof',
+  );
+  const row = page.getByRole('listitem').filter({ hasText: 'Mapleproof' });
+  // The workspace pages by ID, so even a new lead can be on a later page.
+  async function findWork(response, section = 'jobs') {
+    const visited = new Set();
+    for (;;) {
+      const result = await response;
+      assert.equal(result.status(), 200);
+      // Chromium can release a prior response body during navigation. Follow
+      // the rendered list and its controls instead of inspecting that body.
+      await expect(button('First page')).toBeVisible();
+      if (await row.count()) break;
+      const cursor = new URL(result.url()).searchParams.get('after');
+      assert.ok(!visited.has(cursor), 'Repeated cursor');
+      visited.add(cursor);
+      await expect(button('Next page')).toBeVisible();
+      response = listResponse(section, false);
+      await button('Next page').click();
+    }
+    await expect(row).toHaveCount(1);
+  }
+  await findWork(refreshed);
+  await checkWorkload(job.clientId, 1, 0);
+  await expect(button('Assign crew', row)).toHaveCount(0);
+  await button('Accept opportunity', row).click();
+  await expect(button('Schedule or move', row)).toBeVisible();
+  await checkWorkload(job.clientId, 0, 1);
+  await expect(button('Assign crew', row)).toHaveCount(0);
+  const calendar = '/' + job.id + '/calendar';
+  const edit = button('Schedule or move', row);
+  const start = field('Start');
+  const end = field('End');
+  const [near, later] = await page.evaluate(() => {
+    const d = new Date(Date.now() + 2 * 3600000);
+    d.setMinutes(0, 0, 0);
+    // Avoid the repeated or skipped hour around a local clock change.
+    if (d.getHours() < 5) d.setHours(9);
+    if (d.getHours() > 21) {
+      d.setDate(d.getDate() + 1);
+      d.setHours(9);
+    }
+    const local = (time) =>
+      new Date(time.getTime() - time.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 16);
+    return [0, 30].map((offset) => {
+      const slot = new Date(d);
+      slot.setDate(slot.getDate() + offset);
+      return [local(slot), local(new Date(slot.getTime() + 3600000))];
+    });
+  });
+  for (const [i, slot] of [near, later, near].entries()) {
+    await edit.click();
+    if (i) await expect(start).toHaveValue((i === 1 ? near : later)[0]);
+    await start.fill(slot[0]);
+    await end.fill(slot[1]);
+    await submit('Save booking', calendar, i ? 'PATCH' : 'PUT');
+    await expect(
+      page.getByRole('region', { name: 'Local booking' }),
+    ).toHaveCount(0);
+    await expect(button('Assign crew', row)).toBeVisible();
+    await checkWorkload(job.clientId, 0, 0);
+    if (i === 1) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await button('Assign crew', row).click();
+      await field('Robin Rehearsal').check();
+      const panel = page.getByRole('region', { name: 'Start job' });
+      await expect(panel).toContainText('12 Synthetic Lane');
+      await button('Move booking instead', panel).click();
+      await expect(start).toHaveValue(later[0]);
+      await expect(button('Start job')).toHaveCount(0);
+      await button(
+        'Cancel',
+        page.getByRole('region', { name: 'Local booking' }),
+      ).click();
+    }
+  }
+  await row.getByRole('link', { name: 'Contract and payments' }).click();
+  const contract = page.getByRole('region', { name: 'Contract details' });
+  await expect(contract).toContainText('Mapleproof');
+  await field('Agreed amount (CAD)').fill('450');
+  await button('Confirm contract').click();
+  await expect(contract).toContainText('Outstanding');
+  const back = listResponse('jobs');
+  await link('Workspace jobs').click();
+  await findWork(back);
+  await expect(row.getByRole('link')).toHaveAttribute(
+    'href',
+    '/hub/workspace/' +
+      companyId +
+      '/finance?job=' +
+      encodeURIComponent(job.id),
+  );
+  await button('Assign crew', row).click();
+  await expect(button('Start job')).toBeDisabled();
+  await field('Robin Rehearsal').check();
+  await expect(field('Company')).toHaveValue(companyId);
+  await field('Company').selectOption(otherCompanyId);
+  await expect(link('jobs')).toHaveAttribute(
+    'href',
+    '/hub/workspace/' + otherCompanyId + '/jobs',
+  );
+  await expect(button('First page')).toBeVisible();
+  await expect(field('Company')).toHaveValue(otherCompanyId);
+  await expect(page.getByText(/Mapleproof|Robin Rehearsal/)).toHaveCount(0);
+  const reloaded = listResponse('jobs');
+  await field('Company').selectOption(companyId);
+  await findWork(reloaded);
+  await expect(field('Company')).toHaveValue(companyId);
+  await button('Assign crew', row).click();
+  await field('Robin Rehearsal').check();
+  // Simulate another editor without refreshing the dispatcher's open form.
+  const moveElsewhere = async (slot) => {
+    const path = '/api/entries/postgres/companies/' + companyId + calendar;
+    const status = await page.evaluate(
+      async ({ path, slot }) => {
+        const { revision } = await (await fetch(path)).json();
+        const response = await fetch(path, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            expectedRevision: revision,
+            start: new Date(slot[0]).toISOString(),
+            end: new Date(slot[1]).toISOString(),
+          }),
+        });
+        return response.status;
+      },
+      { path, slot },
+    );
+    assert.equal(status, 200);
+  };
+  await moveElsewhere(later);
+  const stale = page.waitForResponse((r) =>
+    r.url().endsWith('/assignments/start-next-job'),
+  );
+  await button('Start job').click();
+  assert.equal((await stale).status(), 409);
+  await expect(page.getByRole('alert')).toContainText(
+    'Review the latest booking',
+  );
+  await expect(button('Assign crew', row)).toBeVisible();
+  await moveElsewhere(near);
+  await link('runs').click();
+  await expect(link('runs')).toHaveAttribute('aria-current', 'page');
+  const fresh = listResponse('jobs');
+  await link('jobs').click();
+  await findWork(fresh);
+  await button('Assign crew', row).click();
+  await field('Robin Rehearsal').check();
+  const pendingHours = await admin.query(
+    'SELECT 1 FROM crm_crew.hours WHERE company_id=$1 AND (job_id=$2 OR employee_id=$3)',
+    [companyId, job.id, worker.id],
+  );
+  assert.equal(pendingHours.rowCount, 0);
+  assert.deepEqual(await counts(), before);
+  await submit('Start job', '/assignments/start-next-job');
+  await expect(button('Start job')).toHaveCount(0);
+  const history = await savedRecord(
+    'SELECT id, employee_id FROM crm_crew.history WHERE company_id=$1 AND job_id=$2',
+    job.id,
+  );
+  assert.equal(history.employee_id, worker.id);
+  const runs = listResponse('runs');
+  await link('runs').click();
+  await expect(link('runs')).toHaveAttribute('aria-current', 'page');
+  await findWork(runs, 'runs');
+  await button('Finish job', row).click();
+  await field('Note').fill('Synthetic finish');
+  await submit('Confirm', '/history/' + history.id + '/end');
+  await expect(button('Confirm')).toHaveCount(0);
+  const completed = listResponse('jobs');
+  await link('jobs').click();
+  await expect(link('jobs')).toHaveAttribute('aria-current', 'page');
+  await findWork(completed);
+  await expect(button('Assign crew', row)).toHaveCount(0);
+  await expect(edit).toHaveCount(0);
+  await row.getByRole('link').click();
+  await expect(
+    contract.locator('div').filter({ hasText: 'Outstanding' }),
+  ).toContainText('450.00');
+  const { rows } = await admin.query(
+    `
+    SELECT o.client_id, j.calendar_revision, j.execution->>'status' AS state,
+      h.id, h.employee_id, h.status, t.hours=h.hours_worked AS reconciled,
+      c.agreed_cents, x.id AS change
+    FROM crm_entries.opportunities o
+    JOIN crm_entries.jobs j ON (j.company_id,j.opportunity_id)=(o.company_id,o.id)
+    JOIN crm_crew.history h ON (h.company_id,h.job_id)=(o.company_id,o.id)
+    JOIN crm_crew.hours t ON (t.company_id,t.job_id,t.employee_id,t.history_id,t.id)=
+      (h.company_id,h.job_id,h.employee_id,h.id,h.linked_hours_id)
+    JOIN crm_finance.contracts c ON (c.company_id,c.job_id)=(o.company_id,o.id)
+    LEFT JOIN crm_finance.changes x ON (x.company_id,x.contract_id)=(c.company_id,c.id)
+    WHERE o.company_id=$1 AND o.id=$2`,
+    [companyId, job.id],
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].client_id, job.clientId);
+  assert.equal(Number(rows[0].calendar_revision), 5);
+  assert.equal(rows[0].state, 'completed');
+  assert.equal(rows[0].id, history.id);
+  assert.equal(rows[0].employee_id, worker.id);
+  assert.equal(rows[0].status, 'completed');
+  assert.equal(rows[0].reconciled, true);
+  assert.equal(Number(rows[0].agreed_cents), 45000);
+  assert.equal(rows[0].change, null);
+  await checkWorkload(job.clientId, 0, 0);
+  assert.deepEqual(await counts(), before);
+}
+module.exports = { verifyHubDispatch };

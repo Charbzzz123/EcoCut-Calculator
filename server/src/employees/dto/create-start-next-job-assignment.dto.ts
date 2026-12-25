@@ -8,6 +8,8 @@ export interface CreateStartNextJobAssignmentDto {
   employeeIds: string[];
   /** Starts and clocks in the selected crew immediately after validation. */
   startImmediately?: boolean;
+  /** Company hub dispatch must still match the booking shown to the owner. */
+  expectedBookingRevision?: string;
   jobEntryId?: string | null;
   continuityCategory?: EmployeeContinuityCategory | null;
   continuityReason?: string | null;
