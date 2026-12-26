@@ -139,5 +139,18 @@ async function verifyRetentionMetrics({
     independentBooked: 1,
   });
   assert.equal(report.returningRate, 0.5);
+
+  // A second returner changes both cohorts. A's extra visit still counts once.
+  const d = await client('D');
+  await job(d, 1980);
+  await job(d, 1981);
+  const expanded = (await get(base + query).expect(200)).body;
+  assert.deepEqual(expanded.counts, {
+    ...report.counts,
+    prior: 3,
+    current: 3,
+    returning: 2,
+  });
+  assert.equal(expanded.returningRate, 2 / 3);
 }
 module.exports = { verifyRetentionMetrics };

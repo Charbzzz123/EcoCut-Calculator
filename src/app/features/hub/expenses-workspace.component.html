@@ -23,6 +23,14 @@
     </section>
     <section class="panel">
       <h2>Enter a bill or paid expense</h2>
+      @if (linkedJob()) {
+        <p>Job · {{ linkedLabel() || 'Waiting for job details' }}</p>
+        <a
+          [routerLink]="['/hub/workspace', companyId(), 'finance']"
+          [queryParams]="{ job: linkedJob() }"
+          >Back to job finance</a
+        >
+      }
       <form (ngSubmit)="addBill()">
         <label
           >Category
@@ -76,15 +84,17 @@
         }
         <details (toggle)="loadLinks()">
           <summary>Advanced links and provider charges</summary>
-          <label
-            >Job
-            <select name="job" [(ngModel)]="form.jobId">
-              <option value="">No job</option>
-              @for (j of jobs(); track j.id) {
-                <option [value]="j.id">{{ j.label }}</option>
-              }
-            </select></label
-          >
+          @if (!linkedJob()) {
+            <label
+              >Job
+              <select name="job" [(ngModel)]="form.jobId">
+                <option value="">No job</option>
+                @for (j of jobs(); track j.id) {
+                  <option [value]="j.id">{{ j.label }}</option>
+                }
+              </select></label
+            >
+          }
           <label
             >Equipment
             <select name="asset" [(ngModel)]="form.assetId">
@@ -116,7 +126,9 @@
             <p>Enter the usage estimate separately from the actual invoice amount.</p>
           }
         </details>
-        <button [disabled]="busy()">Save bill or expense</button>
+        <button [disabled]="busy() || (!!linkedJob() && !linkedLabel())">
+          Save bill or expense
+        </button>
       </form>
     </section>
     <section class="panel">
@@ -151,6 +163,13 @@
                 @if (variance(b) !== null) {
                   <span>Actual minus estimate {{ dollars(variance(b) ?? 0) }}</span>
                 }
+              }
+              @if (b.jobId) {
+                <a
+                  [routerLink]="['/hub/workspace', companyId(), 'finance']"
+                  [queryParams]="{ job: b.jobId }"
+                  >View job finance</a
+                >
               }
               @if (b.assetId) {
                 <a [routerLink]="['/hub/workspace', companyId(), 'equipment', b.assetId]"

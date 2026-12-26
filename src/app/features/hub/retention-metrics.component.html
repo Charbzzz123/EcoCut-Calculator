@@ -35,9 +35,14 @@
       </p>
       <p>
         <strong>{{ percent(report.returningRate) }}</strong> · {{ report.counts.returning }} of
-        {{ report.counts.prior }} prior customers
+        {{ report.counts.prior }}
+        {{ report.counts.prior === 1 ? 'prior customer' : 'prior customers' }}
       </p>
-      <p>{{ report.counts.current }} unique customers completed work in the comparison period.</p>
+      <p>
+        {{ report.counts.current }}
+        {{ report.counts.current === 1 ? 'unique customer' : 'unique customers' }} completed work in
+        the comparison period.
+      </p>
     </section>
     <section>
       <h2>Callback progress</h2>
@@ -53,8 +58,14 @@
       <h2>Scheduled bookings</h2>
       <p>By current booking start date in the comparison period.</p>
       <ul>
-        <li>{{ report.counts.callbackBooked }} clients booked through callbacks</li>
-        <li>{{ report.counts.independentBooked }} clients booked independently</li>
+        <li>
+          {{ report.counts.callbackBooked }}
+          {{ report.counts.callbackBooked === 1 ? 'client' : 'clients' }} booked through callbacks
+        </li>
+        <li>
+          {{ report.counts.independentBooked }}
+          {{ report.counts.independentBooked === 1 ? 'client' : 'clients' }} booked independently
+        </li>
       </ul>
       <p>
         A client can appear in both booking groups for different jobs. Cancelled bookings are

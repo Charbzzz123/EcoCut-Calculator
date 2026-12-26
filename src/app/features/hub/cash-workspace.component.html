@@ -7,11 +7,117 @@
   <h1>Daily cash and accounts</h1>
   @if (error()) {
     <p role="alert">{{ error() }}</p>
+    @if (ready()) {
+      <button type="button" [disabled]="busy()" (click)="reload()">Reload</button>
+    }
   }
   @if (message()) {
     <p role="status">{{ message() }}</p>
   }
   @if (ready()) {
+    @if (linkedJob()) {
+      <a
+        [routerLink]="['/hub/workspace', companyId(), 'finance']"
+        [queryParams]="{ job: linkedJob() }"
+        >Back to job finance</a
+      >
+      <ng-container [ngTemplateOutlet]="payment" />
+    }
+    <ng-template #payment>
+      @if (data(); as d) {
+        <section class="panel">
+          <h2>Split customer payment</h2>
+          @if (linkedJob() && !splitJob() && !error()) {
+            @if (loadingJobs()) {
+              <p>Checking balance…</p>
+            } @else {
+              <p>This job has no outstanding balance or is unavailable.</p>
+            }
+          } @else if (!linkedJob() || splitJob()) {
+            <form (ngSubmit)="recordSplit()">
+              <label
+                >Contract
+                <select
+                  aria-label="Contract"
+                  [disabled]="!!linkedJob()"
+                  name="contract"
+                  [(ngModel)]="split.contractId"
+                  required
+                >
+                  <option value="">Choose</option>
+                  @for (j of jobs(); track j.jobId) {
+                    <option [value]="j.contractId">{{ j.label }}</option>
+                  }
+                </select></label
+              >
+              <label
+                >Payment date
+                <input type="date" name="splitDate" [(ngModel)]="split.effectiveOn" required
+              /></label>
+              @if (splitJob(); as job) {
+                <p>
+                  Outstanding {{ money(job.outstandingCents ?? 0) }} · Split total
+                  {{ money(total()) }}
+                </p>
+                @if (total() > (job.outstandingCents ?? 0)) {
+                  <p role="alert">The total exceeds the outstanding balance.</p>
+                }
+              }
+              @for (t of split.tenders; track $index) {
+                <fieldset>
+                  <legend>Tender {{ $index + 1 }}</legend>
+                  <label
+                    >Account
+                    <select [name]="'account' + $index" [(ngModel)]="t.accountId" required>
+                      <option value="">Choose</option>
+                      @for (a of d.accounts; track a.id) {
+                        <option [value]="a.id">{{ a.name }}</option>
+                      }
+                    </select></label
+                  >
+                  <label
+                    >Method
+                    <select [name]="'method' + $index" [(ngModel)]="t.method">
+                      <option value="cash">Cash</option>
+                      <option value="e-transfer">E-transfer</option>
+                      <option value="card">Card</option>
+                      <option value="cheque">Cheque</option>
+                      <option value="other">Other</option>
+                    </select></label
+                  >
+                  <label
+                    >CAD
+                    <input
+                      inputmode="decimal"
+                      [name]="'amount' + $index"
+                      [(ngModel)]="t.amount"
+                      required
+                  /></label>
+                  @if (split.tenders.length > 2) {
+                    <button type="button" (click)="split.tenders.splice($index, 1)">
+                      Remove tender {{ $index + 1 }}
+                    </button>
+                  }
+                </fieldset>
+              }
+              <button type="button" [disabled]="split.tenders.length >= 10" (click)="addTender()">
+                Add tender
+              </button>
+              <button
+                [disabled]="
+                  busy() ||
+                  loadingJobs() ||
+                  !splitJob() ||
+                  total() > (splitJob()?.outstandingCents ?? 0)
+                "
+              >
+                Record split payment
+              </button>
+            </form>
+          }
+        </section>
+      }
+    </ng-template>
     <section class="panel">
       <h2>Daily overview</h2>
       <form (ngSubmit)="reload()">
@@ -148,53 +254,9 @@
           }
         </ul>
       </section>
-      <section class="panel">
-        <h2>Split customer payment</h2>
-        <form (ngSubmit)="recordSplit()">
-          <label
-            >Contract
-            <select name="contract" [(ngModel)]="split.contractId" required>
-              <option value="">Choose</option>
-              @for (j of jobs(); track j.jobId) {
-                <option [value]="j.contractId">{{ j.label }}</option>
-              }
-            </select></label
-          >
-          <label
-            >Payment date
-            <input type="date" name="splitDate" [(ngModel)]="split.effectiveOn" required
-          /></label>
-          @for (t of split.tenders; track $index) {
-            <fieldset>
-              <legend>Tender {{ $index + 1 }}</legend>
-              <label
-                >Account
-                <select [name]="'account' + $index" [(ngModel)]="t.accountId" required>
-                  <option value="">Choose</option>
-                  @for (a of d.accounts; track a.id) {
-                    <option [value]="a.id">{{ a.name }}</option>
-                  }
-                </select></label
-              >
-              <label
-                >Method
-                <select [name]="'method' + $index" [(ngModel)]="t.method">
-                  <option value="cash">Cash</option>
-                  <option value="e-transfer">E-transfer</option>
-                  <option value="card">Card</option>
-                  <option value="cheque">Cheque</option>
-                  <option value="other">Other</option>
-                </select></label
-              >
-              <label
-                >CAD <input [name]="'amount' + $index" [(ngModel)]="t.amount" required
-              /></label>
-            </fieldset>
-          }
-          <button type="button" (click)="addTender()">Add tender</button>
-          <button [disabled]="busy()">Record split payment</button>
-        </form>
-      </section>
+      @if (!linkedJob()) {
+        <ng-container [ngTemplateOutlet]="payment" />
+      }
       <details>
         <summary>Movement history</summary>
         <ul>

@@ -1,3 +1,4 @@
+import { today } from './business-date';
 import { WorkspaceBrandComponent } from './workspace-brand.component';
 import type { HubCompany } from './hub-api.service';
 import {
@@ -72,14 +73,6 @@ interface CashPage {
 interface JobsPage {
   records: Job[];
   nextCursor: string | null;
-}
-function today() {
-  const d = new Date();
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0'),
-  ].join('-');
 }
 function money(value: string): number | null {
   if (!/^\d{1,13}(\.\d{1,2})?$/.test(value.trim())) return null;
@@ -290,6 +283,9 @@ export class FinanceWorkspaceComponent {
       this.message.set('Account saved.');
     });
   }
+  protected accountName(id: string) {
+    return this.accounts().find((a) => a.id === id)?.name || 'Unavailable account';
+  }
   protected openJob(id: string) {
     this.changeJob.next();
     this.request(
@@ -297,9 +293,27 @@ export class FinanceWorkspaceComponent {
         .get<Job>(this.base() + '/job?id=' + encodeURIComponent(id))
         .pipe(takeUntil(this.changeJob)),
       (job) => {
-        afterNextRender(() => this.contractHeading()?.nativeElement.focus(), {
-          injector: this.injector,
-        });
+        afterNextRender(
+          () => {
+            const heading = this.contractHeading()?.nativeElement;
+            heading?.focus({ preventScroll: true });
+            heading?.scrollIntoView({ block: 'start' });
+          },
+          {
+            injector: this.injector,
+          },
+        );
+        if (this.selected()?.jobId !== job.jobId) {
+          Object.assign(this.form, {
+            kind: 'payment',
+            amount: '',
+            accountId: '',
+            method: '',
+            targetId: '',
+            effectiveOn: today(),
+            note: '',
+          });
+        }
         this.selected.set(job);
         this.labor.set(null);
         this.api

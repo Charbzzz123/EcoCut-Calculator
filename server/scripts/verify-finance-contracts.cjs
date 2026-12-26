@@ -155,6 +155,77 @@ async function verifyFinanceContracts({
     )
   ).body;
   assert.equal(feb.totalCents, '45000');
+
+  // Separate contracts keep the original job available for the browser payment.
+  for (const kind of ['amend', 'cancel']) {
+    const copy = jobId + '-' + kind;
+    await admin.query(
+      `INSERT INTO crm_entries.opportunities(company_id,id,client_id,sales_status,created_at,status_changed_at,accepted_at,legacy_entry)
+       SELECT company_id,$3,client_id,sales_status,created_at,status_changed_at,accepted_at,
+        legacy_entry || jsonb_build_object('id',$3::text,'displayLabel',$3::text)
+       FROM crm_entries.opportunities WHERE company_id=$1 AND id=$2`,
+      [scope.companyId, jobId, copy],
+    );
+    await admin.query(
+      'INSERT INTO crm_entries.jobs(company_id,opportunity_id) VALUES($1,$2)',
+      [scope.companyId, copy],
+    );
+    const id = randomUUID();
+    await call('post', '/contracts')
+      .send({ ...create, id, jobId: copy })
+      .expect(201);
+    const url = '/contracts/' + id;
+    const post = (data) =>
+      call('post', url + '/changes').send({
+        id: randomUUID(),
+        effectiveOn: '2026-09-01',
+        ...data,
+      });
+    const deposit = randomUUID();
+    await post({ ...payment, id: deposit, effectiveOn: '2026-08-31' }).expect(
+      201,
+    );
+    await post({
+      kind,
+      note: 'Scope changed',
+      ...(kind === 'amend' ? { cents: 10000 } : {}),
+    }).expect(201);
+    const credit = kind === 'amend' ? 15000 : 25000;
+    const check = async (amount, length) => {
+      const { body } = await call('get', url).expect(200);
+      assert.equal(body.balance.creditDueCents, amount);
+      assert.equal(body.balance.outstandingCents, 0);
+      assert.equal(body.history.length, length);
+      assert.equal(body.history[1].note, 'Scope changed');
+      assert.equal(
+        body.balance.status,
+        kind === 'cancel' ? 'canceled' : 'active',
+      );
+    };
+    await check(credit, 2);
+    const race = await Promise.all(
+      [1, 2].map(() =>
+        post({
+          kind: 'refund',
+          accountId: account.id,
+          targetId: deposit,
+          cents: credit,
+        }),
+      ),
+    );
+    assert.deepEqual(race.map((r) => r.status).sort(), [201, 409]);
+    await check(0, 3);
+  }
+  for (const [date, total] of [
+    ['2026-08-31', '50000'],
+    ['2026-09-01', '-40000'],
+  ]) {
+    const activity = await call(
+      'get',
+      '/cash-activity?from=' + date + '&to=' + date,
+    ).expect(200);
+    assert.equal(activity.body.totalCents, total);
+  }
   await assert.rejects(
     withOwnerCompanyTransaction(pool, scope, 'write', (c) =>
       c.query('UPDATE crm_finance.changes SET note=note'),

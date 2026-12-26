@@ -4,14 +4,26 @@
     <a [routerLink]="['/hub/workspace', company(), 'inventory']">Inventory</a>
   </header>
   <h1>Stock movements</h1>
-  @if (error()) {
+  @if (error() && !current()) {
     <p role="alert">{{ error() }}</p>
-    <button type="button" (click)="reload()">Reload</button>
+    <button type="button" [disabled]="busy()" (click)="reload()">Reload</button>
   }
-  @if (message()) {
+  @if (message() && !current()) {
     <p role="status">{{ message() }}</p>
   }
   @if (data(); as register) {
+    @if (linkedJob()) {
+      <a
+        [routerLink]="['/hub/workspace', company(), 'finance']"
+        [queryParams]="{ job: linkedJob() }"
+        >Back to job finance</a
+      >
+      @if (jobLabel(linkedJob()); as label) {
+        <p>Using stock for {{ label }}</p>
+      } @else {
+        <p role="alert">This job is unavailable.</p>
+      }
+    }
     <section class="panel administration">
       <h2>Quantity stock</h2>
       <ul class="record-list">
@@ -26,7 +38,13 @@
             } @else {
               <span>Setup required</span>
             }
-            <button type="button" (click)="select(item.id)">Open stock</button>
+            <button
+              type="button"
+              [disabled]="busy() || (!!linkedJob() && !jobLabel(linkedJob()))"
+              (click)="select(item.id)"
+            >
+              Open stock
+            </button>
           </li>
         } @empty {
           <li>No quantity items. Add one in Inventory.</li>
@@ -35,7 +53,17 @@
     </section>
     @if (current(); as item) {
       <section class="panel administration">
-        <h2>{{ item.name }}</h2>
+        <h2 #itemHeading tabindex="-1">{{ item.name }}</h2>
+        @if (item.unit) {
+          <p>Available · {{ fmt(item.balance) }} {{ item.unit }}</p>
+        }
+        @if (message()) {
+          <p role="status">{{ message() }}</p>
+        }
+        @if (error()) {
+          <p role="alert">{{ error() }}</p>
+          <button type="button" [disabled]="busy()" (click)="reload()">Reload</button>
+        }
         <form class="lead-form" (ngSubmit)="submit()">
           @if (!item.unit) {
             <label
@@ -49,15 +77,24 @@
           } @else {
             <label
               >Movement
-              <select aria-label="Movement" name="kind" [(ngModel)]="form.kind">
+              <select
+                aria-label="Movement"
+                name="kind"
+                [(ngModel)]="form.kind"
+                (ngModelChange)="form.targetId = ''"
+              >
                 @if (!history().length) {
                   <option value="opening">Opening</option>
                 }
                 @if (history().length) {
-                  <option value="receipt">Receipt</option>
+                  @if (!linkedJob()) {
+                    <option value="receipt">Receipt</option>
+                  }
                   <option value="use">Use</option>
                   <option value="return">Return</option>
-                  <option value="adjustment">Adjustment</option>
+                  @if (!linkedJob()) {
+                    <option value="adjustment">Adjustment</option>
+                  }
                   <option value="reversal">Reverse a movement</option>
                 }
               </select>
@@ -83,24 +120,31 @@
             @if (form.kind === 'use') {
               <label
                 >Job
-                <select name="job" [(ngModel)]="form.jobId">
+                <select
+                  aria-label="Job"
+                  [disabled]="!!linkedJob() || !!form.repairId"
+                  name="job"
+                  [(ngModel)]="form.jobId"
+                >
                   <option value="">None</option>
                   @for (job of register.jobs; track job.id) {
-                    <option [value]="job.id">{{ job.id }}</option>
+                    <option [value]="job.id">{{ job.label }}</option>
                   }
                 </select></label
               >
-              <label
-                >Repair
-                <select name="repair" [(ngModel)]="form.repairId">
-                  <option value="">None</option>
-                  @for (repair of register.repairs; track repair.id) {
-                    <option [value]="repair.id">
-                      {{ repair.name }} · {{ repair.description }}
-                    </option>
-                  }
-                </select></label
-              >
+              @if (!linkedJob()) {
+                <label
+                  >Repair
+                  <select [disabled]="!!form.jobId" name="repair" [(ngModel)]="form.repairId">
+                    <option value="">None</option>
+                    @for (repair of register.repairs; track repair.id) {
+                      <option [value]="repair.id">
+                        {{ repair.name }} · {{ repair.description }}
+                      </option>
+                    }
+                  </select></label
+                >
+              }
             }
             @if (form.kind === 'receipt') {
               <label
@@ -117,13 +161,16 @@
               <label
                 >Original movement
                 <select name="target" required [(ngModel)]="form.targetId">
-                  <option value="">Select</option>
-                  @for (m of history(); track m.id) {
-                    @if (form.kind === 'reversal' ? m.kind !== 'reversal' : m.kind === 'use') {
-                      <option [value]="m.id">
-                        {{ m.effectiveOn }} · {{ m.kind }} · {{ fmt(m.delta) }} · {{ m.id }}
-                      </option>
-                    }
+                  <option value="">
+                    {{ targets().length ? 'Select' : 'No eligible movements' }}
+                  </option>
+                  @for (m of targets(); track m.id) {
+                    <option [value]="m.id">
+                      {{ m.effectiveOn }} · {{ m.kind }} · {{ fmt(m.delta) }} · {{ m.reason }}
+                      @if (m.jobId) {
+                        · {{ jobLabel(m.jobId) }}
+                      }
+                    </option>
                   }
                 </select></label
               >
@@ -142,7 +189,11 @@
               {{ item.unit }}
               <span>{{ m.reason }}</span>
               @if (m.jobId) {
-                <span>Job {{ m.jobId }}</span>
+                <a
+                  [routerLink]="['/hub/workspace', company(), 'finance']"
+                  [queryParams]="{ job: m.jobId }"
+                  >Job · {{ jobLabel(m.jobId) || 'View finance' }}</a
+                >
               }
               @if (m.repairId) {
                 <span>Repair {{ m.repairId }}</span>
@@ -151,7 +202,12 @@
                 <span>Expense {{ m.expenseId }}</span>
               }
               @if (m.targetId) {
-                <span>Original {{ m.targetId }}</span>
+                @if (movements().get(m.targetId); as original) {
+                  <span
+                    >Original {{ original.kind }} · {{ original.effectiveOn }} ·
+                    {{ original.reason }}</span
+                  >
+                }
               }
             </li>
           } @empty {

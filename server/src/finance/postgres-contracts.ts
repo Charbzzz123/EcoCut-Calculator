@@ -1,3 +1,4 @@
+import { jobLabelSql } from '../entries/postgres-job-label';
 import { assertCashOpen } from './cash-period';
 import {
   BadRequestException,
@@ -194,12 +195,12 @@ export function financeJobs(
   return withOwnerCompanyTransaction(pool, scope, 'read', async (c) => {
     const rows = (
       await c.query<JobRow>(
-        `SELECT o.id AS "jobId", coalesce(nullif(o.legacy_entry->>'displayLabel',''),o.id) AS label,
+        `SELECT o.id AS "jobId", ${jobLabelSql} AS label,
       o.accepted_at AS "acceptedAt",j.calendar, j.execution, f.id AS "contractId"
       FROM crm_entries.opportunities o JOIN crm_entries.jobs j ON (j.company_id,j.opportunity_id)=(o.company_id,o.id)
       LEFT JOIN crm_finance.contracts f ON (f.company_id,f.job_id)=(o.company_id,o.id)
       WHERE o.company_id=$1 AND o.sales_status='accepted' AND ($2::text IS NULL OR o.id>$2)
-      AND ($3='' OR coalesce(o.legacy_entry->>'displayLabel','') ILIKE '%' || $3 || '%')
+      AND ($3='' OR ${jobLabelSql} ILIKE '%' || $3 || '%')
       AND (NOT $4::boolean OR (f.id IS NOT NULL
         AND NOT EXISTS (SELECT FROM crm_finance.changes x WHERE (x.company_id,x.contract_id)=(f.company_id,f.id) AND x.kind='cancel')
         AND coalesce((SELECT x.cents FROM crm_finance.changes x WHERE (x.company_id,x.contract_id)=(f.company_id,f.id) AND x.kind='amend' ORDER BY x.position DESC LIMIT 1),f.agreed_cents) >
@@ -420,7 +421,7 @@ export function financeJob(pool: Pool, scope: CompanyScope, jobId: string) {
   return withOwnerCompanyTransaction(pool, scope, 'read', async (c) => {
     const row = (
       await c.query<JobRow>(
-        `SELECT o.id AS "jobId", coalesce(nullif(o.legacy_entry->>'displayLabel',''),o.id) AS label,
+        `SELECT o.id AS "jobId", ${jobLabelSql} AS label,
       o.accepted_at AS "acceptedAt",j.calendar,j.execution,f.id AS "contractId"
       FROM crm_entries.opportunities o JOIN crm_entries.jobs j ON (j.company_id,j.opportunity_id)=(o.company_id,o.id)
       LEFT JOIN crm_finance.contracts f ON (f.company_id,f.job_id)=(o.company_id,o.id)

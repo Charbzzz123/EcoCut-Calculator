@@ -1,0 +1,246 @@
+const assert = require('node:assert/strict');
+const { expect } = require('@playwright/test');
+
+// Continue on the completed dispatch job with the same owner and company.
+async function verifyJobFinance(page, read, companyId, jobId) {
+  const finance = 'finance/postgres/companies/' + companyId;
+  const inventory = 'inventory/postgres/companies/' + companyId;
+  const dashboard = 'dashboard/postgres/companies/' + companyId;
+  const job = await read(finance + '/job?id=' + encodeURIComponent(jobId));
+  const contract = page.getByRole('region', { name: 'Contract details' });
+  const field = (name) => page.getByLabel(name, { exact: true });
+  const link = (name) => page.getByRole('link', { name, exact: true });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const row = (hasText) => page.getByRole('listitem').filter({ hasText });
+  const save = async (name) => {
+    const pending = page.waitForResponse(
+      (r) =>
+        r.request().method() === 'POST' &&
+        r.url().includes('/companies/' + companyId + '/'),
+      { timeout: 8000 },
+    );
+    await button(name).click({ timeout: 7000 });
+    const response = await pending;
+    assert.ok(response.ok(), name + ' returned ' + response.status());
+    return response.request().postDataJSON();
+  };
+  async function balance(outstanding, changes) {
+    const current = await read(finance + '/contracts/' + job.contractId);
+    assert.equal(current.jobId, jobId);
+    assert.equal(current.balance.outstandingCents, outstanding);
+    assert.equal(current.history.length, changes);
+    await expect(
+      contract.locator('div').filter({ hasText: 'Outstanding' }),
+    ).toContainText((outstanding / 100).toFixed(2));
+  }
+  async function fits() {
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+      'Overflow at ' + page.url(),
+    );
+  }
+  await balance(45000, 0);
+  await page.getByText('Add account', { exact: true }).click();
+  for (const [kind, name] of [
+    ['cash', 'Job drawer'],
+    ['bank', 'Job bank'],
+  ]) {
+    await field('Account name').fill(name);
+    await field('Account type').selectOption(kind);
+    await save('Save account');
+    await expect(row(name + ' · ' + kind)).toBeVisible();
+  }
+  await link('Split payment').click();
+  const day = await field('Review date').inputValue();
+  async function cash(drawer, bank) {
+    const report = await read(finance + '/cash?on=' + day);
+    for (const [name, expected] of [
+      ['Job drawer', drawer],
+      ['Job bank', bank],
+    ]) {
+      assert.equal(
+        Number(report.accounts.find((a) => a.name === name).balanceCents),
+        expected,
+      );
+    }
+    return report.totals;
+  }
+  const initial = await cash(0, 0);
+  await expect(field('Contract')).toHaveValue(job.contractId);
+  await expect(field('Contract')).toBeDisabled();
+  await button('Add tender').click();
+  await button('Remove tender 3').click();
+  for (const [index, name, amount] of [
+    [1, 'Job drawer', '100'],
+    [2, 'Job bank', '350.01'],
+  ]) {
+    const group = page.getByRole('group', { name: 'Tender ' + index });
+    await group.locator('select').first().selectOption({ label: name });
+    await group.getByLabel('CAD').fill(amount);
+  }
+  await expect(button('Record split payment')).toBeDisabled();
+  await expect(page.getByRole('alert')).toContainText('exceeds');
+  await page
+    .getByRole('group', { name: 'Tender 2' })
+    .getByLabel('CAD')
+    .fill('50');
+  await fits();
+  const split = await save('Record split payment');
+  await expect(
+    page.getByText(/Outstanding .*300.00 · Split total/),
+  ).toBeVisible();
+  const replay = await page.evaluate(
+    async ({ finance, split }) =>
+      (
+        await fetch('/api/' + finance + '/cash/commands', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(split),
+        })
+      ).status,
+    { finance, split },
+  );
+  assert.equal(replay, 201);
+  await cash(10000, 5000);
+  await link('Back to job finance').click();
+  await balance(30000, 2);
+  await field('Action').selectOption('refund');
+  await field('Amount (CAD)').fill('25');
+  await field('Account').selectOption({ label: 'Job drawer' });
+  const original = field('Original entry').getByText(/Job drawer/);
+  await expect(original).toHaveCount(1);
+  await field('Original entry').selectOption(
+    await original.getAttribute('value'),
+  );
+  await field('Reason or note').fill('Returned deposit');
+  await save('Record change');
+  await balance(32500, 3);
+  await cash(7500, 5000);
+  await link('Add job bill').click();
+  await expect(page.getByText(/Job · .*Mapleproof/)).toBeVisible();
+  await field('Category name').fill('Job supplies');
+  await save('Add category');
+  await field('Category').selectOption({ label: 'Job supplies' });
+  await field('Supplier').fill('Mapleproof supplier');
+  await field('Description').fill('Mulch bags');
+  await field('Amount in CAD').fill('40');
+  await fits();
+  await save('Save bill or expense');
+  const bill = row('Mapleproof supplier');
+  await expect(bill).toContainText('Remaining $40.00');
+  await bill.getByRole('button', { name: 'Payments and history' }).click();
+  await field('Payment amount in CAD').fill('15');
+  await field('Account').selectOption({ label: 'Job bank' });
+  await save('Record payment');
+  await expect(bill).toContainText('Remaining $25.00');
+  const bills = (await read(finance + '/expenses')).bills.filter(
+    (b) => b.jobId === jobId,
+  );
+  assert.equal(bills.length, 1);
+  assert.equal(Number(bills[0].remainingCents), 2500);
+  await bill.getByRole('link', { name: 'View job finance' }).click();
+  await balance(32500, 3);
+  await link('Daily cash and accounts').click();
+  await page.locator('[name=from]').selectOption({ label: 'Job drawer' });
+  await page.locator('[name=to]').selectOption({ label: 'Job bank' });
+  await field('Amount in CAD').fill('20');
+  await field('Reason').fill('Bank drop');
+  await save('Record movement');
+  const totals = await cash(5500, 5500);
+  assert.equal(Number(totals.receipts) - Number(initial.receipts), 12500);
+  assert.equal(Number(totals.spending) - Number(initial.spending), 1500);
+  await page
+    .locator('[name=countAccount]')
+    .selectOption({ label: 'Job drawer' });
+  await field('Counted CAD').fill('50');
+  await field('Variance explanation').fill('Short by five');
+  await save('Save count and adjustment');
+  await page.reload();
+  await expect(
+    row(/Job drawer .*Expected .*55.00 .*Counted .*50.00/),
+  ).toBeVisible();
+  assert.deepEqual(await cash(5000, 5500), totals);
+  await link('Finance').click();
+  await link('Inventory').click();
+  await button('Add equipment').click();
+  await field('Name').fill('Maple mulch');
+  await field('Tracking').selectOption('quantity');
+  await save('Save equipment');
+  await expect(row('Maple mulch')).toBeVisible();
+  const low = (await read(dashboard)).lowStock;
+  await link('Stock movements').click();
+  const item = row('Maple mulch');
+  await item.getByRole('button', { name: 'Open stock' }).click();
+  await field('Unit').fill('bags');
+  await field('Low stock level').fill('3');
+  await save('Set up stock');
+  async function movement(quantity, reason) {
+    await field('Quantity (bags)').fill(quantity);
+    await field('Reason').fill(reason);
+    await save('Save movement');
+  }
+  async function stock(expected, delta) {
+    await expect(item).toContainText(expected + ' bags');
+    assert.equal((await read(dashboard)).lowStock, low + delta);
+    const register = await read(inventory + '/stock');
+    const product = register.items.find((i) => i.name === 'Maple mulch');
+    assert.equal(Number(product.balance), 1000 * expected);
+    return register.movements.filter((m) => m.itemId === product.id);
+  }
+  await movement('5', 'Opening count');
+  await stock(5, 0);
+  await link('Inventory').click();
+  await link('Finance').click();
+  await field('Find a job across seasons').fill('Mapleproof');
+  await button('Search').click();
+  await button(job.label).click();
+  await balance(32500, 3);
+  await link('Use job stock').click();
+  await item.getByRole('button', { name: 'Open stock' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Maple mulch', exact: true }),
+  ).toBeFocused();
+  await expect(field('Date')).toHaveValue(day);
+  await expect(field('Job')).toHaveValue(jobId);
+  await expect(field('Job')).toBeDisabled();
+  await expect(field('Movement')).toHaveValue('use');
+  await fits();
+  // Fail only the refresh after PostgreSQL acknowledges the issue.
+  await page.route(
+    '**/api/' + inventory + '/stock',
+    (route) => route.fulfill({ status: 503, body: 'Unavailable' }),
+    { times: 1 },
+  );
+  await movement('3', 'Mulch for beds');
+  await expect(page.getByRole('alert')).toContainText('Saved, but balances');
+  await expect(button('Save movement')).toHaveCount(0);
+  await button('Reload').click();
+  const issued = await stock(2, 1);
+  assert.deepEqual(
+    issued.map((m) => m.jobId),
+    [null, jobId],
+  );
+  await expect(item).toContainText('Low stock');
+  await field('Movement').selectOption('return');
+  const target = page.locator('[name=target]');
+  await expect(target).toContainText('Mapleproof');
+  await target.selectOption(issued[1].id);
+  await movement('2', 'Unopened bags');
+  const returned = await stock(4, 0);
+  await expect(row('Unopened bags')).toContainText(
+    'Original use · ' + day + ' · Mulch for beds',
+  );
+  assert.equal(returned[2].jobId, jobId);
+  assert.equal(returned[2].targetId, issued[1].id);
+  await expect(item).not.toContainText('Low stock');
+  await field('Movement').selectOption('reversal');
+  await expect(target).not.toContainText('Mulch for beds');
+  await expect(target).toContainText('Unopened bags');
+  await link('Back to job finance').click();
+  await balance(32500, 3);
+  await fits();
+}
+module.exports = { verifyJobFinance };

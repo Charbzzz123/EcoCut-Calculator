@@ -158,3 +158,74 @@ test('finance follows the authorized workspace on desktop and mobile', async ({ 
       });
   }
 });
+
+test('stale job links never default to another job or an unlinked bill', async ({ page }) => {
+  const writes: string[] = [];
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() !== 'GET') writes.push(path);
+    if (path === '/api/hub/companies')
+      return route.fulfill({
+        json: {
+          canManage: false,
+          companies: [
+            { id: company, slug: 'ecocut', name: 'EcoCut', role: 'owner', pending: false },
+          ],
+        },
+      });
+    if (path.endsWith('/jobs'))
+      return route.fulfill({
+        json: {
+          records: [
+            {
+              jobId: 'different',
+              contractId: 'other',
+              label: 'Another contract',
+              outstandingCents: 10000,
+            },
+          ],
+          nextCursor: null,
+        },
+      });
+    if (path.endsWith('/cash'))
+      return route.fulfill({
+        json: {
+          accounts: [],
+          counts: [],
+          movements: [],
+          activity: [],
+          totals: { receipts: '0', spending: '0', proceeds: '0' },
+        },
+      });
+    if (path.endsWith('/expenses')) return route.fulfill({ json: { categories: [], bills: [] } });
+    if (path.endsWith('/accounts')) return route.fulfill({ json: [] });
+    if (path.endsWith('/stock'))
+      return route.fulfill({
+        json: {
+          jobs: [{ id: 'different', label: 'Another job' }],
+          items: [
+            { id: 'one', tag: 'M', name: 'Mulch', unit: 'bags', balance: '5000', minimum: '3000' },
+          ],
+          movements: [],
+          repairs: [],
+          expenses: [],
+        },
+      });
+    return route.fulfill({ status: 404 });
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  const open = (area: string) =>
+    page.goto('/hub/workspace/' + company + '/' + area + '?job=missing');
+  await open('cash');
+  await expect(page.getByText(/no outstanding balance or is unavailable/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Record split payment' })).toHaveCount(0);
+  await open('expenses');
+  await expect(page.getByRole('alert')).toContainText('job is unavailable');
+  await expect(page.getByRole('button', { name: 'Save bill or expense' })).toBeDisabled();
+  await open('stock');
+  await expect(page.getByRole('alert')).toContainText('job is unavailable');
+  await expect(page.getByRole('button', { name: 'Open stock' })).toBeDisabled();
+  expect(writes).toEqual([]);
+});
