@@ -94,6 +94,8 @@ test('owners correct referrals and household links without merging contacts', as
   await page.getByRole('link', { name: 'Open workspace' }).click();
   await page.getByRole('button', { name: 'View history' }).first().click();
   await page.getByRole('link', { name: 'Customer relationships' }).click();
+  await expect(page).toHaveTitle('EcoCut | Customer relationships');
+  await expect(page.locator('main')).toHaveAttribute('data-company', 'ecocut');
   const confirm = async () =>
     page
       .getByRole('dialog', { name: 'Change customer relationship?' })

@@ -10,7 +10,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { EMPTY, catchError, firstValueFrom, from, switchMap } from 'rxjs';
-import { HubApiService } from './hub-api.service';
+import { WorkspaceBrandComponent } from './workspace-brand.component';
+import { type HubCompany, HubApiService } from './hub-api.service';
 import { HubAuthService } from './hub-auth.service';
 
 interface FollowUp {
@@ -54,7 +55,7 @@ function localToday() {
 @Component({
   selector: 'app-follow-ups',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [WorkspaceBrandComponent, FormsModule, RouterLink],
   templateUrl: './follow-ups.component.html',
   styleUrl: './follow-ups.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -65,7 +66,7 @@ export class FollowUpsComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly destroy = inject(DestroyRef);
   protected readonly company = signal('');
-  protected readonly name = signal('');
+  protected readonly identity = signal<HubCompany | null>(null);
   protected readonly records = signal<FollowUp[]>([]);
   protected readonly cursor = signal<string | null>(null);
   protected readonly loading = signal(true);
@@ -103,7 +104,7 @@ export class FollowUpsComponent {
           const company = params.get('companyId') || '';
           this.generation++;
           this.company.set(company);
-          this.name.set('');
+          this.identity.set(null);
           this.records.set([]);
           this.cursor.set(null);
           this.selected.set(null);
@@ -121,7 +122,7 @@ export class FollowUpsComponent {
                 this.loading.set(false);
                 return EMPTY;
               }
-              this.name.set(match.name);
+              this.identity.set(match);
               return this.api.get<Page>(this.path(company));
             }),
             catchError(() => {
