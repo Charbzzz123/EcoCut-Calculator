@@ -1,22 +1,25 @@
-<main class="retention">
-  <header>
+<main class="retention company-space" [attr.data-company]="identity()?.slug">
+  <app-workspace-brand [company]="identity()" section="Seasonal callbacks" />
+  <header class="hub-header">
     <a [routerLink]="['/hub/workspace', company(), 'retention']">Reminders</a>
     <h1>Seasonal callbacks</h1>
   </header>
   @if (error()) {
-    <p role="alert">{{ error() }}</p>
-    <button (click)="refresh()">Refresh</button>
+    <p #alertMessage role="alert" tabindex="-1">{{ error() }}</p>
+    <button [disabled]="busy()" (click)="refresh()">Refresh</button>
   }
   @if (busy()) {
     <p role="status">Loading…</p>
   }
   @if (detail(); as round) {
-    <button (click)="back()">All rounds</button>
+    <button [disabled]="busy()" (click)="back()">All rounds</button>
     <section>
       <h2>{{ round.name }}</h2>
       @if (selected(); as member) {
-        <h3>{{ member.name }}</h3>
-        <p>Last completion in period {{ member.completed }}</p>
+        <h3 #cardTitle tabindex="-1">{{ member.name }}</h3>
+        <p>
+          Last visit in period <time>{{ member.completed }}</time>
+        </p>
         <a [routerLink]="['/hub/workspace', company(), 'retention', member.client_id]"
           >Contact preferences</a
         >
@@ -28,7 +31,8 @@
                 name="service"
                 [(ngModel)]="workService"
                 [readonly]="!!round.service"
-                (ngModelChange)="workMatches.set(null)"
+                [disabled]="busy()"
+                (ngModelChange)="resetMatches()"
                 maxlength="100"
                 required
               />
@@ -39,10 +43,19 @@
             @if (workMatches(); as matches) {
               <label
                 >Opportunity
-                <select name="workId" [(ngModel)]="workId">
+                <select
+                  name="workId"
+                  [disabled]="busy()"
+                  aria-label="Opportunity"
+                  [(ngModel)]="workId"
+                  (ngModelChange)="resetBooking()"
+                >
+                  @if (matches.length > 1) {
+                    <option value="">Choose matching work</option>
+                  }
                   @for (match of matches; track match.id) {
                     <option [value]="match.id">
-                      {{ match.id }} · {{ match.calendar ? 'Booked' : match.status }}
+                      {{ describe(match) }}
                     </option>
                   }
                   @if (!matches.length) {
@@ -52,19 +65,57 @@
               </label>
               @if (!matches.length) {
                 <label
-                  >Job value <input name="value" [(ngModel)]="jobValue" required maxlength="100"
+                  >Job value
+                  <input
+                    name="value"
+                    [(ngModel)]="jobValue"
+                    (ngModelChange)="workConfirmed.reset()"
+                    required
+                    maxlength="100"
                 /></label>
               }
-              @if (!matches[0]?.calendar) {
-                <label><input type="checkbox" name="book" [(ngModel)]="bookNow" /> Book now</label>
+              @if (match(); as current) {
+                <p>{{ describe(current) }}</p>
+                <a
+                  [routerLink]="['/hub/workspace', company(), 'jobs']"
+                  [queryParams]="{ job: current.id }"
+                  >Review in Jobs</a
+                >
+                @if (current.calendar) {
+                  <p>Link this booking without changing its date or creating another job.</p>
+                } @else if (!canBook()) {
+                  <p>Review this job in Jobs before rescheduling.</p>
+                }
+              }
+              @if (canBook()) {
+                <label
+                  ><input
+                    type="checkbox"
+                    name="book"
+                    [(ngModel)]="bookNow"
+                    (ngModelChange)="workConfirmed.reset()"
+                  />
+                  Book now</label
+                >
               }
               @if (bookNow) {
                 <label
                   >Start
-                  <input type="datetime-local" name="start" [(ngModel)]="bookingStart" required
+                  <input
+                    type="datetime-local"
+                    name="start"
+                    [(ngModel)]="bookingStart"
+                    (ngModelChange)="workConfirmed.reset()"
+                    required
                 /></label>
                 <label
-                  >End <input type="datetime-local" name="end" [(ngModel)]="bookingEnd" required
+                  >End
+                  <input
+                    type="datetime-local"
+                    name="end"
+                    [(ngModel)]="bookingEnd"
+                    (ngModelChange)="workConfirmed.reset()"
+                    required
                 /></label>
               }
               <label
@@ -72,15 +123,33 @@
                 <textarea name="workNote" [(ngModel)]="note" maxlength="1000" required></textarea>
               </label>
               <label
-                ><input type="checkbox" name="confirmWork" [(ngModel)]="workConfirmed" required />
+                ><input type="checkbox" name="confirmWork" [formControl]="workConfirmed" required />
                 Confirm work and outcome</label
               >
-              <button [disabled]="busy()">Confirm</button>
+              <button
+                [disabled]="
+                  busy() ||
+                  !workConfirmed.value ||
+                  !note.trim() ||
+                  (matches.length > 0 && !match()) ||
+                  (!matches.length && !jobValue.trim())
+                "
+              >
+                Confirm
+              </button>
             }
-            <button type="button" (click)="choose(member)">Cancel</button>
+            <button
+              type="button"
+              [disabled]="busy()"
+              (click)="choose(member.reason === 'eligible' ? member : nextCard())"
+            >
+              Cancel
+            </button>
           </form>
         } @else {
-          <button type="button" (click)="prepareWork(member)">Link opportunity or book</button>
+          <button type="button" [disabled]="busy()" (click)="prepareWork(member)">
+            Link opportunity or book
+          </button>
           <form (ngSubmit)="save()">
             <label
               >Outcome
@@ -113,7 +182,11 @@
           </form>
         }
       } @else {
-        <p>No eligible unhandled cards remain.</p>
+        @if (needsReview()) {
+          <p>Existing work needs review. Choose a job from the cards below.</p>
+        } @else {
+          <p>No eligible unhandled cards remain.</p>
+        }
       }
       <details>
         <summary>Cards and recorded outcomes</summary>
@@ -121,10 +194,24 @@
           <article>
             {{ m.name }} · {{ m.outcome || m.reason }}
             @if (m.work; as work) {
-              <p>Opportunity {{ work.opportunityId }} · {{ work.state }}</p>
+              <a
+                [routerLink]="['/hub/workspace', company(), 'jobs']"
+                [queryParams]="{ job: work.opportunityId }"
+                >View job · {{ work.state }}</a
+              >
             }
-            @if (!m.work && (m.reason === 'existing work' || m.outcome === 'interested')) {
-              <button (click)="prepareWork(m)">Review matching work</button>
+            @if (m.reason === 'restricted' || m.reason === 'review') {
+              <p>Outreach on hold · {{ m.reason }}</p>
+              <a [routerLink]="['/hub/workspace', company(), 'retention', m.client_id]"
+                >Review contact preferences</a
+              >
+            } @else if (m.reason === 'callback pending') {
+              <a [routerLink]="['/hub/workspace', company(), 'retention', m.client_id]"
+                >Review callback {{ m.nextOn }}</a
+              >
+            }
+            @if (canReview(m) && !(preparingWork && selected() === m)) {
+              <button [disabled]="busy()" (click)="prepareWork(m)">Review matching work</button>
             }
             @if (m.history.length) {
               <details>
@@ -138,7 +225,7 @@
               </details>
             }
             @if (m.reason === 'eligible') {
-              <button (click)="choose(m, !!m.outcome)">Open or correct</button>
+              <button [disabled]="busy()" (click)="choose(m, !!m.outcome)">Open or correct</button>
             }
           </article>
         }
@@ -188,7 +275,8 @@
       <h2>Saved rounds</h2>
       @for (r of rounds(); track r.id) {
         <article>
-          <button (click)="open(r.id)">{{ r.name }}</button> · {{ r.total }} selected
+          <button [disabled]="busy()" (click)="open(r.id)">{{ r.name }}</button> ·
+          {{ r.total }} selected
         </article>
       } @empty {
         <p>No rounds yet.</p>

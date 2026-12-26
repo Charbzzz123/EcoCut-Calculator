@@ -1,3 +1,4 @@
+import { callbackPhoneReviewSql } from './callback-phone';
 import {
   BadRequestException,
   ConflictException,
@@ -52,8 +53,7 @@ async function member(
       outcome: string | null;
     }>(
       `SELECT r.name,r.service,r.from_on::text,r.to_on::text,c.contact,p.preferences,
-    EXISTS(SELECT 1 FROM crm_entries.clients other WHERE other.company_id=c.company_id AND other.id<>c.id
-      AND regexp_replace(coalesce(other.contact->>'phone',''),'[^0-9]','','g')=regexp_replace(coalesce(c.contact->>'phone',''),'[^0-9]','','g')) AS shared,
+    ${callbackPhoneReviewSql} AS shared,
     coalesce(e.revision,0) AS revision,e.outcome
     FROM crm_entries.callback_members m JOIN crm_entries.callback_rounds r ON (r.company_id,r.id)=(m.company_id,m.round_id)
     JOIN crm_entries.clients c ON (c.company_id,c.id)=(m.company_id,m.client_id)
@@ -76,11 +76,13 @@ async function matches(
     await db.query<{
       id: string;
       status: string;
+      address: string;
+      createdAt: string;
       calendar: { start: string; end: string } | null;
       revision: string;
       execution: string | null;
     }>(
-      `SELECT o.id,o.sales_status AS status,j.calendar,j.calendar_revision::text AS revision,j.execution->>'status' AS execution
+      `SELECT o.id,o.sales_status AS status,o.created_at AS "createdAt",o.legacy_entry#>>'{form,address}' AS address,j.calendar,j.calendar_revision::text AS revision,j.execution->>'status' AS execution
       FROM crm_entries.opportunities o LEFT JOIN crm_entries.jobs j ON (j.company_id,j.opportunity_id)=(o.company_id,o.id)
       WHERE o.company_id=$1 AND o.client_id=$2 AND lower(trim(o.legacy_entry->'form'->>'jobType'))=lower(trim($3))
       AND (o.sales_status='open' OR (o.sales_status='accepted' AND j.execution->>'status' IS DISTINCT FROM 'completed')) ORDER BY o.created_at DESC`,
@@ -129,6 +131,7 @@ export function convertCallbackWork(
           'revision',
           'service',
           'opportunityId',
+          'expectedBookingRevision',
           'jobValue',
           'booking',
           'note',
@@ -140,6 +143,10 @@ export function convertCallbackWork(
     !Number.isSafeInteger(v.revision) ||
     Number(v.revision) < 0 ||
     Number(v.revision) > 2147483646 ||
+    (v.expectedBookingRevision !== undefined &&
+      (v.opportunityId === null ||
+        typeof v.expectedBookingRevision !== 'string' ||
+        !/^\d{1,20}$/.test(v.expectedBookingRevision))) ||
     v.confirmed !== true ||
     typeof v.note !== 'string' ||
     !v.note.trim() ||
@@ -187,7 +194,6 @@ export function convertCallbackWork(
       m.preferences.doNotContact ||
       m.preferences.callsOnly ||
       m.shared ||
-      m.contact.phone.replace(/\D/g, '').length < 10 ||
       (
         await blockedClients(db, scope, {
           id: round,
@@ -210,7 +216,13 @@ export function convertCallbackWork(
       throw new ConflictException('Work already linked.');
     const existing = await matches(db, scope.companyId, client, service);
     let id = v.opportunityId as string | null;
-    if (id && !existing.some((o) => o.id === id))
+    const match = existing.find((o) => o.id === id);
+    if (
+      id &&
+      (!match ||
+        (v.expectedBookingRevision !== undefined &&
+          (match.revision ?? '0') !== v.expectedBookingRevision))
+    )
       throw new ConflictException('Matching work changed.');
     if (!id) {
       if (existing.length)

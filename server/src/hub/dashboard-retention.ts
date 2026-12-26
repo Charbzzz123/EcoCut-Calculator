@@ -1,3 +1,4 @@
+import { callbackPhoneReviewSql } from '../entries/callback-phone';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import {
@@ -50,12 +51,12 @@ const activitySql = `WITH activity AS (
  SELECT *, CASE WHEN last_on IS NULL THEN 'missing' WHEN last_on <= (timezone($2,statement_timestamp())::date - make_interval(months=>$3::int))::date
  THEN 'inactive' ELSE 'recent' END AS kind FROM activity
  )`;
-const dueFrom = `FROM crm_entries.reminders r JOIN LATERAL(SELECT * FROM crm_entries.reminder_events e
+const dueFrom = `FROM crm_entries.reminders r LEFT JOIN crm_entries.clients c ON (c.company_id,c.id)=(r.company_id,r.client_id) JOIN LATERAL(SELECT * FROM crm_entries.reminder_events e
       WHERE (e.company_id,e.reminder_id)=(r.company_id,r.id) ORDER BY revision DESC LIMIT 1) e ON true
     LEFT JOIN LATERAL(SELECT preferences FROM crm_entries.retention_events p
       WHERE p.company_id=r.company_id AND p.client_id=r.client_id ORDER BY revision DESC LIMIT 1) p ON true
     WHERE r.company_id=$1 AND e.status='pending' AND (r.kind='task' OR
-      (p.preferences->>'permission'='granted' AND NOT coalesce((p.preferences->>'doNotContact')::boolean,false)
+      (NOT ${callbackPhoneReviewSql} AND p.preferences->>'permission'='granted' AND NOT coalesce((p.preferences->>'doNotContact')::boolean,false)
        AND NOT coalesce((p.preferences->>'callsOnly')::boolean,false)))`;
 export async function retentionDashboard(db: PoolClient, company: string) {
   const s = await settings(db, company);

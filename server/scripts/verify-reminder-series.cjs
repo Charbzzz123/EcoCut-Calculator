@@ -95,17 +95,88 @@ async function verifyReminderSeries({
     .expect(200);
   await complete(mar);
   assert.equal((await list()).length, 3);
-  const missed = (await call('post', path).send({ ...command, requestId: randomUUID(),
-    dueOn: '2000-01-01', template: { ...template, frequency: 'daily' } }).expect(200)).body;
-  const missedItems = async () => (await call('get', base + '/reminders').expect(200)).body.filter(r => r.seriesId === missed.id);
+  const secondOwner = randomUUID();
+  await admin.query('INSERT INTO crm_access.users(id) VALUES($1)', [
+    secondOwner,
+  ]);
+  await admin.query(
+    "INSERT INTO crm_access.memberships(company_id,user_id,role) VALUES($1,$2,'owner')",
+    [scope.companyId, secondOwner],
+  );
+  const leap = {
+    ...command,
+    requestId: randomUUID(),
+    dueOn: '2092-02-29',
+    template: {
+      ...template,
+      frequency: 'yearly',
+      assigneeId: secondOwner,
+      title: 'Leap anniversary',
+    },
+  };
+  await call('post', path).send(leap).expect(200);
+  const occurrences = async () =>
+    (await call('get', base + '/reminders').expect(200)).body.filter(
+      (r) => r.seriesId === leap.requestId,
+    );
+  assert.equal((await occurrences())[0].assigneeId, secondOwner);
+  await admin.query(
+    'UPDATE crm_access.memberships SET revoked_at=now() WHERE company_id=$1 AND user_id=$2',
+    [scope.companyId, secondOwner],
+  );
+  await call('post', path)
+    .send({ ...leap, requestId: randomUUID() })
+    .expect(409);
+  for (const due of [
+    '2092-02-29',
+    '2093-02-28',
+    '2094-02-28',
+    '2095-02-28',
+    '2096-02-29',
+  ]) {
+    const pending = (await occurrences()).filter((r) => r.status === 'pending');
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].dueOn, due);
+    assert.equal(pending[0].assigneeId, null);
+    if (due !== '2096-02-29') await complete(pending[0]);
+  }
+  const missed = (
+    await call('post', path)
+      .send({
+        ...command,
+        requestId: randomUUID(),
+        dueOn: '2000-01-01',
+        template: { ...template, frequency: 'daily' },
+      })
+      .expect(200)
+  ).body;
+  const missedItems = async () =>
+    (await call('get', base + '/reminders').expect(200)).body.filter(
+      (r) => r.seriesId === missed.id,
+    );
   const first = (await missedItems())[0];
-  const finish = { requestId: randomUUID(), revision: first.revision, clientId: first.clientId,
-    kind: first.kind, title: first.title, dueOn: first.dueOn, notes: first.notes, status: 'complete' };
-  await Promise.all([1, 2].map(() => call('post', base + '/reminders/' + first.id).send(finish).expect(200)));
+  const finish = {
+    requestId: randomUUID(),
+    revision: first.revision,
+    clientId: first.clientId,
+    kind: first.kind,
+    title: first.title,
+    dueOn: first.dueOn,
+    notes: first.notes,
+    status: 'complete',
+  };
+  await Promise.all(
+    [1, 2].map(() =>
+      call('post', base + '/reminders/' + first.id)
+        .send(finish)
+        .expect(200),
+    ),
+  );
   const afterMissed = await missedItems();
-  const today = (await admin.query('SELECT CURRENT_DATE::text AS today')).rows[0].today;
+  const today = (await admin.query('SELECT CURRENT_DATE::text AS today'))
+    .rows[0].today;
   assert.equal(afterMissed.length, 2);
-  assert.ok(afterMissed.find(r => r.status === 'pending').dueOn > today);
+  assert.ok(afterMissed.find((r) => r.status === 'pending').dueOn > today);
   const form = {
     firstName: 'Bulk',
     lastName: 'Synthetic',
@@ -173,5 +244,15 @@ async function verifyReminderSeries({
   await call('post', path)
     .send({ ...bulk, requestId: randomUUID() })
     .expect(409);
+  await call('post', path).send(bulk).expect(200);
+  const final = (await call('get', base + '/reminders').expect(200)).body;
+  assert.equal(final.filter((r) => r.clientId === client.clientId).length, 1);
+  const refreshed = (
+    await call('post', path + '/preview')
+      .send({ filter })
+      .expect(200)
+  ).body;
+  assert.equal(refreshed.excluded, 1);
+  assert.deepEqual(refreshed.ids, []);
 }
 module.exports = { verifyReminderSeries };

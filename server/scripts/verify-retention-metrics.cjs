@@ -152,5 +152,25 @@ async function verifyRetentionMetrics({
     returning: 2,
   });
   assert.equal(expanded.returningRate, 2 / 3);
+
+  // Move the linked job out of the report, cancel it, then bring it back.
+  for (const year of [1982, null, 1981]) {
+    await admin.query(
+      'UPDATE crm_entries.jobs SET calendar=$3 WHERE company_id=$1 AND opportunity_id=$2',
+      [
+        scope.companyId,
+        converted,
+        year
+          ? { start: year + '-07-01T12:00:00Z', end: year + '-07-01T13:00:00Z' }
+          : null,
+      ],
+    );
+    const changed = (await get(base + query).expect(200)).body;
+    assert.deepEqual(changed.counts, {
+      ...expanded.counts,
+      callbackBooked: year === 1981 ? 1 : 0,
+    });
+    assert.equal(changed.returningRate, 2 / 3);
+  }
 }
 module.exports = { verifyRetentionMetrics };

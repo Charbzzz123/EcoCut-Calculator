@@ -241,11 +241,21 @@ export async function ownedCallbacks(
       revision: number;
       status: string;
       due: boolean;
+      dueOn: string;
     }>(
-      'SELECT r.client_id,r.id,e.revision,e.status,e.due_on<=CURRENT_DATE AS due FROM crm_entries.reminders r ' +
-        'JOIN LATERAL (SELECT * FROM crm_entries.reminder_events e WHERE (e.company_id,e.reminder_id)=(r.company_id,r.id) ORDER BY revision DESC LIMIT 1) e ON true ' +
-        'JOIN crm_entries.callback_outcomes o ON o.company_id=e.company_id AND o.request_id=e.request_id AND o.round_id=$2 AND o.client_id=r.client_id ' +
-        "WHERE r.company_id=$1 AND r.kind='callback'",
+      // A snooze edits the reminder, not the call outcome. Keep its round until
+      // completion, even if the same reminder is later reused for another call.
+      `SELECT r.client_id,r.id,e.revision,e.status,e.due_on::text AS "dueOn",
+        e.due_on<=timezone(coalesce((SELECT time_zone FROM crm_entries.inactivity_settings WHERE company_id=$1 ORDER BY revision DESC LIMIT 1),'UTC'),statement_timestamp())::date AS due
+      FROM crm_entries.reminders r
+      JOIN LATERAL (SELECT * FROM crm_entries.reminder_events e WHERE (e.company_id,e.reminder_id)=(r.company_id,r.id) ORDER BY revision DESC LIMIT 1) e ON true
+      JOIN LATERAL (
+        SELECT o.round_id,x.status FROM crm_entries.reminder_events x
+        LEFT JOIN crm_entries.callback_outcomes o ON o.company_id=x.company_id AND o.request_id=x.request_id AND o.client_id=r.client_id
+        WHERE (x.company_id,x.reminder_id)=(r.company_id,r.id) AND (x.status='complete' OR o.round_id IS NOT NULL)
+        ORDER BY x.revision DESC LIMIT 1
+      ) origin ON origin.round_id=$2 AND origin.status='pending'
+      WHERE r.company_id=$1 AND r.kind='callback'`,
       [s.companyId, roundId],
     )
   ).rows;
@@ -288,7 +298,7 @@ export function readRound(pool: Pool, s: CompanyScope, id: string) {
         `
       SELECT m.client_id,e.revision,e.outcome,e.note,e.next_on::text AS "nextOn",
         CASE WHEN w.opportunity_id IS NULL THEN NULL ELSE jsonb_build_object('opportunityId',w.opportunity_id,'state',
-          CASE WHEN j.calendar IS NOT NULL THEN 'booked' WHEN w.booked OR j.calendar_revision>0 THEN 'review' ELSE 'follow-up' END) END AS work,
+          CASE WHEN j.execution->>'status'='completed' THEN 'completed' WHEN j.calendar IS NOT NULL THEN 'booked' WHEN w.booked OR j.calendar_revision>0 THEN 'review' ELSE 'follow-up' END) END AS work,
         coalesce(h.history,'[]'::jsonb) AS history FROM crm_entries.callback_members m
       LEFT JOIN crm_entries.callback_work w ON (w.company_id,w.round_id,w.client_id)=(m.company_id,m.round_id,m.client_id)
       LEFT JOIN crm_entries.jobs j ON (j.company_id,j.opportunity_id)=(w.company_id,w.opportunity_id)
@@ -307,6 +317,10 @@ export function readRound(pool: Pool, s: CompanyScope, id: string) {
       maxRetries: round.max_retries,
       members: members.map((m) => ({
         ...m,
+        nextOn:
+          owned.get(m.client_id)?.status === 'pending'
+            ? owned.get(m.client_id)?.dueOn
+            : m.nextOn,
         name: live.get(m.client_id)?.name ?? 'Unavailable',
         completed: live.get(m.client_id)?.completed ?? null,
         reason: blocked.has(m.client_id)

@@ -1,5 +1,6 @@
-<main class="retention">
-  <header>
+<main class="retention company-space" [attr.data-company]="identity()?.slug">
+  <app-workspace-brand [company]="identity()" section="Reminders" />
+  <header class="hub-header">
     <a [routerLink]="['/hub/workspace', company(), 'clients']">Client Book</a>
     <a [routerLink]="['/hub/workspace', company(), 'retention']">Reminders</a>
     <h1>{{ client() ? 'Client contact preferences' : 'Reminders and returning customers' }}</h1>
@@ -16,6 +17,7 @@
     <a [routerLink]="['/hub/workspace', company(), 'callbacks']">Seasonal callbacks</a>
   }
   @if (client() && preference()) {
+    <h2>{{ preference()?.clientName }}</h2>
     <form (ngSubmit)="savePreference()">
       <label
         ><input type="checkbox" name="stop" [(ngModel)]="draft.doNotContact" /> Do not
@@ -61,38 +63,56 @@
     </details>
   }
   <section>
-    <h2>{{ client() ? 'Set a callback' : 'Add reminder' }}</h2>
-    <form (ngSubmit)="saveReminder()">
-      <label
-        >Title <input name="title" [(ngModel)]="reminder.title" required maxlength="200"
-      /></label>
-      <label>Due date <input type="date" name="due" [(ngModel)]="reminder.dueOn" required /></label>
-      @if (client()) {
-        @for (r of reminders(); track r.id) {
-          <article>
-            {{ r.title }} · {{ r.dueOn }} · {{ r.status }}
-            <button type="button" (click)="edit(r)">Edit callback</button>
-          </article>
+    <h2>{{ client() ? 'Callback' : 'Add reminder' }}</h2>
+    @if (client()) {
+      @if (preference() && callbackHeld()) {
+        <p role="status">
+          Callbacks on hold.
+          {{
+            preference()?.phoneReview
+              ? 'Review the missing or shared phone number before scheduling.'
+              : 'Review contact permission and calling preferences before scheduling.'
+          }}
+        </p>
+      }
+      @for (r of reminders(); track r.id) {
+        <article>
+          {{ r.title }} · {{ r.dueOn }} · {{ r.status }}
+          @if (!callbackHeld()) {
+            <button type="button" [disabled]="busy()" (click)="edit(r)">
+              {{ r.status === 'complete' ? 'Schedule next callback' : 'Edit callback' }}
+            </button>
+          }
+        </article>
+      }
+    }
+    @if (!callbackHeld() && (!client() || !reminders().length || editing)) {
+      <form (ngSubmit)="saveReminder()">
+        <label
+          >Title <input name="title" [(ngModel)]="reminder.title" required maxlength="200"
+        /></label>
+        <label
+          >Due date <input type="date" name="due" [(ngModel)]="reminder.dueOn" required
+        /></label>
+        @if (!client()) {
+          <details>
+            <summary>More</summary>
+            <label>Client ID <input name="clientId" [(ngModel)]="reminder.clientId" /></label>
+            <label
+              >Type
+              <select name="kind" [(ngModel)]="reminder.kind">
+                <option value="task">Task</option>
+                <option value="callback">Callback</option>
+              </select></label
+            >
+          </details>
         }
-      }
-      @if (!client()) {
-        <details>
-          <summary>More</summary>
-          <label>Client ID <input name="clientId" [(ngModel)]="reminder.clientId" /></label>
-          <label
-            >Type
-            <select name="kind" [(ngModel)]="reminder.kind">
-              <option value="task">Task</option>
-              <option value="callback">Callback</option>
-            </select></label
-          >
-        </details>
-      }
-      <label
-        >Notes <textarea name="notes" [(ngModel)]="reminder.notes" maxlength="2000"></textarea>
-      </label>
-      <button [disabled]="busy()">{{ editing ? 'Save changes' : 'Save reminder' }}</button>
-    </form>
+        <label
+          >Notes <textarea name="notes" [(ngModel)]="reminder.notes" maxlength="2000"></textarea>
+        </label>
+        <button [disabled]="busy()">{{ editing ? 'Save changes' : 'Save reminder' }}</button>
+      </form>
+    }
   </section>
   @if (!client()) {
     @if (ready()) {
@@ -103,6 +123,11 @@
       @for (r of reminders(); track r.id) {
         <article>
           <strong>{{ r.title }}</strong> · {{ r.dueOn }} · {{ r.status }}
+          @if (r.clientId) {
+            <a [routerLink]="['/hub/workspace', company(), 'retention', r.clientId]"
+              >{{ r.clientName || 'Client' }} · Contact preferences</a
+            >
+          }
           @if (r.seriesId) {
             <span> · {{ r.assigneeId || 'Unassigned' }}</span>
           }

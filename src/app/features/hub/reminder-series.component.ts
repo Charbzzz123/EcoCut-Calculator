@@ -67,9 +67,13 @@ export class ReminderSeriesComponent {
     effect(() => {
       const company = this.company();
       this.generation++;
-      this.preview.set(null);
-      this.editing = null;
-      this.pending = null;
+      this.mode = 'personal';
+      this.filter = { from: '', to: '', service: '' };
+      this.busy.set(false);
+      this.error.set('');
+      this.series.set([]);
+      this.owners.set([]);
+      this.cancel();
       if (company) void this.load();
     });
   }
@@ -97,7 +101,8 @@ export class ReminderSeriesComponent {
   }
   protected changeMode() {
     this.invalidate();
-    if (this.mode === 'personal' && this.draft.frequency === 'none') this.draft.frequency = 'weekly';
+    if (this.mode === 'personal' && this.draft.frequency === 'none')
+      this.draft.frequency = 'weekly';
   }
   private currentFilter() {
     return { ...this.filter, service: this.filter.service.trim() || null };
@@ -108,11 +113,13 @@ export class ReminderSeriesComponent {
     this.busy.set(true);
     this.error.set('');
     this.preview.set(null);
+    const filter = this.currentFilter();
     try {
-      const p = await firstValueFrom(
-        this.api.post<Preview>(this.path() + '/preview', { filter: this.currentFilter() }),
-      );
-      if (gen === this.generation) {
+      const p = await firstValueFrom(this.api.post<Preview>(this.path() + '/preview', { filter }));
+      if (
+        gen === this.generation &&
+        JSON.stringify(filter) === JSON.stringify(this.currentFilter())
+      ) {
         this.preview.set(p);
         this.owners.set(p.owners);
       }
@@ -126,6 +133,13 @@ export class ReminderSeriesComponent {
   protected edit(s: Series) {
     this.editing = s;
     this.draft = { ...s.template };
+    this.error.set('');
+    if (this.draft.assigneeId && !this.owners().includes(this.draft.assigneeId)) {
+      this.draft.assigneeId = null;
+      this.error.set(
+        'The previous owner no longer has access. Choose an active owner or leave future tasks unassigned.',
+      );
+    }
   }
   protected cancel() {
     this.editing = null;
@@ -169,9 +183,25 @@ export class ReminderSeriesComponent {
       this.reset();
       await this.load();
       this.changed.emit();
-    } catch {
-      if (gen === this.generation)
-        this.error.set('Could not save. Refresh the preview or series before retrying.');
+    } catch (error: unknown) {
+      if (gen !== this.generation) return;
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'status' in error &&
+        error.status === 409
+      ) {
+        this.invalidate();
+        await this.load();
+        if (gen !== this.generation) return;
+        if (this.draft.assigneeId && !this.owners().includes(this.draft.assigneeId))
+          this.draft.assigneeId = null;
+        this.error.set(
+          this.mode === 'bulk' && !this.editing
+            ? 'Selection or owner changed. Review the owner and preview the selection again.'
+            : 'The series or owner changed. Check the owner or reopen the series before retrying.',
+        );
+      } else this.error.set('Could not confirm the save. Retry with the same details.');
     } finally {
       if (gen === this.generation) this.busy.set(false);
     }

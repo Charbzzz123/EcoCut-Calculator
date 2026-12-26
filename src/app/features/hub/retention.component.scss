@@ -1,7 +1,5 @@
 .retention {
-  max-width: 60rem;
-  margin: auto;
-  padding: 1rem;
+  align-content: start;
   display: grid;
   gap: 1rem;
 }
@@ -18,7 +16,7 @@ form {
   border-radius: 0.5rem;
 }
 label {
-  display: block;
+  min-width: 0;
 }
 button {
   cursor: pointer;
@@ -26,4 +24,33 @@ button {
 }
 header a {
   margin-right: 1rem;
+}
+section,
+article,
+details,
+form,
+app-reminder-series {
+  min-width: 0;
+}
+article {
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+header h1 {
+  flex-basis: 100%;
+}
+.retention form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.retention button {
+  width: fit-content;
+}
+.retention article a {
+  padding-block: 0.45rem;
+}
+.retention section :is(h2, h3, p) {
+  margin-block: 0.25rem;
+}
+.retention time {
+  white-space: nowrap;
 }

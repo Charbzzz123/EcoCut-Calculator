@@ -103,9 +103,7 @@ async function verifyBrowserRetention({
       page.getByRole('heading', { name: 'Spring 2026' }),
     ).toBeVisible();
     await page.getByText('Cards and recorded outcomes').click();
-    await expect(
-      page.getByText(/Round Synthetic.*do-not-contact/),
-    ).toBeVisible();
+    await expect(page.getByText(/Round Synthetic.*review/)).toBeVisible();
     await page.getByRole('button', { name: 'All rounds' }).click();
     await page.getByLabel('Round name').fill('Browser empty round');
     await page.getByLabel('Completed from').fill('1990-01-01');
@@ -222,7 +220,9 @@ async function verifyBrowserRetention({
       page.getByText(/No eligible unhandled cards remain/),
     ).toBeVisible();
     await page.getByText('Cards and recorded outcomes').click();
-    await expect(page.getByText(/Opportunity .*booked/)).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'View job · booked' }),
+    ).toBeVisible();
     await page.goto(
       origin + '/hub/workspace/' + scope.companyId + '/retention',
     );
@@ -323,8 +323,51 @@ async function verifyBrowserRetention({
     await seriesSection
       .getByLabel('Repeat', { exact: true })
       .selectOption('none');
-    await seriesSection.getByRole('button', { name: 'Create tasks' }).click();
+    const bulkPath = api(retention + '/clients/' + bulkClient.clientId);
+    const changePermission = async (permission, revision) => {
+      const response = await page.request.post(bulkPath, {
+        headers,
+        data: {
+          requestId: randomUUID(),
+          revision,
+          preferences: { ...bulkPref.preferences, permission },
+          reason: 'Synthetic change while previewing',
+        },
+      });
+      expect(response.status()).toBe(200);
+    };
+    await changePermission('denied', 1);
+    const createTasks = seriesSection.getByRole('button', {
+      name: 'Create tasks',
+    });
+    await createTasks.click();
+    await expect(seriesSection.getByRole('alert')).toContainText(
+      'preview the selection again',
+    );
+    await expect(createTasks).toBeDisabled();
+    await expect(reminderList.getByText('Browser bulk task')).toHaveCount(0);
+    await seriesSection
+      .getByRole('button', { name: 'Preview selection' })
+      .click();
+    await expect(
+      seriesSection.getByText(/0 selected of 1 matching/),
+    ).toBeVisible();
+    await changePermission('granted', 2);
+    await seriesSection
+      .getByRole('button', { name: 'Preview selection' })
+      .click();
+    await expect(
+      seriesSection.getByText(/1 selected of 1 matching/),
+    ).toBeVisible();
+    await createTasks.click();
     await expect(reminderList.getByText('Browser bulk task')).toBeVisible();
+    await require('./verify-callback-handoff.cjs').verifyCallbackHandoff({
+      page,
+      origin,
+      scope,
+      headers,
+      admin,
+    });
     await page.goto(origin + '/hub/workspace/' + scope.companyId + '/home');
     await expect(
       page.getByRole('heading', { name: 'Company dashboard' }),
@@ -404,9 +447,7 @@ async function verifyBrowserRetention({
     );
     await mobile.getByRole('button', { name: 'Spring 2026' }).click();
     await mobile.getByText('Cards and recorded outcomes').click();
-    await expect(
-      mobile.getByText(/Round Synthetic.*do-not-contact/),
-    ).toBeVisible();
+    await expect(mobile.getByText(/Round Synthetic.*review/)).toBeVisible();
     await mobile.goto(origin + '/hub/workspace/' + scope.companyId + '/home');
     await mobile.getByRole('button', { name: /due today/ }).click();
     await expect(
