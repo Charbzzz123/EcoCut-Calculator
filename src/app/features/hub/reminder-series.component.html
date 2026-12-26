@@ -106,7 +106,7 @@
   @for (s of series(); track s.id) {
     <article>
       {{ s.template.title }} · {{ s.template.active ? s.template.frequency : 'stopped' }}
-      <button (click)="edit(s)">Edit future repeats</button>
+      <button [disabled]="busy()" (click)="edit(s)">Edit future repeats</button>
     </article>
   }
 </section>

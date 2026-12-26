@@ -1,3 +1,5 @@
+import { WorkspaceBrandComponent } from './workspace-brand.component';
+import type { HubCompany } from './hub-api.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -15,11 +17,14 @@ interface Preferences {
   smsOptOut: boolean;
 }
 interface Preference {
+  phoneReview: boolean;
+  clientName: string;
   revision: number;
   preferences: Preferences;
   reason?: string;
 }
 interface Reminder {
+  clientName: string;
   id: string;
   clientId: string | null;
   kind: 'task' | 'callback';
@@ -49,7 +54,7 @@ interface Preview {
 @Component({
   selector: 'app-retention',
   standalone: true,
-  imports: [FormsModule, RouterLink, ReminderSeriesComponent],
+  imports: [WorkspaceBrandComponent, FormsModule, RouterLink, ReminderSeriesComponent],
   templateUrl: './retention.component.html',
   styleUrl: './retention.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,6 +64,7 @@ export class RetentionComponent {
   private readonly auth = inject(HubAuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroy = inject(DestroyRef);
+  protected readonly identity = signal<HubCompany | null>(null);
   protected readonly company = signal('');
   protected readonly client = signal('');
   protected readonly history = signal<
@@ -97,9 +103,16 @@ export class RetentionComponent {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroy)).subscribe((params) => {
       this.generation++;
       this.ready.set(false);
+      this.identity.set(null);
       this.company.set(params.get('companyId') || '');
       this.client.set(params.get('clientId') || '');
       this.preference.set(null);
+      this.history.set([]);
+      this.settings.set({ revision: 0, seasons: [] });
+      this.seasons = [];
+      this.filter = { from: '', to: '', service: '' };
+      this.confirmed = false;
+      this.reason = '';
       this.preview.set(null);
       this.reminders.set([]);
       this.pending = null;
@@ -125,9 +138,10 @@ export class RetentionComponent {
     try {
       await this.auth.initialize();
       const companies = await firstValueFrom(this.api.companies());
-      if (!companies.companies.some((c) => c.id === this.company() && c.role === 'owner'))
-        throw new Error();
       if (gen !== this.generation) return;
+      const active = companies.companies.find((c) => c.id === this.company() && c.role === 'owner');
+      if (!active) throw new Error();
+      this.identity.set(active);
       this.ready.set(true);
       const path = this.path();
       if (this.client()) {
@@ -135,13 +149,14 @@ export class RetentionComponent {
           this.api.get<Preference>(path + '/clients/' + this.client()),
         );
         if (gen !== this.generation) return;
-        this.preference.set(pref);
+
         const history = await firstValueFrom(
           this.api.get<{ revision: number; reason: string; recordedAt: string; actorId: string }[]>(
             path + '/clients/' + this.client() + '/history',
           ),
         );
         if (gen !== this.generation) return;
+        this.preference.set(pref);
         this.history.set(history);
         this.draft = { ...pref.preferences };
         this.reason = '';
@@ -202,6 +217,15 @@ export class RetentionComponent {
     }
   }
   protected refresh() {
+    this.editing = null;
+    this.newId = null;
+    this.reminder = {
+      title: '',
+      dueOn: '',
+      notes: '',
+      clientId: this.client(),
+      kind: this.client() ? 'callback' : 'task',
+    };
     this.pending = null;
     void this.load();
   }
@@ -219,7 +243,20 @@ export class RetentionComponent {
   protected saveSeasons() {
     void this.save('/seasons', { revision: this.settings().revision, seasons: this.seasons });
   }
+  protected callbackHeld() {
+    const pref = this.preference()?.preferences;
+    return (
+      this.client() &&
+      (!pref ||
+        this.preference()?.phoneReview ||
+        pref.doNotContact ||
+        pref.callsOnly ||
+        pref.permission !== 'granted')
+    );
+  }
   protected saveReminder() {
+    if (this.callbackHeld()) return;
+    if (this.client() && this.reminders().length && !this.editing) return;
     const current = this.editing;
     const id = current?.id ?? this.reminderId();
     void this.save('/reminders/' + id, {

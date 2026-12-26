@@ -62,13 +62,15 @@ The disposable PostgreSQL rehearsal checks owner access, replay, stale revisions
 
 Open Reminders → Seasonal callbacks. Start a named round with completion dates and an optional service. Starting freezes eligible clients. Overlapping rounds and existing restrictions are checked again when saving an outcome. Save a note and advance to the next available card. Open recorded outcomes to correct a result and inspect its history.
 
-No-answer defaults to a retry after three days, with three retries before review. Adjust both settings when starting a round. Call-later creates a dated callback. A confirmed do-not-contact result also records the client restriction. Skipping all services applies to rounds with the same name.
+No-answer defaults to a retry after three days, with three retries before review. Adjust both settings when starting a round. Call-later creates a dated callback. A confirmed do-not-contact result also records the client restriction. Skipping all services applies to rounds with the same name. Changing the due date in Reminders keeps the callback in its original round. It becomes available on the revised date in the company time zone. Correcting an outcome preserves existing contact restrictions.
 
 ## Repeat work
 
 On a callback card choose **Link opportunity or book**. Find matching work for the service, link an existing opportunity or enter a value for a new one. Select **Book now** to choose a local time window. Confirm the note and work to save together. Cancel leaves the card unchanged.
 
-An independently booked matching job can be reviewed from the recorded cards. Link it to record the booking without scheduling again. A cancelled linked booking shows review. Use the existing booking workflow to reschedule after review. Unrelated services remain separate, and shared phones require review before proactive conversion. The workflow uses local bookings only.
+Open **Cards and recorded outcomes → Review matching work** for a job booked separately. If several jobs match, choose one using its date and address. Changing the selection clears the booking fields and confirmation. Link an existing booking to record it without scheduling again. If someone moved the booking while you were reviewing it, refresh and confirm the new details. Open **View job** for changes or to review a cancellation. Unrelated services remain separate. The workflow uses local bookings only.
+
+Missing or shared phone numbers put proactive callbacks on hold, including when the same number is stored with and without a North American country code. Review the client and contact preferences before continuing. Held callbacks stay out of dashboard due counts. You can still record a job requested by the client.
 
 ## Bulk and recurring tasks
 

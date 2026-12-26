@@ -1,24 +1,25 @@
-export const customerPreviewSql = `WITH matches AS (
-      SELECT o.client_id, max(left(j.execution->>'endedAt',10)) FILTER (WHERE left(j.execution->>'endedAt',10) BETWEEN $2 AND $3) AS completed,
-        count(*) FILTER (WHERE j.execution->>'endedAt' IS NULL) AS missing
+import { callbackPhoneReviewSql } from './callback-phone';
+export const customerPreviewSql = `WITH completions AS (
+      SELECT o.client_id,CASE WHEN j.execution->>'endedAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T.*(Z|[+-][0-9]{2}:[0-9]{2})$'
+        AND pg_input_is_valid(j.execution->>'endedAt','timestamp with time zone')
+        THEN timezone(coalesce((SELECT time_zone FROM crm_entries.inactivity_settings WHERE company_id=$1 ORDER BY revision DESC LIMIT 1),'UTC'),
+          (j.execution->>'endedAt')::timestamptz)::date END AS day
       FROM crm_entries.opportunities o JOIN crm_entries.jobs j ON (j.company_id,j.opportunity_id)=(o.company_id,o.id)
       WHERE o.company_id=$1 AND j.execution->>'status'='completed'
-        AND ($4::text IS NULL OR lower(o.legacy_entry->'form'->>'jobType')=lower($4))
-      GROUP BY o.client_id
-      HAVING bool_or(left(j.execution->>'endedAt',10) BETWEEN $2 AND $3) OR bool_or(j.execution->>'endedAt' IS NULL)
-    )
-    , classified AS (
+        AND ($4::text IS NULL OR lower(trim(o.legacy_entry->'form'->>'jobType'))=lower(trim($4)))
+    ), matches AS (
+      SELECT client_id,max(day) FILTER (WHERE day BETWEEN $2::date AND $3::date)::text AS completed,
+        count(*) FILTER (WHERE day IS NULL) AS missing
+      FROM completions GROUP BY client_id
+      HAVING bool_or(day BETWEEN $2::date AND $3::date) OR bool_or(day IS NULL)
+    ), classified AS (
     SELECT c.id,concat_ws(' ',c.contact->>'firstName',c.contact->>'lastName') AS name,m.completed,
       CASE WHEN coalesce((p.preferences->>'doNotContact')::boolean,false) OR coalesce((p.preferences->>'callsOnly')::boolean,false) OR p.preferences->>'permission'='denied' THEN 'restricted'
+       WHEN ${callbackPhoneReviewSql} OR m.completed IS NULL OR m.missing>0 OR coalesce(p.preferences->>'permission','unknown')<>'granted' THEN 'review'
        WHEN EXISTS(SELECT 1 FROM crm_entries.opportunities o LEFT JOIN crm_entries.jobs j ON (j.company_id,j.opportunity_id)=(o.company_id,o.id)
          WHERE o.company_id=$1 AND o.client_id=c.id AND (o.sales_status='open' OR (o.sales_status='accepted' AND j.execution->>'status' IS DISTINCT FROM 'completed'))
-          AND ($4::text IS NULL OR lower(o.legacy_entry->'form'->>'jobType')=lower($4))) THEN 'existing work'
+          AND ($4::text IS NULL OR lower(trim(o.legacy_entry->'form'->>'jobType'))=lower(trim($4)))) THEN 'existing work'
        WHEN EXISTS(SELECT 1 FROM crm_entries.reminders r JOIN LATERAL (SELECT status FROM crm_entries.reminder_events e WHERE (e.company_id,e.reminder_id)=(r.company_id,r.id) ORDER BY revision DESC LIMIT 1) e ON true WHERE r.company_id=$1 AND r.client_id=c.id AND r.kind='callback' AND e.status='pending') THEN 'callback pending'
-       WHEN m.completed IS NULL OR m.missing>0 OR coalesce(p.preferences->>'permission','unknown')<>'granted'
-         OR length(regexp_replace(coalesce(c.contact->>'phone',''),'[^0-9]','','g'))<10
-         OR EXISTS(SELECT 1 FROM crm_entries.clients other WHERE other.company_id=$1 AND other.id<>c.id
-           AND regexp_replace(coalesce(other.contact->>'phone',''),'[^0-9]','','g') =
-               regexp_replace(coalesce(c.contact->>'phone',''),'[^0-9]','','g')) THEN 'review'
        ELSE 'eligible' END AS reason
     FROM matches m JOIN crm_entries.clients c ON c.company_id=$1 AND c.id=m.client_id
     LEFT JOIN LATERAL (SELECT preferences FROM crm_entries.retention_events WHERE company_id=$1 AND client_id=c.id ORDER BY revision DESC LIMIT 1) p ON true
@@ -62,6 +63,7 @@ export interface PreferenceRow {
 export interface ReminderRow {
   id: string;
   clientId: string | null;
+  clientName: string;
   kind: string;
   revision: number;
   title: string;
@@ -150,15 +152,13 @@ async function channelRestrictions(
 }
 export function readPreference(pool: Pool, s: CompanyScope, id: string) {
   return withOwnerCompanyTransaction(pool, s, 'read', async (db) => {
-    if (
-      !(
-        await db.query(
-          'SELECT 1 FROM crm_entries.clients WHERE company_id=$1 AND id=$2',
-          [s.companyId, id],
-        )
-      ).rowCount
-    )
-      throw new NotFoundException();
+    const client = (
+      await db.query<{ name: string; phoneReview: boolean }>(
+        `SELECT concat_ws(' ',contact->>'firstName',contact->>'lastName') AS name,${callbackPhoneReviewSql} AS "phoneReview" FROM crm_entries.clients c WHERE company_id=$1 AND id=$2`,
+        [s.companyId, id],
+      )
+    ).rows[0];
+    if (!client) throw new NotFoundException();
     const current = (
       await db.query<PreferenceRow>(
         'SELECT revision,preferences,reason,recorded_at AS "recordedAt" FROM crm_entries.retention_events WHERE company_id=$1 AND client_id=$2 ORDER BY revision DESC LIMIT 1',
@@ -177,6 +177,8 @@ export function readPreference(pool: Pool, s: CompanyScope, id: string) {
     const restrictions = await channelRestrictions(db, s.companyId, id);
     return {
       ...current,
+      clientName: client.name,
+      phoneReview: client.phoneReview,
       preferences: {
         ...current.preferences,
         emailOptOut:
@@ -276,12 +278,13 @@ export function listReminders(pool: Pool, s: CompanyScope) {
     async (db) =>
       (
         await db.query<ReminderRow>(
-          `SELECT r.id,r.client_id AS "clientId",r.kind,e.revision,e.title,e.due_on::text AS "dueOn",e.notes,
+          `SELECT r.id,r.client_id AS "clientId",concat_ws(' ',c.contact->>'firstName',c.contact->>'lastName') AS "clientName",r.kind,e.revision,e.title,e.due_on::text AS "dueOn",e.notes,
     i.series_id AS "seriesId",CASE WHEN i.assignee_id IN (SELECT crm_access.reminder_assignees($1)) THEN i.assignee_id END AS "assigneeId",CASE WHEN r.kind='callback' AND e.status='pending' AND
-      (coalesce(p.preferences->>'permission','unknown')<>'granted' OR coalesce((p.preferences->>'doNotContact')::boolean,false) OR coalesce((p.preferences->>'callsOnly')::boolean,false))
+      (${callbackPhoneReviewSql} OR coalesce(p.preferences->>'permission','unknown')<>'granted' OR coalesce((p.preferences->>'doNotContact')::boolean,false) OR coalesce((p.preferences->>'callsOnly')::boolean,false))
       THEN 'review' ELSE e.status END AS status
     FROM crm_entries.reminders r JOIN LATERAL (SELECT * FROM crm_entries.reminder_events e WHERE (e.company_id,e.reminder_id)=(r.company_id,r.id) ORDER BY revision DESC LIMIT 1) e ON true
     LEFT JOIN LATERAL (SELECT preferences FROM crm_entries.retention_events p WHERE p.company_id=r.company_id AND p.client_id=r.client_id ORDER BY revision DESC LIMIT 1) p ON true
+    LEFT JOIN crm_entries.clients c ON (c.company_id,c.id)=(r.company_id,r.client_id)
     LEFT JOIN crm_entries.reminder_series_items i ON (i.company_id,i.reminder_id)=(r.company_id,r.id)
     WHERE r.company_id=$1 ORDER BY e.due_on,r.id`,
           [s.companyId],
@@ -366,6 +369,12 @@ export function changeReminder(
         )
       ).rows[0]?.preferences;
       if (
+        (
+          await db.query(
+            `SELECT 1 FROM crm_entries.clients c WHERE company_id=$1 AND id=$2 AND ${callbackPhoneReviewSql}`,
+            [s.companyId, v.clientId],
+          )
+        ).rowCount ||
         !pref ||
         pref.permission !== 'granted' ||
         pref.doNotContact ||

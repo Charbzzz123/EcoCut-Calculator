@@ -34,7 +34,8 @@ async function verifyCallbackRounds({
     [
       scope.companyId,
       created.id,
-      { status: 'completed', endedAt: '2025-06-12T16:00:00Z' },
+      // The timestamp's calendar prefix is outside the company reporting year.
+      { status: 'completed', endedAt: '2026-01-01T00:30:00+09:00' },
     ],
   );
   const base = '/retention/postgres/companies/' + scope.companyId;
@@ -102,8 +103,35 @@ async function verifyCallbackRounds({
   await call('post', path)
     .send({ ...outcome, requestId: randomUUID() })
     .expect(409);
+  assert.equal((await read()).members[0].completed, '2025-12-31');
   assert.equal((await read()).members[0].outcome, 'no-answer');
   assert.equal((await read()).members[0].reason, 'callback pending');
+  const reminder = (
+    await call('get', base + '/reminders').expect(200)
+  ).body.find((r) => r.clientId === created.clientId);
+  const snooze = {
+    requestId: randomUUID(),
+    revision: reminder.revision,
+    clientId: created.clientId,
+    kind: 'callback',
+    title: reminder.title,
+    dueOn: '2091-01-02',
+    notes: 'Rescheduled from reminders',
+    status: 'pending',
+  };
+  await call('post', base + '/reminders/' + reminder.id)
+    .send(snooze)
+    .expect(200);
+  assert.equal((await read()).members[0].nextOn, snooze.dueOn);
+  await call('post', base + '/reminders/' + reminder.id)
+    .send({
+      ...snooze,
+      requestId: randomUUID(),
+      revision: 2,
+      dueOn: '2000-01-01',
+    })
+    .expect(200);
+  assert.equal((await read()).members[0].reason, 'eligible');
   await call('post', path)
     .send({
       ...outcome,
@@ -143,6 +171,14 @@ async function verifyCallbackRounds({
       revision: 4,
       outcome: 'do-not-contact',
       confirmed: true,
+    })
+    .expect(200);
+  await call('post', path)
+    .send({
+      ...correction,
+      revision: 5,
+      requestId: randomUUID(),
+      outcome: 'review',
     })
     .expect(200);
   assert.equal(
