@@ -53,3 +53,25 @@
     margin: 1rem 0;
   }
 }
+.run-card {
+  width: 100%;
+  display: grid;
+  min-width: 0;
+  gap: 0.8rem;
+  .shift {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    padding-block: 0.7rem;
+    border-top: 1px solid var(--border-muted-strong);
+  }
+  .job-filters {
+    align-items: center;
+    gap: 1rem;
+  }
+  button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

@@ -10,6 +10,17 @@
       </select>
     </div>
   }
+  @if (error()) {
+    <p role="alert" #warning tabindex="-1">{{ error() }}</p>
+    <button type="button" (click)="retry()">Reload workspace</button>
+    @if (uncertainJob()) {
+      <a
+        [routerLink]="['/hub/workspace', company()?.id, 'runs']"
+        [queryParams]="{ job: uncertainJob() }"
+        >Check job clocks</a
+      >
+    }
+  }
   @if (company(); as active) {
     <h1>{{ active.name }}</h1>
     <nav class="account" aria-label="Workspace sections">
@@ -164,6 +175,7 @@
       @if (section() === 'crew') {
         <details>
           <summary>Add crew member</summary>
+          <p>Creates a crew profile for this company. Login access and payroll are separate.</p>
           <form #crewForm="ngForm" (ngSubmit)="addCrew()" class="lead-form">
             <label
               >First name <input name="crewFirst" [(ngModel)]="newCrew.firstName" required
@@ -171,15 +183,24 @@
             <label
               >Last name <input name="crewLast" [(ngModel)]="newCrew.lastName" required
             /></label>
-            <label>Phone <input name="crewPhone" [(ngModel)]="newCrew.phone" required /></label>
+            <label
+              >Phone
+              <input
+                type="tel"
+                placeholder="(514) 555-0123"
+                name="crewPhone"
+                [(ngModel)]="newCrew.phone"
+                required
+            /></label>
             <label>Role <input name="crewRole" [(ngModel)]="newCrew.role" required /></label>
             <label
               >Hourly rate
               <input
                 type="number"
                 name="crewRate"
+                step="0.01"
                 [(ngModel)]="newCrew.hourlyRate"
-                min="0"
+                min="0.01"
                 required
             /></label>
             <button class="primary" type="submit" [disabled]="crewForm.invalid || saving()">
@@ -188,11 +209,27 @@
           </form>
         </details>
       }
-      @if (started()) {
+      @if (notice()) {
+        <p role="status">{{ notice() }}</p>
+      }
+      @if (section() === 'runs') {
+        @if (runJob()) {
+          <a [routerLink]="[]">All runs</a>
+        }
+        <p>
+          Active runs first · {{ clock().zone }}. Recorded hours round to 15 minutes per closed
+          shift, with a 15-minute minimum.
+        </p>
+      }
+      @if (startedJob()) {
         <p role="status">
           Job started.
           @if (!jobId()) {
-            <a [routerLink]="['/hub/workspace', active.id, 'runs']">View runs</a>
+            <a
+              [routerLink]="['/hub/workspace', active.id, 'runs']"
+              [queryParams]="{ job: startedJob() }"
+              >View runs</a
+            >
           }
         </p>
       }
@@ -260,8 +297,24 @@
       }
       @if (runAction(); as action) {
         <section class="panel administration" aria-label="Finish crew work">
-          <h3>{{ action.action === 'end' ? 'Finish job' : 'Clock out early' }}</h3>
+          <h3 #runHeading tabindex="-1">
+            {{ action.action === 'end' ? 'Finish job' : 'Clock out early' }} · {{ action.label }}
+          </h3>
+          <p>
+            Clocking out now · <strong>{{ action.people }}</strong>
+          </p>
+          <p>
+            {{
+              action.remaining
+                ? action.remaining + ' will stay on the clock. The job stays open.'
+                : 'This ends the run for the whole crew.'
+            }}
+          </p>
+          <p>Hours round to the nearest quarter hour with a 15-minute minimum.</p>
           <form (ngSubmit)="finishRun()" class="lead-form">
+            @if (action.action === 'clock-out') {
+              <p>Enter a reason for leaving early.</p>
+            }
             <label
               >Note
               <input
@@ -269,7 +322,13 @@
                 [(ngModel)]="runNote"
                 [required]="action.action === 'clock-out'"
             /></label>
-            <button class="primary" type="submit" [disabled]="saving()">Confirm</button>
+            <button
+              class="primary"
+              type="submit"
+              [disabled]="saving() || (action.action === 'clock-out' && !runNote.trim())"
+            >
+              Confirm
+            </button>
             <button type="button" [disabled]="saving()" (click)="runAction.set(null)">
               Cancel
             </button>
@@ -306,6 +365,14 @@
             @for (job of selectedClient.data.history; track job.entryId) {
               <li>
                 {{ job.displayLabel }} · {{ job.salesStatus }} · {{ job.jobValue }}
+                @if (job.execution?.status === 'running' || job.execution?.status === 'completed') {
+                  · {{ job.execution?.status === 'running' ? 'In progress' : 'Completed' }}
+                  <a
+                    [routerLink]="['/hub/workspace', active.id, 'runs']"
+                    [queryParams]="{ job: job.entryId }"
+                    >View crew and hours</a
+                  >
+                }
                 @if (job.salesStatus === 'accepted') {
                   <a
                     [routerLink]="[
@@ -398,6 +465,88 @@
                     >
                   }
                 </div>
+              } @else if (section() === 'runs') {
+                @let run = presentRun(record);
+                <div class="run-card">
+                  <div class="job-summary">
+                    <strong>{{ run.displayLabel }}</strong>
+                    @if (run.address) {
+                      <span>{{ run.address }}</span>
+                    }
+                    <span
+                      >{{ run.active.length }} on the clock · {{ run.hours }} person-hours recorded
+                      @if (run.elapsed !== null) {
+                        · {{ run.elapsedLabel }}
+                      }
+                    </span>
+                  </div>
+                  @for (person of run.members; track person.id) {
+                    <div class="shift">
+                      <div class="job-summary">
+                        <strong
+                          >{{ person.name }} ·
+                          {{ person.active ? 'On the clock' : person.status }}</strong
+                        >
+                        @if (person.start) {
+                          <span>{{
+                            clock().range({ start: person.start, end: person.end || person.start })
+                          }}</span>
+                        }
+                        @if (person.status === 'completed') {
+                          <span>{{
+                            person.hours === null
+                              ? 'Check linked hours'
+                              : person.hours + ' h recorded'
+                          }}</span>
+                        }
+                        @if (person.note) {
+                          <span>{{ person.note }}</span>
+                        }
+                      </div>
+                      @if (person.active && run.active.length > 1) {
+                        <button
+                          type="button"
+                          [disabled]="saving()"
+                          (click)="openRunAction(record, person)"
+                        >
+                          Clock out {{ person.name }} early
+                        </button>
+                      }
+                    </div>
+                  }
+                  <div class="job-filters">
+                    @if (run.active.length) {
+                      <button
+                        type="button"
+                        class="primary"
+                        [disabled]="saving()"
+                        (click)="openRunAction(record)"
+                      >
+                        Finish job
+                      </button>
+                    }
+                    @if (run.jobId) {
+                      <a
+                        [routerLink]="['/hub/workspace', active.id, 'finance']"
+                        [queryParams]="{ job: run.jobId }"
+                        >Contract and payments</a
+                      >
+                    }
+                  </div>
+                </div>
+              } @else if (section() === 'crew') {
+                <div class="job-summary">
+                  <strong>{{ label(record) }}</strong
+                  ><span>
+                    @if (record['role']) {
+                      {{ record['role'] }} ·
+                    }
+                    {{ record['status'] }}
+                    @if (record['phone']) {
+                      · {{ record['phone'] }}
+                    }
+                  </span>
+                </div>
               } @else {
                 <span>{{ label(record) }}</span>
               }
@@ -439,19 +588,11 @@
                   }
                 }
               } @else if (section() === 'jobs' && jobStatus(record) === 'In progress') {
-                <a [routerLink]="['/hub/workspace', active.id, 'runs']">View runs</a>
-              }
-              @if (canFinish(record)) {
-                <button type="button" [disabled]="saving()" (click)="openRunAction(record, 'end')">
-                  Finish job
-                </button>
-                <button
-                  type="button"
-                  [disabled]="saving()"
-                  (click)="openRunAction(record, 'clock-out')"
+                <a
+                  [routerLink]="['/hub/workspace', active.id, 'runs']"
+                  [queryParams]="{ job: entryId(record) }"
+                  >View runs</a
                 >
-                  Clock out early
-                </button>
               }
               @if (canBook(record)) {
                 <button type="button" [disabled]="saving()" (click)="openBooking(entryId(record))">
@@ -477,7 +618,9 @@
                         ? missed()
                           ? 'No matching missed appointments.'
                           : 'No matching upcoming bookings. Check To schedule for undated jobs.'
-                        : 'No records found.'
+                        : runJob()
+                          ? 'No crew runs recorded for this job.'
+                          : 'No records found.'
               }}
             </li>
           }
@@ -497,9 +640,5 @@
   }
   @if (loading()) {
     <p role="status">Loading workspace…</p>
-  }
-  @if (error()) {
-    <p role="alert">{{ error() }}</p>
-    <button type="button" (click)="retry()">Retry</button>
   }
 </main>

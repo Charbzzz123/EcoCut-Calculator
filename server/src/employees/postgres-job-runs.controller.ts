@@ -220,6 +220,8 @@ export class PostgresJobRunsController {
     @Param('collection') collection: string,
     @Query('limit') rawLimit: unknown,
     @Query('after') after: unknown,
+    @Query('view') view: unknown,
+    @Query('job') job: unknown,
   ) {
     if (
       collection !== 'history' &&
@@ -230,6 +232,27 @@ export class PostgresJobRunsController {
     }
     const identity = await this.verifier.verifyAuthorization(authorization);
     const page = parsePageQuery(rawLimit, after);
+    if (view !== undefined || job !== undefined) {
+      if (
+        collection !== 'history' ||
+        (view !== 'runs' && view !== 'totals') ||
+        (job !== undefined &&
+          (typeof job !== 'string' || !job.trim() || job.includes('\0'))) ||
+        (view === 'totals' &&
+          (!job || rawLimit !== undefined || after !== undefined))
+      )
+        throw new BadRequestException(
+          'Choose a valid run history view and job.',
+        );
+      return this.jobRuns.reviewRuns(
+        identity,
+        companyId,
+        job ?? null,
+        view === 'totals',
+        page.limit,
+        page.after,
+      );
+    }
     return this.jobRuns.listCrewRecords(
       identity,
       companyId,
@@ -315,12 +338,21 @@ export class PostgresJobRunsController {
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
     @Param('entryId') entryId: string,
     @Body('reason') reason: unknown,
+    @Body('activeIds') activeIds: unknown,
   ) {
     const identity = await this.verifier.verifyAuthorization(authorization);
     if (reason !== undefined && typeof reason !== 'string') {
       throw new BadRequestException('Clock-out reason must be text.');
     }
-    return this.jobRuns.clockOut(identity, companyId, entryId, reason);
+    if (activeIds !== undefined && !reason?.trim())
+      throw new BadRequestException('Enter a reason for leaving early.');
+    return this.jobRuns.clockOut(
+      identity,
+      companyId,
+      entryId,
+      reason,
+      parseActiveIds(activeIds),
+    );
   }
 
   @Post('history/:entryId/end')
@@ -328,7 +360,7 @@ export class PostgresJobRunsController {
     @Headers('authorization') authorization: string | undefined,
     @Param('companyId', new ParseUUIDPipe()) companyId: string,
     @Param('entryId') entryId: string,
-    @Body() body: EndAssignmentRunDto = {},
+    @Body() body: EndAssignmentRunDto & { activeIds?: unknown } = {},
   ) {
     const identity = await this.verifier.verifyAuthorization(authorization);
     return this.jobRuns.finish(
@@ -336,6 +368,18 @@ export class PostgresJobRunsController {
       companyId,
       entryId,
       body.completionNote ?? null,
+      parseActiveIds(body.activeIds),
     );
   }
+}
+function parseActiveIds(ids: unknown): string[] | undefined {
+  if (ids === undefined) return;
+  if (
+    !Array.isArray(ids) ||
+    !ids.length ||
+    !ids.every((id: unknown) => typeof id === 'string' && id.trim()) ||
+    new Set(ids).size !== ids.length
+  )
+    throw new BadRequestException('Review the active crew.');
+  return ids as string[];
 }

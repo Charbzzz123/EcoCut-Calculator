@@ -96,7 +96,38 @@
     </div>
     @if (selected(); as job) {
       <section class="panel administration" aria-label="Contract details">
-        <h2>{{ job.label }}</h2>
+        <h2 #contractHeading tabindex="-1">{{ job.label }}</h2>
+        <section aria-label="Recorded crew hours">
+          <h3>Crew hours</h3>
+          @if (labor(); as summary) {
+            @if (summary === 'error') {
+              <p>Hours unavailable. Open Runs to check the crew.</p>
+            } @else {
+              <p>
+                <strong>{{ summary.hours }} person-hours</strong> recorded · {{ summary.open }} on
+                the clock
+              </p>
+              @if (summary.unverified) {
+                <p role="alert">
+                  {{ summary.unverified }}
+                  {{ summary.unverified === 1 ? 'completed shift needs' : 'completed shifts need' }}
+                  review. Excluded from recorded hours.
+                </p>
+              }
+              <p>
+                Only closed assignment shifts count. Each rounds to the nearest 15 minutes, with a
+                15-minute minimum. Payroll approval and payment are separate.
+              </p>
+            }
+          } @else {
+            <p>Checking hours…</p>
+          }
+          <a
+            [routerLink]="['/hub/workspace', companyId(), 'runs']"
+            [queryParams]="{ job: job.jobId }"
+            >View crew and hours</a
+          >
+        </section>
         @if (contract(); as c) {
           <p>
             <strong>{{ status(c) }}</strong>

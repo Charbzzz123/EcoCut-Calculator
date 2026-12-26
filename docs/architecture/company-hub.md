@@ -26,6 +26,14 @@ Use **Schedule or move** to postpone work. **Move to today** suggests a same-dur
 
 The Jobs list returns the current calendar revision for booked work. The hub sends that revision on Start job. The server checks the revision and company-day start rules inside the company write transaction shared with booking edits. A changed or cancelled booking returns a conflict before any crew writes. Review the refreshed appointment and select crew again. Older callers and the separate development board can still submit without a revision.
 
+### Crew and recorded hours
+
+Create a worker in Crew. A ten-digit number is formatted for the roster. A duplicate name and phone is flagged. The profile becomes available for equipment and crew selection in the same company. It confers no login access and creates no wage or cash entry.
+
+Open **Runs** for whole assignments with active work first. The company owner can also follow **View crew and hours** from Client Book history or Finance to one job. **Clock out [name] early** needs a reason and leaves the remaining workers on the clock. **Finish job** identifies everyone still working. If the active list changes between review and submission, the hub request fails under the company write lock. Older API callers can omit the active list. After an interrupted start, check the job’s clocks before retrying.
+
+The owner-only [review query](../../server/src/employees/postgres-run-review.ts) pages by assignment. Its job summary spans all pages. Completed assignment clocks must match history by company, worker, job, assignment, reciprocal record IDs, start, end and hours. The raw history and hours APIs remain available for other records. See [Finance](../finance-and-equipment.md#employee-pay-and-labor-cost) for the limits of these totals.
+
 The [connected workflow checks](../runbooks/connected-workflows.md) describe the remaining dispatch gaps and test sequence. The [browser journey](../../server/scripts/verify-hub-dispatch.cjs) runs inside the company isolation rehearsal and follows the same job across scheduling, Finance and crew execution.
 
 Run `npm run test:hub:e2e` for the isolated browser rehearsal and `.\scripts\local-postgres.ps1 Test -RehearseRestore` for database and API checks. The browser fixture replaces identity only in the explicit `hub-rehearsal` build. Never deploy that build. The normal production build uses real MSAL and the server's Entra verifier.

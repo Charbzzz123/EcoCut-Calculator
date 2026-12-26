@@ -3,12 +3,14 @@ import { expect, test } from '@playwright/test';
 const cut = '00000000-0000-4000-8000-000000000001';
 const air = '00000000-0000-4000-8000-000000000002';
 
-for (const scenario of ['crew', 'jobs', 'runs', 'conflict']) {
-  const section = scenario === 'conflict' ? 'jobs' : scenario;
+for (const scenario of ['crew', 'jobs', 'runs', 'conflict', 'lost']) {
+  const section = ['conflict', 'lost'].includes(scenario) ? 'jobs' : scenario;
   const title =
-    scenario === 'conflict'
-      ? 'dispatch shows the appointment and keeps a rejected start visible after refresh'
-      : `company switch clears the ${section} draft`;
+    scenario === 'lost'
+      ? 'an interrupted clock-in leads to the saved job clocks without a second write'
+      : scenario === 'conflict'
+        ? 'dispatch shows the appointment and keeps a rejected start visible after refresh'
+        : `company switch clears the ${section} draft`;
   test(title, async ({ page }) => {
     const writes: string[] = [];
     await page.route('**/api/**', (route) => {
@@ -32,6 +34,7 @@ for (const scenario of ['crew', 'jobs', 'runs', 'conflict']) {
       const path = new URL(request.url()).pathname;
       if (request.method() !== 'GET') writes.push(path);
       if (path.endsWith('/assignments/start-next-job')) {
+        if (scenario === 'lost') return route.abort('failed');
         return route.fulfill({ status: 409, json: { message: 'Crew unavailable' } });
       }
       if (path === '/api/hub/companies')
@@ -48,7 +51,12 @@ for (const scenario of ['crew', 'jobs', 'runs', 'conflict']) {
         ? { id: 'person', fullName: 'Cut worker', status: 'active' }
         : {
             id: 'work',
+            execution: scenario === 'lost' && writes.length ? { status: 'running' } : undefined,
             displayLabel: 'Cut booking',
+            members: [
+              { id: 'work', name: 'Cut worker', active: true, status: 'scheduled' },
+              { id: 'other', name: 'Other worker', active: true, status: 'scheduled' },
+            ],
             calendarRevision: '2',
             salesStatus: 'accepted',
             calendar: { start: '2099-01-01T10:00:00Z', end: '2099-01-01T11:00:00Z' },
@@ -70,6 +78,17 @@ for (const scenario of ['crew', 'jobs', 'runs', 'conflict']) {
       await page.getByRole('button', { name: 'Assign crew' }).click();
       await page.getByLabel('Cut worker').check();
       await expect(page.getByRole('button', { name: 'Start job' })).toBeEnabled();
+      if (scenario === 'lost') {
+        const start = page.getByRole('button', { name: 'Start job', exact: true });
+        await start.dblclick();
+        await expect(page.getByRole('alert')).toContainText('Start could not be confirmed');
+        await expect(page.getByRole('button', { name: 'Assign crew' })).toHaveCount(0);
+        await page.getByRole('link', { name: 'Check job clocks' }).click();
+        await expect(page).toHaveURL(/runs\?job=work$/);
+        await expect(page.getByText(/2 on the clock/)).toBeVisible();
+        expect(writes).toHaveLength(1);
+        return;
+      }
       if (scenario === 'conflict') {
         const panel = page.getByRole('region', { name: 'Start job' });
         await page.getByRole('button', { name: 'Start job', exact: true }).click();
@@ -85,7 +104,7 @@ for (const scenario of ['crew', 'jobs', 'runs', 'conflict']) {
         return;
       }
     } else {
-      await page.getByRole('button', { name: 'Clock out early' }).click();
+      await page.getByRole('button', { name: 'Clock out Cut worker early' }).click();
       await page.getByLabel('Note').fill('Private');
     }
     await page.getByLabel('Company', { exact: true }).selectOption(air);

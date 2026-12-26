@@ -48,12 +48,27 @@ describe('PostgresJobRunsController', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it('rejects duplicate crew references and blank early exit reasons', async () => {
+    await expect(
+      controller.finish('Bearer signed-token', 'company', 'h', {
+        activeIds: ['h', 'h'],
+      }),
+    ).rejects.toThrow('Review the active crew');
+    await expect(
+      controller.clockOut('Bearer signed-token', 'company', 'h', '  ', [
+        'h',
+        'other',
+      ]),
+    ).rejects.toThrow('Enter a reason');
+    expect(finish).not.toHaveBeenCalled();
+  });
+
   it('passes the completion note through the verified finish path', async () => {
     await controller.finish(
       'Bearer signed-token',
       '20c12ec8-5991-47bb-8a04-475732e21cb5',
       'history-1',
-      { completionNote: 'Gate locked' },
+      { completionNote: 'Gate locked', activeIds: ['history-1'] },
     );
 
     expect(finish).toHaveBeenCalledWith(
@@ -61,6 +76,7 @@ describe('PostgresJobRunsController', () => {
       '20c12ec8-5991-47bb-8a04-475732e21cb5',
       'history-1',
       'Gate locked',
+      ['history-1'],
     );
   });
 });

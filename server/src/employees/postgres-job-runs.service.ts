@@ -1,3 +1,4 @@
+import { readRunReview } from './postgres-run-review';
 import {
   Inject,
   Injectable,
@@ -120,6 +121,25 @@ export class PostgresJobRunsService {
     return readPostgresCrewReadiness(this.pool, { ...identity, companyId });
   }
 
+  reviewRuns(
+    identity: VerifiedEntraIdentity,
+    companyId: string,
+    job: string | null,
+    summary: boolean,
+    limit: number,
+    after: string | null,
+  ) {
+    if (!this.pool) throw new ServiceUnavailableException();
+    return readRunReview(
+      this.pool,
+      { ...identity, companyId },
+      job,
+      summary,
+      limit,
+      after,
+    );
+  }
+
   listCrewRecords(
     identity: VerifiedEntraIdentity,
     companyId: string,
@@ -167,6 +187,7 @@ export class PostgresJobRunsService {
     companyId: string,
     historyId: string,
     completionNote?: string | null,
+    activeIds?: string[],
   ) {
     if (!this.pool) throw new ServiceUnavailableException();
     return applyPostgresJobRun(
@@ -176,6 +197,7 @@ export class PostgresJobRunsService {
         type: 'finish',
         historyId,
         completionNote,
+        activeIds,
       },
     );
   }
@@ -185,12 +207,13 @@ export class PostgresJobRunsService {
     companyId: string,
     historyId: string,
     reason?: string,
+    activeIds?: string[],
   ) {
     if (!this.pool) throw new ServiceUnavailableException();
     return applyPostgresJobRun(
       this.pool,
       { ...identity, companyId },
-      { type: 'clock-out', historyId, reason },
+      { type: 'clock-out', historyId, reason, activeIds },
     );
   }
 

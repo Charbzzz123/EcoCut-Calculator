@@ -1,3 +1,4 @@
+import { presentRun, type Shift } from './crew-run';
 import { WorkspaceBrandComponent } from './workspace-brand.component';
 import {
   CompanyClock,
@@ -75,7 +76,7 @@ export class CompanyWorkspaceComponent {
   protected readonly clock = signal(new CompanyClock('UTC'));
   private drift = 0;
   protected readonly now = signal(Date.now());
-  protected readonly started = signal(false);
+  protected readonly startedJob = signal('');
   protected readonly search = signal('');
   protected readonly dateFilter = signal('');
   protected readonly missed = signal(false);
@@ -137,7 +138,23 @@ export class CompanyWorkspaceComponent {
     revision: string;
   } | null>(null);
   protected readonly selectedCrew = signal<Set<string>>(new Set());
-  protected readonly runAction = signal<{ id: string; action: 'end' | 'clock-out' } | null>(null);
+  protected readonly runAction = signal<{
+    id: string;
+    label: string;
+    people: string;
+    remaining: number;
+    activeIds: string[];
+    action: 'end' | 'clock-out';
+  } | null>(null);
+  protected readonly runJob = signal('');
+  protected readonly uncertainJob = signal('');
+  protected readonly warning = viewChild<ElementRef<HTMLElement>>('warning');
+  private focusWarning() {
+    afterNextRender(() => this.warning()?.nativeElement.focus(), { injector: this.injector });
+  }
+  protected readonly notice = signal('');
+  protected readonly runHeading = viewChild<ElementRef<HTMLElement>>('runHeading');
+  protected readonly presentRun = presentRun;
   protected runNote = '';
   private readonly emptyCrew = { firstName: '', lastName: '', phone: '', role: '', hourlyRate: 0 };
   protected newCrew = { ...this.emptyCrew };
@@ -241,6 +258,7 @@ export class CompanyWorkspaceComponent {
           id: params.get('companyId') ?? '',
           section: params.get('section') as Section,
           cursor: query.get('after') ?? undefined,
+          runJob: params.get('section') === 'runs' ? query.get('job') || '' : '',
           job: params.get('section') === 'jobs' ? query.get('job') || '' : '',
           work: params.get('section') === 'jobs' ? query.get('work') || '' : '',
           filters: {
@@ -251,8 +269,13 @@ export class CompanyWorkspaceComponent {
             service: query.get('service') || '',
           },
         })),
-        tap(({ id, section, filters, job, work, cursor }) => {
-          this.started.set(false);
+        tap(({ id, section, filters, job, work, cursor, runJob }) => {
+          this.notice.set('');
+          this.runJob.set(runJob);
+          this.runAction.set(null);
+          this.runNote = '';
+          this.uncertainJob.set('');
+          this.startedJob.set('');
           this.hasCursor.set(!!cursor && work !== 'next');
           this.leadError.set('');
           if (id !== this.company()?.id || section !== this.section() || section === 'jobs') {
@@ -260,8 +283,6 @@ export class CompanyWorkspaceComponent {
             this.runDraft.set(null);
             this.readiness.set([]);
             this.selectedCrew.set(new Set());
-            this.runAction.set(null);
-            this.runNote = '';
           }
           if (id !== this.company()?.id || work !== this.work()) {
             this.search.set('');
@@ -330,6 +351,12 @@ export class CompanyWorkspaceComponent {
                   this.page.set(null);
                   this.loading.set(true);
                   // A refresh after an uncertain write must preserve its warning.
+                  if (section === 'runs')
+                    return this.api
+                      .runs(id, this.runJob(), cursor)
+                      .pipe(
+                        tap((data) => this.clock.set(new CompanyClock(data.timeZone || 'UTC'))),
+                      );
                   if (section === 'jobs') {
                     if (work === 'next' && !job)
                       return this.api.dispatch(id).pipe(tap((plan) => this.useClock(plan)));
@@ -415,7 +442,7 @@ export class CompanyWorkspaceComponent {
     this.cancelDraftLoad.next();
     this.runDraft.set(null);
     this.closeBooking();
-    this.started.set(false);
+    this.startedJob.set('');
     this.dateFilter.set(date);
     this.search.set(search);
   }
@@ -503,6 +530,7 @@ export class CompanyWorkspaceComponent {
     }
     this.cancelDraftLoad.next();
     this.booking.set(null);
+    this.uncertainJob.set('');
     this.runDraft.set({
       id: this.entryId(record),
       label: this.label(record),
@@ -513,7 +541,7 @@ export class CompanyWorkspaceComponent {
       revision,
     });
     this.selectedCrew.set(new Set());
-    this.started.set(false);
+    this.startedJob.set('');
     this.early.set(false);
     this.readiness.set([]);
     this.loadingCrew.set(true);
@@ -568,12 +596,14 @@ export class CompanyWorkspaceComponent {
           this.saving.set(false);
           this.runDraft.set(null);
           this.jobNotice.set('');
-          this.started.set(true);
+          this.startedJob.set(draft.id);
           this.refresh.next();
         },
         error: (error: { status?: number }) => {
           this.saving.set(false);
           this.runDraft.set(null);
+          if (error.status !== 409) this.uncertainJob.set(draft.id);
+          this.focusWarning();
           this.error.set(
             error.status === 409
               ? 'Job did not start. Review the latest booking and crew availability before retrying.'
@@ -583,32 +613,58 @@ export class CompanyWorkspaceComponent {
         },
       });
   }
-  protected openRunAction(record: Record<string, unknown>, action: 'end' | 'clock-out') {
+  protected openRunAction(record: Record<string, unknown>, worker?: Shift) {
+    const run = presentRun(record);
+    const target = worker ?? run.active[0];
+    if (!target?.active || this.saving()) return;
     this.runNote = '';
-    this.runAction.set({ id: this.entryId(record), action });
-  }
-  protected canFinish(record: Record<string, unknown>) {
-    return this.section() === 'runs' && !!record['runStartedAt'] && !record['runEndedAt'];
+    this.notice.set('');
+    this.error.set('');
+    this.runAction.set({
+      id: target.id,
+      activeIds: run.active.map((m) => m.id),
+      action: worker ? 'clock-out' : 'end',
+      people: worker ? worker.name : run.active.map((m) => m.name).join(', '),
+      label: run.displayLabel,
+      remaining: worker ? run.active.length - 1 : 0,
+    });
+    afterNextRender(() => this.runHeading()?.nativeElement.focus(), { injector: this.injector });
   }
   protected finishRun() {
     const company = this.company();
     const action = this.runAction();
-    if (!company || !action || this.saving()) return;
+    if (
+      !company ||
+      !action ||
+      this.saving() ||
+      (action.action === 'clock-out' && !this.runNote.trim())
+    )
+      return;
     this.saving.set(true);
     this.error.set('');
     this.api
-      .finishRun(company.id, action.id, action.action, this.runNote)
+      .finishRun(company.id, action.id, action.action, this.runNote.trim(), action.activeIds)
       .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
       .subscribe({
         next: () => {
           this.saving.set(false);
           this.runAction.set(null);
+          this.notice.set(
+            action.action === 'end'
+              ? 'Job finished. Review recorded hours below.'
+              : action.people + ' clocked out. ' + action.remaining + ' still working.',
+          );
           this.refresh.next();
         },
-        error: () => {
+        error: (error: { status?: number }) => {
           this.saving.set(false);
           this.runAction.set(null);
-          this.error.set('The action could not be confirmed. Refresh history before retrying.');
+          this.focusWarning();
+          this.error.set(
+            error.status === 409
+              ? 'Crew changed. Review the current clocks before retrying.'
+              : 'Could not confirm this action. Check the refreshed hours before retrying.',
+          );
           this.refresh.next();
         },
       });
@@ -618,18 +674,35 @@ export class CompanyWorkspaceComponent {
     if (!company || this.saving()) return;
     this.saving.set(true);
     this.error.set('');
+    this.notice.set('');
+    const profile = { ...this.newCrew };
+    const digits = profile.phone.replace(/[ ()-]/g, '');
+    profile.phone = digits.replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
     this.api
-      .addCrew(company.id, { ...this.newCrew })
+      .addCrew(company.id, profile)
       .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
       .subscribe({
         next: () => {
           this.saving.set(false);
           this.newCrew = { ...this.emptyCrew };
+          this.notice.set(
+            profile.firstName +
+              ' ' +
+              profile.lastName +
+              ' added. Available for crew selection and equipment assignment.',
+          );
           this.refresh.next();
         },
-        error: () => {
+        error: (error: { status?: number }) => {
           this.saving.set(false);
-          this.error.set('Profile could not be confirmed. Check the roster before retrying.');
+          this.focusWarning();
+          this.error.set(
+            error.status === 409
+              ? 'A crew member with these details already exists. Check the roster.'
+              : error.status === 400
+                ? 'Check the name, ten-digit phone, role and positive hourly rate.'
+                : 'Profile could not be confirmed. Check the roster before retrying.',
+          );
           this.refresh.next();
         },
       });
@@ -662,7 +735,7 @@ export class CompanyWorkspaceComponent {
     this.cancelDraftLoad.next();
     this.runDraft.set(null);
     this.error.set('');
-    this.started.set(false);
+    this.startedJob.set('');
     this.closeBooking();
     this.bookingRequests.next({ id, today });
   }

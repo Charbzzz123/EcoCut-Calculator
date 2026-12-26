@@ -44,7 +44,9 @@ Sample receipts open inside the selected company. Changes reset on reload. Live 
 
 ## Employee pay and labor cost
 
-Employees already has an hourly rate on the profile, clock records, and crew hours linked to jobs. Use those hours as the starting point. Add a confidential compensation history and a pay-period review so labor cost and actual cash paid can be reconciled.
+In the company hub, choose a job in Finance to see recorded person-hours and the number of workers still clocked in. **View crew and hours** opens the same job in Runs. A scheduled duration can already exist in storage before a crew finishes. The summary counts only matching, closed assignment clocks and flags unverified completions. It excludes manual hours and separate time clocks. Recorded shifts use the existing nearest-quarter-hour rule with a 15-minute minimum. Elapsed time spans the first clock-in to final clock-out.
+
+For example, two people starting at 09:00 and leaving at 10:30 and 11:00 record 3.5 person-hours over two elapsed hours. Hiring or finishing work leaves the contract, receivables and cash ledger unchanged. Profile rates can change. FIN-17 still needs historical compensation and approval before these hours can be used for pay or job costing. The table below describes future work.
 
 | Area                   | Proposed behavior                                                                                                                                                                                                                                                                                         |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
