@@ -1,10 +1,7 @@
 .relationships {
-  max-width: 68rem;
-  margin: 0 auto;
-  padding: clamp(1rem, 4vw, 3rem);
   display: grid;
   gap: 1rem;
-  color: var(--text-primary);
+  align-content: start;
 }
 section,
 form,
@@ -14,23 +11,7 @@ label {
 }
 section {
   border: 1px solid var(--border-soft);
-  background: var(--surface-card-muted);
+  background: var(--surface-card);
   border-radius: var(--card-radius);
   padding: 1rem;
-}
-button,
-input,
-textarea {
-  font: inherit;
-  color: inherit;
-  background: var(--surface-panel);
-  border: 1px solid var(--border-soft);
-  border-radius: 0.5rem;
-  padding: 0.6rem;
-}
-button {
-  cursor: pointer;
-}
-a {
-  color: var(--text-primary);
 }

@@ -1,5 +1,6 @@
-<main class="relationships">
-  <header>
+<main class="relationships company-space" [attr.data-company]="identity()?.slug">
+  <app-workspace-brand [company]="identity()" section="Customer relationships" />
+  <header class="hub-header">
     <a [routerLink]="['/hub/workspace', company(), 'clients']">Back to Client Book</a>
     <h1>Customer relationships</h1>
     <button type="button" (click)="reload()" [disabled]="busy()">Refresh</button>
