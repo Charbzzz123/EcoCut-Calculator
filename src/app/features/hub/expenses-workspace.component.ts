@@ -1,3 +1,4 @@
+import { today } from './business-date';
 import { WorkspaceBrandComponent } from './workspace-brand.component';
 import type { HubCompany } from './hub-api.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
@@ -5,6 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
+  combineLatest,
   catchError,
   expand,
   reduce,
@@ -61,14 +63,6 @@ interface Account {
   id: string;
   name: string;
 }
-function today() {
-  const d = new Date();
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0'),
-  ].join('-');
-}
 function cents(s: string): number | null {
   if (!/^\d{1,13}(\.\d{1,2})?$/.test(s.trim())) return null;
   const [a, b = ''] = s.trim().split('.');
@@ -91,9 +85,11 @@ export class ExpensesWorkspaceComponent {
   private readonly destroy = inject(DestroyRef);
   private readonly cancel = new Subject<void>();
   private readonly keys = new Map<string, { payload: string; id: string }>();
+  protected readonly linkedJob = signal('');
   protected readonly companyId = signal('');
   protected readonly register = signal<Register>({ categories: [], bills: [] });
   protected readonly accounts = signal<Account[]>([]);
+  protected readonly linkedLabel = signal('');
   protected readonly jobs = signal<{ id: string; label: string }[]>([]);
   protected readonly assets = signal<{ id: string; label: string }[]>([]);
   private linksLoaded = false;
@@ -132,9 +128,10 @@ export class ExpensesWorkspaceComponent {
     };
   }
   constructor() {
-    this.route.paramMap
+    combineLatest([this.route.paramMap, this.route.queryParamMap])
       .pipe(
-        tap(() => {
+        tap(([, query]) => {
+          this.linkedJob.set(query.get('job') || '');
           this.cancel.next();
           this.keys.clear();
           this.identity.set(null);
@@ -149,9 +146,18 @@ export class ExpensesWorkspaceComponent {
           this.assets.set([]);
           this.linksLoaded = false;
           this.form = this.blank();
+          this.linkedLabel.set('');
+          this.payment = {
+            amount: '',
+            accountId: '',
+            method: '',
+            effectiveOn: today(),
+            note: '',
+            targetId: '',
+          };
           this.categoryName = '';
         }),
-        switchMap((params) => {
+        switchMap(([params]) => {
           const id = params.get('companyId') || '';
           this.companyId.set(id);
           return from(this.auth.initialize()).pipe(
@@ -165,6 +171,22 @@ export class ExpensesWorkspaceComponent {
               this.identity.set(company);
               this.ready.set(true);
               this.reload();
+              const job = this.linkedJob();
+              if (job)
+                this.api
+                  .get<{ jobId: string; label: string }>(
+                    this.base() + '/job?id=' + encodeURIComponent(job),
+                  )
+                  .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+                  .subscribe({
+                    next: (r) => {
+                      if (r.jobId === job) this.linkedLabel.set(r.label);
+                    },
+                    error: () =>
+                      this.error.set(
+                        'This job is unavailable. Return to Finance to check the job.',
+                      ),
+                  });
               return EMPTY;
             }),
             catchError(() => {
@@ -221,11 +243,12 @@ export class ExpensesWorkspaceComponent {
           },
         });
     };
-    load(this.base() + '/jobs', (rows) =>
-      this.jobs.set(
-        rows.filter((r) => !!r.jobId).map((r) => ({ id: r.jobId!, label: r.label || r.jobId! })),
-      ),
-    );
+    if (!this.linkedJob())
+      load(this.base() + '/jobs', (rows) =>
+        this.jobs.set(
+          rows.filter((r) => !!r.jobId).map((r) => ({ id: r.jobId!, label: r.label || r.jobId! })),
+        ),
+      );
     load(
       '/inventory/postgres/companies/' + encodeURIComponent(this.companyId()) + '/items',
       (rows) =>
@@ -273,6 +296,7 @@ export class ExpensesWorkspaceComponent {
       this.send('category', { name: this.categoryName.trim() }, () => (this.categoryName = ''));
   }
   protected addBill() {
+    if (this.linkedJob() && !this.linkedLabel()) return;
     const f = this.form,
       amount = cents(f.amount),
       estimate = f.estimate.trim() ? cents(f.estimate) : null;
@@ -289,7 +313,7 @@ export class ExpensesWorkspaceComponent {
         description: f.description,
         dueOn: f.dueOn,
         cents: amount,
-        jobId: f.jobId || null,
+        jobId: this.linkedJob() || f.jobId || null,
         assetId: f.assetId || null,
         provider: f.provider || null,
         invoice: f.provider ? f.invoice : null,

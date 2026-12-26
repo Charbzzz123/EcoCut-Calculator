@@ -52,10 +52,19 @@
                 : 'No next action'
           }}
         </p>
+        @if (!row.eligible && row.kind && row.kind !== 'complete') {
+          <p>
+            This opportunity left the queue for new actions. Check the job before completing this
+            follow-up.
+          </p>
+        }
         @if (row.action) {
           <p>{{ row.action }} · Due {{ row.dueOn }}</p>
         }
         <div class="actions">
+          <a [routerLink]="['/hub/workspace', company(), 'jobs']" [queryParams]="{ job: row.id }"
+            >View in Jobs</a
+          >
           @if (row.eligible || (row.kind && row.kind !== 'complete')) {
             <button type="button" (click)="edit(row)" [disabled]="saving()">
               {{

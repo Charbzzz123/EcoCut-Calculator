@@ -1,3 +1,4 @@
+import { jobLabelSql } from '../entries/postgres-job-label';
 import {
   BadRequestException,
   ConflictException,
@@ -51,7 +52,10 @@ export function stockRegister(pool: Pool, scope: CompanyScope) {
     ).rows;
     const jobs = (
       await c.query(
-        'SELECT opportunity_id AS id FROM crm_entries.jobs WHERE company_id=$1 ORDER BY opportunity_id',
+        `SELECT o.id, ${jobLabelSql} AS label
+        FROM crm_entries.jobs j
+        JOIN crm_entries.opportunities o ON (o.company_id,o.id)=(j.company_id,j.opportunity_id)
+        WHERE j.company_id=$1 ORDER BY label,o.id`,
         [scope.companyId],
       )
     ).rows;
@@ -66,7 +70,7 @@ export function stockRegister(pool: Pool, scope: CompanyScope) {
     ).rows;
     const expenses = (
       await c.query(
-        `SELECT b.id,b.description FROM crm_finance.bills b WHERE b.company_id=$1
+        `SELECT b.id,b.description FROM crm_finance.bills b WHERE b.company_id=$1 AND b.asset_id IS NULL
       AND NOT EXISTS(SELECT FROM crm_inventory.asset_cost_links a WHERE (a.company_id,a.expense_id)=(b.company_id,b.id))
       AND NOT EXISTS(SELECT FROM crm_inventory.stock_movements m WHERE (m.company_id,m.expense_id)=(b.company_id,b.id) AND NOT EXISTS(SELECT FROM crm_inventory.stock_movements r WHERE r.company_id=m.company_id AND r.kind='reversal' AND r.target_id=m.id))
       ORDER BY b.description`,

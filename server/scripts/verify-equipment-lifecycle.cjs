@@ -132,13 +132,32 @@ async function verifyEquipmentLifecycle({
       downtimeEnd: '2026-05-01',
     }),
   ).expect(400);
+  const invoice = randomUUID();
+  await call('post', fin + '/expenses/commands')
+    .send({
+      id: invoice,
+      kind: 'bill',
+      data: {
+        categoryId: cat,
+        supplier: 'Tool shop',
+        description: 'Mower repair',
+        dueOn: '2026-05-04',
+        cents: 3500,
+        accountId: account,
+        effectiveOn: '2026-05-04',
+      },
+    })
+    .expect(201);
   const repair = command('work', {
+    expenseId: invoice,
     kind: 'repair',
     workedOn: '2026-05-04',
     description: 'Open repair',
     downtimeStart: '2026-05-04',
   });
   await post(repair).expect(201);
+  await post(repair).expect(201);
+  await post({ ...repair, id: randomUUID() }).expect(409);
   const complete = command('complete-work', {
     targetId: repair.id,
     completedOn: '2026-05-05',
@@ -152,6 +171,8 @@ async function verifyEquipmentLifecycle({
     1,
   );
   assert.equal(state.work.find((w) => w.id === service.id).cents, null);
+  assert.equal(state.work.find((w) => w.id === repair.id).expenseId, invoice);
+  assert.equal(Number(state.work.find((w) => w.id === repair.id).cents), 3500);
   let due = (
     await call('get', inv + '/lifecycle/due?on=2026-05-05').expect(200)
   ).body;
@@ -211,6 +232,13 @@ async function verifyEquipmentLifecycle({
     ).expect(200)
   ).body;
   assert.equal(activity.records.filter((x) => x.id === purchase.id).length, 1);
+  assert.deepEqual(
+    activity.records.filter((x) => x.id === invoice).map((x) => x.cents),
+    ['-3500'],
+  );
+  const day = (await call('get', fin + '/cash?on=2026-05-07').expect(200)).body;
+  assert.equal(day.totals.receipts, '0');
+  assert.equal(day.totals.proceeds, '5000');
   assert.equal(activity.records.find((x) => x.id === receipt.id).cents, '5000');
   await call('get', root, unknownToken).expect(403);
   await call('get', root.replace(scope.companyId, otherCompanyId)).expect(403);

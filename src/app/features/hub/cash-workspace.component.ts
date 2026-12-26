@@ -1,10 +1,13 @@
+import { today } from './business-date';
 import { WorkspaceBrandComponent } from './workspace-brand.component';
 import type { HubCompany } from './hub-api.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
+  combineLatest,
   catchError,
   expand,
   reduce,
@@ -68,14 +71,6 @@ interface Bill {
   dueOn: string;
   remainingCents: string;
 }
-function today() {
-  const d = new Date();
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0'),
-  ].join('-');
-}
 function cents(s: string): number | null {
   if (!/^\d{1,13}(\.\d{1,2})?$/.test(s.trim())) return null;
   const [a, b = ''] = s.trim().split('.');
@@ -85,7 +80,7 @@ function cents(s: string): number | null {
 @Component({
   selector: 'app-cash-workspace',
   standalone: true,
-  imports: [WorkspaceBrandComponent, FormsModule, RouterLink],
+  imports: [NgTemplateOutlet, WorkspaceBrandComponent, FormsModule, RouterLink],
   templateUrl: './cash-workspace.component.html',
 
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -97,7 +92,8 @@ export class CashWorkspaceComponent {
   private readonly auth = inject(HubAuthService);
   private readonly destroy = inject(DestroyRef);
   private readonly cancel = new Subject<void>();
-  private pending: { payload: string; body: unknown } | null = null;
+  private readonly pending = new Map<string, { payload: string; body: unknown }>();
+  protected readonly linkedJob = signal('');
   protected readonly companyId = signal('');
   protected readonly ready = signal(false);
   protected readonly busy = signal(false);
@@ -127,11 +123,12 @@ export class CashWorkspaceComponent {
     ],
   };
   constructor() {
-    this.route.paramMap
+    combineLatest([this.route.paramMap, this.route.queryParamMap])
       .pipe(
-        tap(() => {
+        tap(([, query]) => {
+          this.linkedJob.set(query.get('job') || '');
           this.cancel.next();
-          this.pending = null;
+          this.pending.clear();
           this.identity.set(null);
           this.ready.set(false);
           this.busy.set(false);
@@ -149,6 +146,7 @@ export class CashWorkspaceComponent {
             note: '',
             effectiveOn: today(),
           };
+          this.reversal = { targetId: '', effectiveOn: today(), note: '' };
           this.count = { accountId: '', amount: '', note: '', effectiveOn: today() };
           this.split = {
             contractId: '',
@@ -160,7 +158,7 @@ export class CashWorkspaceComponent {
             ],
           };
         }),
-        switchMap((p) => {
+        switchMap(([p]) => {
           const id = p.get('companyId') || '';
           this.companyId.set(id);
           return from(this.auth.initialize()).pipe(
@@ -189,13 +187,22 @@ export class CashWorkspaceComponent {
   private base() {
     return '/finance/postgres/companies/' + encodeURIComponent(this.companyId());
   }
+  private readonly refresh = new Subject<void>();
+  protected readonly loadingJobs = signal(false);
   protected reload() {
+    this.refresh.next();
+    this.error.set('');
+    this.loadingJobs.set(true);
     const base = this.base();
     const load = <T>(source: Observable<T>, save: (v: T) => void) =>
-      source.pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy)).subscribe({
-        next: save,
-        error: () => this.error.set('Could not load Finance data.'),
-      });
+      source
+        .pipe(takeUntil(this.refresh), takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+        .subscribe({
+          next: save,
+          error: () => {
+            this.error.set('Could not load Finance data.');
+          },
+        });
     load(this.api.get<Cash>(base + '/cash?on=' + encodeURIComponent(this.day)), (v) =>
       this.data.set(v),
     );
@@ -204,35 +211,52 @@ export class CashWorkspaceComponent {
       this.api.get<{ records: Job[]; nextCursor: string | null }>(
         base + '/jobs?outstanding=true' + (cursor ? '&after=' + encodeURIComponent(cursor) : ''),
       );
-    // The job picker also needs paid contracts for display only through the Finance workspace.
     load(
       pages().pipe(
         expand((p) => (p.nextCursor ? pages(p.nextCursor) : EMPTY)),
         reduce((a: Job[], p) => a.concat(p.records), []),
+        catchError(() => {
+          this.loadingJobs.set(false);
+          this.jobs.set([]);
+          this.split.contractId = '';
+          this.error.set(
+            'Could not check outstanding balances. Reload before recording a payment.',
+          );
+          return EMPTY;
+        }),
       ),
-      (v) => this.jobs.set(v.filter((j) => !!j.contractId)),
+      (v) => {
+        this.jobs.set(v.filter((j) => !!j.contractId));
+        this.loadingJobs.set(false);
+        if (this.linkedJob())
+          this.split.contractId =
+            this.jobs().find((j) => j.jobId === this.linkedJob())?.contractId || '';
+        else if (!this.splitJob()) this.split.contractId = '';
+      },
     );
   }
   private send(kind: string, data: Record<string, unknown>, done: () => void) {
     if (this.busy()) return;
     const payload = JSON.stringify({ kind, ...data });
-    if (this.pending?.payload !== payload) {
+    let pending = this.pending.get(kind);
+    if (pending?.payload !== payload) {
       const body: Record<string, unknown> = { id: crypto.randomUUID(), kind, ...data };
       if (kind === 'split')
         (body as { tenders: { id: string }[] }).tenders = (data['tenders'] as object[]).map(
           (t) => ({ ...t, id: crypto.randomUUID() }),
         ) as { id: string }[];
-      this.pending = { payload, body };
+      pending = { payload, body };
+      this.pending.set(kind, pending);
     }
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
     this.api
-      .post(this.base() + '/cash/commands', this.pending.body)
+      .post(this.base() + '/cash/commands', pending.body)
       .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
       .subscribe({
         next: () => {
-          this.pending = null;
+          this.pending.delete(kind);
           this.busy.set(false);
           this.message.set('Saved.');
           done();
@@ -308,7 +332,24 @@ export class CashWorkspaceComponent {
     if (this.split.tenders.length < 10)
       this.split.tenders.push({ accountId: '', amount: '', method: 'other' });
   }
+  protected splitJob() {
+    return this.jobs().find((j) => j.contractId === this.split.contractId);
+  }
+  protected total() {
+    return this.split.tenders.reduce((sum, t) => sum + (cents(t.amount) ?? 0), 0);
+  }
   protected recordSplit() {
+    if (this.loadingJobs()) return;
+    this.message.set('');
+    const job = this.splitJob();
+    if (!job || (this.linkedJob() && this.linkedJob() !== job.jobId)) {
+      this.error.set('Choose an outstanding contract.');
+      return;
+    }
+    if (job.outstandingCents !== undefined && this.total() > job.outstandingCents) {
+      this.error.set('The total exceeds the outstanding balance. No payment was recorded.');
+      return;
+    }
     const f = this.split,
       tenders = f.tenders.map((t) => ({
         accountId: t.accountId,

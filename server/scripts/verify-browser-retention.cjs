@@ -358,9 +358,9 @@ async function verifyBrowserRetention({
     await page.locator('input[name=to]').fill('1981-12-31');
     await page.getByLabel('Service (optional)').fill('Metrics synthetic');
     await page.getByRole('button', { name: 'Run report' }).click();
-    await expect(page.getByText(/1 of 2 prior customers/)).toBeVisible();
+    await expect(page.getByText(/2 of 3 prior customers/)).toBeVisible();
     await expect(
-      page.getByText('1 clients booked independently'),
+      page.getByText(/1 clients? booked independently/),
     ).toBeVisible();
     const mobile = await browser.newPage({
       viewport: { width: 390, height: 844 },

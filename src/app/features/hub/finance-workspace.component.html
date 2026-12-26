@@ -154,6 +154,25 @@
             <p>Written off {{ dollars(c.balance.writtenOffCents) }}</p>
           }
           <p>Accepted {{ c.acceptedOn }} · Due {{ c.dueOn || 'No due date' }}</p>
+          <nav class="hub-header" aria-label="Job actions">
+            @if (c.balance.outstandingCents > 0) {
+              <a
+                [routerLink]="['/hub/workspace', companyId(), 'cash']"
+                [queryParams]="{ job: job.jobId }"
+                >Split payment</a
+              >
+            }
+            <a
+              [routerLink]="['/hub/workspace', companyId(), 'expenses']"
+              [queryParams]="{ job: job.jobId }"
+              >Add job bill</a
+            >
+            <a
+              [routerLink]="['/hub/workspace', companyId(), 'stock']"
+              [queryParams]="{ job: job.jobId }"
+              >Use job stock</a
+            >
+          </nav>
           <h3>History</h3>
           <ol>
             @for (entry of c.history; track entry.id) {
@@ -161,6 +180,9 @@
                 {{ entry.effectiveOn }} · {{ entry.kind }}
                 @if (entry.cents !== null) {
                   · {{ dollars(entry.cents) }}
+                }
+                @if (entry.accountId) {
+                  · {{ accountName(entry.accountId) }}
                 }
                 @if (entry.note) {
                   · {{ entry.note }}
@@ -237,6 +259,9 @@
                       <option [value]="entry.id">
                         {{ entry.effectiveOn }} · {{ entry.kind }} ·
                         {{ entry.cents ? dollars(entry.cents) : '' }}
+                        @if (entry.accountId) {
+                          · {{ accountName(entry.accountId) }}
+                        }
                       </option>
                     }
                   }

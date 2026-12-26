@@ -10,7 +10,11 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
         (SELECT count(*) FROM crm_crew.roster WHERE company_id=$2) AS other_crew,
         (SELECT count(*) FROM crm_crew.hours WHERE company_id=$2) AS other_hours,
         (SELECT count(*) FROM crm_finance.contracts WHERE company_id=$2) AS other_contracts,
-        (SELECT count(*) FROM crm_finance.cash_ledger WHERE company_id IN ($1,$2)) AS cash_entries`,
+        (SELECT count(*) FROM crm_finance.cash_ledger WHERE company_id=$2) AS other_ledger,
+        (SELECT count(*) FROM crm_finance.bills WHERE company_id=$2) AS other_bills,
+        (SELECT count(*) FROM crm_inventory.stock_movements WHERE company_id=$2) AS other_stock,
+        (SELECT count(*) FROM crm_entries.follow_up_events WHERE company_id=$2) AS other_actions,
+        (SELECT count(*) FROM crm_finance.cash_ledger WHERE company_id=$1) AS cash_entries`,
       [companyId, otherCompanyId],
     );
     return rows[0];
@@ -182,11 +186,61 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   await checkWorkload(job.clientId, 1, 0);
   await checkQueue({ salesStatus: 'open' }, baseline.open + 1, job.id, true);
   await expect(button('Assign crew', row)).toHaveCount(0);
+  // One next action follows the opportunity through acceptance and scheduling.
+  const card = page.getByRole('article').filter({ hasText: 'Mapleproof' });
+  async function findAction() {
+    const more = button('Load more opportunities');
+    await expect(button('Refresh')).toBeEnabled();
+    while (!(await card.count()) && (await more.count())) {
+      const count = await page.getByRole('article').count();
+      await more.click();
+      await expect(button('Refresh')).toBeEnabled();
+      assert.ok((await page.getByRole('article').count()) > count);
+    }
+    await expect(card).toHaveCount(1);
+  }
+  async function followUps() {
+    await link('Follow-ups').click();
+    await findAction();
+  }
+  async function backToJob() {
+    await card.getByRole('link', { name: 'View in Jobs' }).click();
+    await expect(row).toHaveCount(1);
+    assert.equal(new URL(page.url()).searchParams.get('job'), job.id);
+  }
+  async function saveAction(date) {
+    await field('Due date').fill(date);
+    await button('Save', card).click();
+    await expect(button('Refresh')).toBeEnabled();
+    await findAction();
+    await expect(card).toContainText('Confirm visit · Due ' + date);
+  }
+  await followUps();
+  await button('Set next action', card).click();
+  await field('Next action').fill('Confirm visit');
+  const today = await page.evaluate(() =>
+    new Date().toLocaleDateString('sv-SE'),
+  );
+  await saveAction('2020-01-01');
+  await button('Overdue').click();
+  await expect(card).toBeVisible();
+  await button('Queue').click();
+  await button('Reschedule', card).click();
+  await saveAction(today);
+  await button('Overdue').click();
+  await expect(card).toHaveCount(0);
+  await button('Due today').click();
+  await backToJob();
   await button('Accept opportunity', row).click();
   await expect(button('Schedule or move', row)).toBeVisible();
   await checkWorkload(job.clientId, 0, 1);
   await checkQueue({ salesStatus: 'open' }, baseline.open, job.id, false);
   await checkQueue({ toSchedule: '1' }, baseline.schedule + 1, job.id, true);
+  await followUps();
+  await expect(card).toContainText('accepted');
+  await expect(button('Reschedule', card)).toBeVisible();
+  await backToJob();
+
   await link('Dashboard').click();
   const toSchedule = listResponse('jobs');
   await page.getByRole('link', { name: /To schedule/ }).click();
@@ -270,6 +324,21 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
       ).click();
     }
   }
+  await followUps();
+  await button('Review follow-up', card).click();
+  await expect(button('Save', card)).toHaveCount(0);
+  await button('Mark complete', card).click();
+  await expect(button('Refresh')).toBeEnabled();
+  await expect(card).toHaveCount(0);
+  await button('History').click();
+  await findAction();
+  await button('View history', card).click();
+  await expect(card.locator('.history p')).toHaveText([
+    /complete · Confirm visit/,
+    /reschedule · Confirm visit/,
+    /create · Confirm visit/,
+  ]);
+  await backToJob();
   const missed = await simulateElapsedTime(-120);
   const unreviewed = await page.evaluate(
     async ({ path, near }) => {
@@ -606,5 +675,15 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   assert.equal(rows[0].change, null);
   await checkWorkload(job.clientId, 0, 0);
   assert.deepEqual(await counts(), before);
+  await require('./verify-job-finance.cjs').verifyJobFinance(
+    page,
+    read,
+    companyId,
+    job.id,
+  );
+  const after = await counts();
+  // Receipts, refund, supplier payment, both transfer legs and shortage.
+  assert.equal(Number(after.cash_entries) - Number(before.cash_entries), 7);
+  assert.deepEqual({ ...after, cash_entries: before.cash_entries }, before);
 }
 module.exports = { verifyHubDispatch };
