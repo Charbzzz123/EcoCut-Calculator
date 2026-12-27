@@ -75,3 +75,27 @@
     overflow-wrap: anywhere;
   }
 }
+
+.history-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.client-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+@media (max-width: 38rem) {
+  .company-space .workspace-sections {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem;
+    a {
+      padding-inline: 0.25rem;
+      font-size: 0.875rem;
+    }
+  }
+}

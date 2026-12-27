@@ -241,6 +241,38 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   await expect(button('Reschedule', card)).toBeVisible();
   await backToJob();
 
+  async function clientJobHistory() {
+    await link('clients').press('Enter');
+    await field('Search clients').fill('Mapleproof');
+    const filtered = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname.endsWith('/clients/postgres/companies/' + companyId) &&
+        url.searchParams.get('q') === 'Mapleproof'
+      );
+    });
+    await button('Apply filters').click();
+    assert.equal((await filtered).status(), 200);
+    await expect(
+      page.getByRole('status').filter({ hasText: '1 matching clients' }),
+    ).toBeVisible();
+    const client = workspaceList
+      .getByRole('listitem')
+      .filter({ hasText: 'Mapleproof' });
+    await button('View history', client).press('Enter');
+    const history = page.getByRole('region', { name: 'Client history' });
+    await expect(history.getByRole('heading', { level: 3 })).toBeFocused();
+    const visit = history
+      .getByRole('listitem')
+      .filter({ hasText: 'Mapleproof' });
+    await expect(visit).toContainText('12 Synthetic Lane');
+    return visit;
+  }
+  const bookedHistory = await clientJobHistory();
+  await bookedHistory.getByRole('link', { name: 'Open job' }).press('Enter');
+  await expect(page).toHaveURL(new RegExp('/jobs\\?job=' + job.id));
+  await expect(button('Schedule or move', row)).toBeVisible();
+
   await link('Dashboard').click();
   const toSchedule = listResponse('jobs');
   await page.getByRole('link', { name: /To schedule/ }).click();
@@ -322,6 +354,9 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
         'Cancel',
         page.getByRole('region', { name: 'Local booking' }),
       ).click();
+      const delayedVisit = await clientJobHistory();
+      await delayedVisit.getByRole('link', { name: 'Open job' }).press('Enter');
+      await expect(page).toHaveURL(new RegExp('/jobs\\?job=' + job.id));
     }
   }
   await followUps();
@@ -529,13 +564,27 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   );
   assert.equal(active.records.length, 1);
   assert.equal(active.records[0].members.length, 2);
-  const runs = listResponse('runs');
-  await link('runs').click();
+  await page.setViewportSize({ width: 320, height: 844 });
+  const runningHistory = await clientJobHistory();
+  await expect(runningHistory).toContainText('In progress');
+  await runningHistory
+    .getByRole('link', { name: 'View crew and hours' })
+    .press('Enter');
   await expect(link('runs')).toHaveAttribute('aria-current', 'page');
-  await findWork(runs, 'runs');
+  await expect(workspaceList.getByRole('listitem')).toHaveCount(1);
+  await expect(page).toHaveURL(new RegExp('/runs\\?job=' + job.id));
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
   await expect(row).toContainText('2 on the clock');
   await button('Clock out Robin Rehearsal early', row).click();
   await expect(button('Confirm')).toBeDisabled();
+  await expect(
+    page.getByRole('region', { name: 'Finish crew work' }),
+  ).toContainText('12 Synthetic Lane');
   await field('Note').fill('Synthetic early exit');
   await submit('Confirm', '/history/' + history.id + '/clock-out');
   await expect(row).toContainText('1 on the clock');

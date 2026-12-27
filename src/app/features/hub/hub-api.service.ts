@@ -44,6 +44,7 @@ export interface ClientDetail {
     displayLabel: string;
     salesStatus?: string;
     jobValue: string;
+    location?: string;
     execution?: { status: string };
   }[];
   nextCursor: string | null;

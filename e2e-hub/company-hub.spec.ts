@@ -135,7 +135,20 @@ test('workspace opens client history and schedules an accepted job with its revi
           address: 'Synthetic address',
           phone: '5550100',
           history: [
-            { entryId: 'job', displayLabel: 'Trim job', salesStatus: 'accepted', jobValue: '100' },
+            {
+              entryId: 'job',
+              displayLabel: 'Trim job',
+              salesStatus: 'accepted',
+              jobValue: '100',
+              location: 'North test site',
+            },
+            {
+              entryId: 'different-job',
+              displayLabel: 'Trim job',
+              salesStatus: 'accepted',
+              jobValue: '100',
+              location: 'South test site',
+            },
           ],
           nextCursor: null,
         },
@@ -145,6 +158,15 @@ test('workspace opens client history and schedules an accepted job with its revi
         json: {
           records: [{ id: 'job', displayLabel: 'Trim job', salesStatus: 'accepted' }],
           nextCursor: null,
+        },
+      });
+    if (path.endsWith('/job'))
+      return route.fulfill({
+        json: {
+          id: 'job',
+          displayLabel: 'Trim job',
+          salesStatus: 'accepted',
+          form: { address: 'North test site' },
         },
       });
     if (path.endsWith('/job/calendar')) {
@@ -158,10 +180,17 @@ test('workspace opens client history and schedules an accepted job with its revi
   await page.goto('/');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('link', { name: 'Open workspace' }).click();
-  await page.getByRole('button', { name: 'View history' }).click();
+  const history = page.getByRole('button', { name: 'View history' });
+  await history.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Test Client' })).toBeFocused();
   await expect(page.getByText('Synthetic address')).toBeVisible();
-  await page.getByRole('button', { name: 'Close history' }).click();
-  await page.getByRole('link', { name: 'jobs' }).click();
+  await page.getByRole('button', { name: 'Close history' }).press('Enter');
+  await expect(history).toBeFocused();
+  await history.press('Enter');
+  const visit = page.getByRole('listitem').filter({ hasText: 'North test site' });
+  await visit.getByRole('link', { name: 'Open job' }).press('Enter');
+  await expect(page).toHaveURL(/jobs\?job=job$/);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Trim job' })).toHaveCount(1);
   await page.getByRole('button', { name: 'Schedule or move' }).click();
   await page.getByLabel('Start', { exact: true }).fill('2099-06-01T10:00');
   await page.getByLabel('End', { exact: true }).fill('2099-06-01T11:00');

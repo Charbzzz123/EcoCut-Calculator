@@ -23,7 +23,7 @@
   }
   @if (company(); as active) {
     <h1>{{ active.name }}</h1>
-    <nav class="account" aria-label="Workspace sections">
+    <nav class="account workspace-sections" aria-label="Workspace sections">
       <a [routerLink]="['/hub/workspace', active.id, 'home']">Dashboard</a>
       @for (item of sections; track item) {
         <a
@@ -300,6 +300,9 @@
           <h3 #runHeading tabindex="-1">
             {{ action.action === 'end' ? 'Finish job' : 'Clock out early' }} · {{ action.label }}
           </h3>
+          @if (action.address) {
+            <p>{{ action.address }}</p>
+          }
           <p>
             Clocking out now · <strong>{{ action.people }}</strong>
           </p>
@@ -337,53 +340,76 @@
       }
       @if (clientDetail(); as selectedClient) {
         <section class="panel administration" aria-label="Client history">
-          <h3>{{ selectedClient.data.fullName }}</h3>
-          <p>
-            {{ selectedClient.data.address }} · {{ selectedClient.data.phone }} ·
-            {{ selectedClient.data.email }}
+          <h3 #clientHistoryHeading tabindex="-1">{{ selectedClient.data.fullName }}</h3>
+          <p class="client-contact">
+            @for (
+              detail of [
+                selectedClient.data.address,
+                selectedClient.data.phone,
+                selectedClient.data.email,
+              ];
+              track $index
+            ) {
+              @if (detail) {
+                <span>{{ detail }}</span>
+              }
+            }
           </p>
-          <a
-            [routerLink]="[
-              '/hub/workspace',
-              $safeNavigationMigration(company()?.id),
-              'relationships',
-              selectedClient.id,
-            ]"
-            >Customer relationships</a
-          >
-          <a
-            [routerLink]="[
-              '/hub/workspace',
-              $safeNavigationMigration(company()?.id),
-              'retention',
-              selectedClient.id,
-            ]"
-            >Contact preferences and callback</a
-          >
+          <div class="job-filters history-actions">
+            <a [routerLink]="['/hub/workspace', active.id, 'relationships', selectedClient.id]"
+              >Customer relationships</a
+            >
+            <a [routerLink]="['/hub/workspace', active.id, 'retention', selectedClient.id]"
+              >Contact preferences and callback</a
+            >
+          </div>
           <h4>Job history</h4>
           <ul>
             @for (job of selectedClient.data.history; track job.entryId) {
               <li>
-                {{ job.displayLabel }} · {{ job.salesStatus }} · {{ job.jobValue }}
-                @if (job.execution?.status === 'running' || job.execution?.status === 'completed') {
-                  · {{ job.execution?.status === 'running' ? 'In progress' : 'Completed' }}
+                <div class="job-summary">
+                  <strong>{{ job.displayLabel }}</strong>
+                  @if (job.location) {
+                    <span>{{ job.location }}</span>
+                  }
+                  <span>
+                    @if (job.execution?.status === 'running') {
+                      In progress
+                    } @else if (job.execution?.status === 'completed') {
+                      Completed
+                    } @else {
+                      {{ job.salesStatus }}
+                    }
+                    · {{ job.jobValue }}
+                  </span>
+                </div>
+                <div class="job-filters history-actions">
                   <a
-                    [routerLink]="['/hub/workspace', active.id, 'runs']"
+                    [routerLink]="['/hub/workspace', active.id, 'jobs']"
                     [queryParams]="{ job: job.entryId }"
-                    >View crew and hours</a
+                    >Open job</a
                   >
-                }
-                @if (job.salesStatus === 'accepted') {
-                  <a
-                    [routerLink]="[
-                      '/hub/workspace',
-                      $safeNavigationMigration(company()?.id),
-                      'finance',
-                    ]"
-                    [queryParams]="{ job: job.entryId }"
-                    >Contract and payments</a
-                  >
-                }
+                  @if (
+                    job.execution?.status === 'running' || job.execution?.status === 'completed'
+                  ) {
+                    <a
+                      [routerLink]="['/hub/workspace', active.id, 'runs']"
+                      [queryParams]="{ job: job.entryId }"
+                      >View crew and hours</a
+                    >
+                  }
+                  @if (job.salesStatus === 'accepted') {
+                    <a
+                      [routerLink]="[
+                        '/hub/workspace',
+                        $safeNavigationMigration(company()?.id),
+                        'finance',
+                      ]"
+                      [queryParams]="{ job: job.entryId }"
+                      >Contract and payments</a
+                    >
+                  }
+                </div>
               </li>
             } @empty {
               <li>No job history.</li>
@@ -555,7 +581,13 @@
                   >{{ record['relationshipStatus'] }} · {{ record['openOpportunityCount'] }} open ·
                   {{ record['toScheduleCount'] }} to schedule</span
                 >
-                <button type="button" (click)="openClient(entryId(record))">View history</button>
+                <button
+                  #historyTrigger
+                  type="button"
+                  (click)="openClient(entryId(record), undefined, historyTrigger)"
+                >
+                  View history
+                </button>
               }
               @if (section() === 'jobs' && record['salesStatus'] === 'accepted') {
                 <a
