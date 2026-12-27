@@ -4,7 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { EMPTY, catchError, firstValueFrom, from, switchMap } from 'rxjs';
 import { ActionDialogService } from '@shared/ui/action-dialog.service.js';
-import { HubApiService } from './hub-api.service';
+import { WorkspaceBrandComponent } from './workspace-brand.component';
+import { type HubCompany, HubApiService } from './hub-api.service';
 import { HubAuthService } from './hub-auth.service';
 
 interface ClientRef {
@@ -44,7 +45,7 @@ type SearchMode = 'set-referrer' | 'join-household';
 @Component({
   selector: 'app-customer-relationships',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [WorkspaceBrandComponent, FormsModule, RouterLink],
   templateUrl: './customer-relationships.component.html',
   styleUrl: './customer-relationships.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -56,6 +57,7 @@ export class CustomerRelationshipsComponent {
   private readonly destroy = inject(DestroyRef);
   private readonly dialogs = inject(ActionDialogService);
   protected readonly company = signal('');
+  protected readonly identity = signal<HubCompany | null>(null);
   protected readonly id = signal('');
   protected readonly data = signal<Relationships | null>(null);
   protected readonly error = signal('');
@@ -76,6 +78,7 @@ export class CustomerRelationshipsComponent {
           const company = params.get('companyId') || '';
           const id = params.get('clientId') || '';
           this.company.set(company);
+          this.identity.set(null);
           this.id.set(id);
           this.data.set(null);
           this.error.set('');
@@ -86,11 +89,13 @@ export class CustomerRelationshipsComponent {
           return from(this.auth.initialize()).pipe(
             switchMap(() => this.api.companies()),
             switchMap((list) => {
-              if (!list.companies.some((c) => c.id === company && c.role === 'owner')) {
+              const active = list.companies.find((c) => c.id === company && c.role === 'owner');
+              if (!active) {
                 this.error.set('You do not have access to this workspace.');
                 this.busy.set(false);
                 return EMPTY;
               }
+              this.identity.set(active);
               return this.api.get<Relationships>(this.path(company, id));
             }),
             catchError(() => {

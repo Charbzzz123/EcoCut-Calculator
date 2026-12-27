@@ -1,9 +1,10 @@
-<main class="follow-ups">
-  <header>
+<main class="follow-ups company-space" [attr.data-company]="identity()?.slug">
+  <app-workspace-brand [company]="identity()" section="Follow-ups" />
+  <header class="hub-header">
     <div>
       <a [routerLink]="['/hub/workspace', company(), 'home']">Back to dashboard</a>
       <h1>Client follow-ups</h1>
-      <p>{{ name() }} · Next actions for open opportunities and accepted jobs awaiting a date.</p>
+      <p>Next actions for open opportunities and accepted jobs awaiting a date.</p>
     </div>
     <button type="button" (click)="load()" [disabled]="loading() || saving()">Refresh</button>
   </header>

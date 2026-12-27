@@ -62,3 +62,74 @@ test('quick stats follow the selected company and link to its work', async ({ pa
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(page.getByRole('link', { name: /To schedule/ })).toContainText('0');
 });
+
+test('returning customer report keeps the active company and recovers from load errors', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const air = companies[1];
+  const services: (string | null)[] = [];
+  let outage = false;
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url());
+    const dashboard = '/api/dashboard/postgres/companies/' + air.id;
+    if (url.pathname === '/api/hub/companies')
+      return route.fulfill({ json: { companies, canManage: false } });
+    if (url.pathname === dashboard)
+      return route.fulfill({
+        json: {
+          open: 0,
+          schedule: 0,
+          lowStock: 0,
+          retention: { settings: {}, due: { today: 0, overdue: 0 }, inactivity: null },
+        },
+      });
+    if (url.pathname !== dashboard + '/retention/metrics') return route.fulfill({ status: 404 });
+    services.push(url.searchParams.get('service'));
+    if (outage) return route.fulfill({ status: 503 });
+    return route.fulfill({
+      json: {
+        periods: { ...Object.fromEntries(url.searchParams), timeZone: 'America/Toronto' },
+        counts: {
+          prior: 3,
+          current: 3,
+          returning: 2,
+          selected: 0,
+          attempted: 0,
+          reached: 0,
+          interested: 0,
+          callbackBooked: 0,
+          independentBooked: 0,
+        },
+        returningRate: 2 / 3,
+      },
+    });
+  });
+  await page.goto('/hub');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).press('Enter');
+  await page
+    .getByRole('article')
+    .filter({ has: page.getByRole('heading', { name: air.name }) })
+    .getByRole('link', { name: 'Dashboard' })
+    .press('Enter');
+  await page.getByRole('link', { name: 'Returning customer report' }).press('Enter');
+  await expect(page.getByText('66.7%')).toBeVisible();
+  await expect(page).toHaveTitle('EcoAir | Returning customer report');
+  await expect(page.locator('main')).toHaveAttribute('data-company', 'ecoair');
+  const service = page.getByLabel('Service (optional)');
+  const run = page.getByRole('button', { name: 'Run report' });
+  await service.fill('Vent cleaning');
+  outage = true;
+  await run.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('The report could not be loaded. Try again.');
+  await expect(page.getByText('66.7%')).toHaveCount(0);
+  await expect(service).toHaveValue('Vent cleaning');
+  outage = false;
+  await run.press('Enter');
+  await expect(page.getByText('66.7%')).toBeVisible();
+  await expect(page.getByText(/America\/Toronto · Vent cleaning/)).toBeVisible();
+  expect(services).toEqual([null, 'Vent cleaning', 'Vent cleaning']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole('link', { name: 'EcoAir home' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Company dashboard' })).toBeVisible();
+});

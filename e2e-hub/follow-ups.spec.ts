@@ -50,6 +50,8 @@ test('follow-ups can be set, rescheduled and completed with history', async ({ p
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('link', { name: 'Open workspace' }).click();
   await page.getByRole('link', { name: 'Follow-ups' }).click();
+  await expect(page).toHaveTitle('EcoCut | Follow-ups');
+  await expect(page.locator('main')).toHaveAttribute('data-company', 'ecocut');
   await page.getByRole('button', { name: 'Set next action' }).click();
   await page.getByLabel('Next action').fill('Call for date');
   await page.getByLabel('Due date').fill('2027-01-15');

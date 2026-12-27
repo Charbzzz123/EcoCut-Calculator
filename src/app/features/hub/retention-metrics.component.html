@@ -1,21 +1,34 @@
-<main class="retention">
-  <header>
+<main class="retention company-space" [attr.data-company]="identity()?.slug">
+  <app-workspace-brand [company]="identity()" section="Returning customer report" />
+  <header class="hub-header">
     <a [routerLink]="['/hub/workspace', company(), 'home']">Company dashboard</a>
     <h1>Returning customer report</h1>
   </header>
-  <form (ngSubmit)="load()">
+  <form (ngSubmit)="load()" [attr.aria-busy]="busy()">
     <h2>Prior period</h2>
     <label
-      >From <input type="date" name="priorFrom" [(ngModel)]="filter.priorFrom" required
+      >From
+      <input
+        type="date"
+        name="priorFrom"
+        [disabled]="busy()"
+        [(ngModel)]="filter.priorFrom"
+        required
     /></label>
     <label
-      >Through <input type="date" name="priorTo" [(ngModel)]="filter.priorTo" required
+      >Through
+      <input type="date" name="priorTo" [disabled]="busy()" [(ngModel)]="filter.priorTo" required
     /></label>
     <h2>Comparison period</h2>
-    <label>From <input type="date" name="from" [(ngModel)]="filter.from" required /></label>
-    <label>Through <input type="date" name="to" [(ngModel)]="filter.to" required /></label>
     <label
-      >Service (optional) <input name="service" [(ngModel)]="filter.service" maxlength="100"
+      >From <input type="date" name="from" [disabled]="busy()" [(ngModel)]="filter.from" required
+    /></label>
+    <label
+      >Through <input type="date" name="to" [disabled]="busy()" [(ngModel)]="filter.to" required
+    /></label>
+    <label
+      >Service (optional)
+      <input name="service" [disabled]="busy()" [(ngModel)]="filter.service" maxlength="100"
     /></label>
     <button [disabled]="busy()">Run report</button>
   </form>
