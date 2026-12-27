@@ -66,6 +66,9 @@ export class CompanyWorkspaceComponent {
   private readonly auth = inject(HubAuthService);
   private readonly destroy = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly clientHistoryHeading =
+    viewChild<ElementRef<HTMLElement>>('clientHistoryHeading');
+  private clientHistoryTrigger: HTMLButtonElement | null = null;
   private readonly jobHeading = viewChild<ElementRef<HTMLElement>>('jobHeading');
   private readonly bookingHeading = viewChild<ElementRef<HTMLElement>>('bookingHeading');
   protected readonly jobId = signal('');
@@ -142,6 +145,7 @@ export class CompanyWorkspaceComponent {
     id: string;
     label: string;
     people: string;
+    address: string;
     remaining: number;
     activeIds: string[];
     action: 'end' | 'clock-out';
@@ -193,14 +197,20 @@ export class CompanyWorkspaceComponent {
             takeUntil(this.cancel),
             map((data) => ({ id, data })),
             catchError(() => {
-              this.error.set('Client history could not be loaded.');
+              this.error.set('Client history could not be loaded. Open it again to retry.');
+              this.focusWarning();
               return EMPTY;
             }),
           );
         }),
         takeUntilDestroyed(this.destroy),
       )
-      .subscribe((value) => this.clientDetail.set(value));
+      .subscribe((value) => {
+        this.clientDetail.set(value);
+        afterNextRender(() => this.clientHistoryHeading()?.nativeElement.focus(), {
+          injector: this.injector,
+        });
+      });
     this.bookingRequests
       .pipe(
         switchMap(({ id, today }) => {
@@ -304,6 +314,7 @@ export class CompanyWorkspaceComponent {
           this.page.set(null);
           this.booking.set(null);
           this.clientDetail.set(null);
+          this.clientHistoryTrigger = null;
           this.company.set(null);
           this.companies.set([]);
           this.error.set('');
@@ -626,6 +637,7 @@ export class CompanyWorkspaceComponent {
       action: worker ? 'clock-out' : 'end',
       people: worker ? worker.name : run.active.map((m) => m.name).join(', '),
       label: run.displayLabel,
+      address: run.address,
       remaining: worker ? run.active.length - 1 : 0,
     });
     afterNextRender(() => this.runHeading()?.nativeElement.focus(), { injector: this.injector });
@@ -724,12 +736,15 @@ export class CompanyWorkspaceComponent {
       typeof record['id'] === 'string'
     );
   }
-  protected openClient(id: string, after?: string) {
+  protected openClient(id: string, after?: string, trigger?: HTMLButtonElement) {
     this.error.set('');
+    if (trigger) this.clientHistoryTrigger = trigger;
     this.clientRequests.next({ id, after });
   }
   protected closeClient() {
     this.clientDetail.set(null);
+    this.clientHistoryTrigger?.focus();
+    this.clientHistoryTrigger = null;
   }
   protected openBooking(id: string, today = false) {
     this.cancelDraftLoad.next();
