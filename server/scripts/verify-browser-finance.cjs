@@ -157,7 +157,8 @@ async function verifyBrowserFinance({
     assert.deepEqual(inventory.rows, [
       { status: 'sold', employee_id: employee.id },
     ]);
-    await page.getByRole('link', { name: 'Finance', exact: true }).click();
+    await page.getByRole('link', { name: 'Back to job finance', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Contract details' })).toContainText('Synthetic trim');
     await page
       .getByRole('link', { name: 'Supplier bills and expenses' })
       .click();

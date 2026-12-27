@@ -2,7 +2,12 @@
   <app-workspace-brand [company]="identity()" section="Inventory" />
   <header class="hub-header">
     <a [routerLink]="['/hub/workspace', companyId(), 'clients']">Workspace</a>
-    <a [routerLink]="['/hub/workspace', companyId(), 'finance']">Finance</a>
+    <a
+      [routerLink]="['/hub/workspace', companyId(), 'finance']"
+      [queryParams]="{ job: linkedJob() }"
+    >
+      {{ linkedJob() ? 'Back to job finance' : 'Finance' }}
+    </a>
   </header>
   <h1>Inventory</h1>
   @if (error()) {
@@ -33,9 +38,19 @@
         >
         <button type="submit" [disabled]="busy()">Search</button>
       </form>
-      <a [routerLink]="['/hub/workspace', companyId(), 'stock']">Stock movements</a>
-      <a [routerLink]="['/hub/workspace', companyId(), 'equipment']">Service reminders</a>
-      <button type="button" class="primary" (click)="editItem()">Add equipment</button>
+      <nav class="hub-header" aria-label="Equipment actions">
+        <a
+          [routerLink]="['/hub/workspace', companyId(), 'stock']"
+          [queryParams]="{ job: linkedJob() }"
+          >Stock movements</a
+        >
+        <a
+          [routerLink]="['/hub/workspace', companyId(), 'equipment']"
+          [queryParams]="{ job: linkedJob() }"
+          >Service reminders</a
+        >
+        <button type="button" class="primary" (click)="editItem()">Add equipment</button>
+      </nav>
       <ul class="record-list">
         @for (item of items().records; track item.id) {
           <li class="item">
@@ -46,7 +61,9 @@
             @if (item.acquiredOn) {
               <span>Time owned: {{ age(item.acquiredOn) }}</span>
             }
-            <a [routerLink]="['/hub/workspace', companyId(), 'equipment', item.id]"
+            <a
+              [routerLink]="['/hub/workspace', companyId(), 'equipment', item.id]"
+              [queryParams]="{ job: linkedJob() }"
               >Service and costs</a
             >
             <button type="button" (click)="editItem(item)">Edit equipment</button>

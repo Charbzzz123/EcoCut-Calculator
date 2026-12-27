@@ -3,7 +3,11 @@
   <h1>Finance</h1>
   <header class="hub-header">
     <a [routerLink]="['/hub/workspace', companyId(), 'jobs']">Workspace jobs</a>
-    <a [routerLink]="['/hub/workspace', companyId(), 'inventory']">Inventory</a>
+    <a
+      [routerLink]="['/hub/workspace', companyId(), 'inventory']"
+      [queryParams]="{ job: selected()?.jobId }"
+      >Inventory</a
+    >
     <a [routerLink]="['/hub/workspace', companyId(), 'expenses']">Supplier bills and expenses</a>
     <a [routerLink]="['/hub/workspace', companyId(), 'cash']">Daily cash and accounts</a>
   </header>
@@ -97,6 +101,9 @@
     @if (selected(); as job) {
       <section class="panel administration" aria-label="Contract details">
         <h2 #contractHeading tabindex="-1">{{ job.label }}</h2>
+        <a [routerLink]="['/hub/workspace', companyId(), 'jobs']" [queryParams]="{ job: job.jobId }"
+          >Open this job in Jobs</a
+        >
         <section aria-label="Recorded crew hours">
           <h3>Crew hours</h3>
           @if (labor(); as summary) {
@@ -150,6 +157,9 @@
               <dd>{{ dollars(c.balance.creditDueCents) }}</dd>
             </div>
           </dl>
+          @if (c.history.length) {
+            <button type="button" (click)="paymentHistory.focus()">Review payment history</button>
+          }
           @if (c.balance.writtenOffCents) {
             <p>Written off {{ dollars(c.balance.writtenOffCents) }}</p>
           }
@@ -173,11 +183,11 @@
               >Use job stock</a
             >
           </nav>
-          <h3>History</h3>
-          <ol>
+          <h3 #paymentHistory tabindex="-1">Payment and contract history</h3>
+          <ol aria-label="Payment and contract history">
             @for (entry of c.history; track entry.id) {
               <li>
-                {{ entry.effectiveOn }} · {{ entry.kind }}
+                {{ entry.effectiveOn }} · {{ entry.kind === 'reverse' ? 'Reversal' : entry.kind }}
                 @if (entry.cents !== null) {
                   · {{ dollars(entry.cents) }}
                 }
@@ -186,6 +196,23 @@
                 }
                 @if (entry.note) {
                   · {{ entry.note }}
+                }
+                @if (reversedEntries().has(entry.id)) {
+                  · Reversed
+                }
+                @if (entry.targetId && historyEntries().get(entry.targetId); as original) {
+                  <div>
+                    Original {{ original.kind }} · {{ original.effectiveOn }}
+                    @if (original.cents !== null) {
+                      · {{ dollars(original.cents) }}
+                    }
+                    @if (original.accountId) {
+                      · {{ accountName(original.accountId) }}
+                    }
+                    @if (original.note) {
+                      · {{ original.note }}
+                    }
+                  </div>
                 }
               </li>
             } @empty {
@@ -252,15 +279,19 @@
                   <option value="">Choose entry</option>
                   @for (entry of c.history; track entry.id) {
                     @if (
-                      entry.kind === 'payment' ||
-                      (form.kind === 'reverse' &&
-                        (entry.kind === 'refund' || entry.kind === 'writeoff'))
+                      !reversedEntries().has(entry.id) &&
+                      (entry.kind === 'payment' ||
+                        (form.kind === 'reverse' &&
+                          (entry.kind === 'refund' || entry.kind === 'writeoff')))
                     ) {
                       <option [value]="entry.id">
                         {{ entry.effectiveOn }} · {{ entry.kind }} ·
                         {{ entry.cents ? dollars(entry.cents) : '' }}
                         @if (entry.accountId) {
                           · {{ accountName(entry.accountId) }}
+                        }
+                        @if (entry.note) {
+                          · {{ entry.note }}
                         }
                       </option>
                     }

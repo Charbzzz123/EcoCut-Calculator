@@ -5,6 +5,7 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   inject,
@@ -109,6 +110,17 @@ export class FinanceWorkspaceComponent {
   protected readonly next = signal<string | null>(null);
   protected readonly selected = signal<Job | null>(null);
   protected readonly contract = signal<Contract | null>(null);
+  protected readonly historyEntries = computed(
+    () => new Map(this.contract()?.history.map((entry) => [entry.id, entry])),
+  );
+  protected readonly reversedEntries = computed(
+    () =>
+      new Set(
+        this.contract()
+          ?.history.filter((entry) => entry.kind === 'reverse')
+          .map((entry) => entry.targetId),
+      ),
+  );
   protected readonly error = signal('');
   protected readonly message = signal('');
   protected readonly busy = signal(false);

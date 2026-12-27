@@ -107,7 +107,44 @@ async function verifyJobFinance(page, read, companyId, jobId) {
   await cash(10000, 5000);
   await link('Back to job finance').click();
   await balance(30000, 2);
+  await field('Amount (CAD)').fill('10');
+  await field('Account').selectOption({ label: 'Job bank' });
+  await field('Reason or note').fill('Duplicate entry');
+  const duplicate = await save('Record change');
+  await balance(29000, 3);
+  await button('Review payment history').press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'Payment and contract history' }),
+  ).toBeFocused();
+  const history = page.getByRole('list', {
+    name: 'Payment and contract history',
+  });
+  const payment = history
+    .getByRole('listitem')
+    .filter({ hasText: 'Duplicate entry' });
+  await expect(payment).toContainText('Job bank');
+  await expect(payment).toContainText('10.00');
+  await field('Action').selectOption('reverse');
+  await expect(
+    field('Original entry').locator('option', { hasText: 'Duplicate entry' }),
+  ).toHaveAttribute('value', duplicate.id);
+  await field('Original entry').selectOption(duplicate.id);
+  await field('Reason or note').fill('Removed duplicate payment');
+  const reversal = await save('Record change');
+  assert.equal(reversal.targetId, duplicate.id);
+  await balance(30000, 4);
+  await cash(10000, 5000);
+  const corrected = history
+    .getByRole('listitem')
+    .filter({ hasText: 'Removed duplicate payment' });
+  await expect(corrected).toContainText(
+    /Original payment.*10.00.*Job bank.*Duplicate entry/,
+  );
+
   await field('Action').selectOption('refund');
+  await expect(
+    field('Original entry').locator('option', { hasText: 'Duplicate entry' }),
+  ).toHaveCount(0);
   await field('Amount (CAD)').fill('25');
   await field('Account').selectOption({ label: 'Job drawer' });
   const original = field('Original entry').getByText(/Job drawer/);
@@ -117,7 +154,7 @@ async function verifyJobFinance(page, read, companyId, jobId) {
   );
   await field('Reason or note').fill('Returned deposit');
   await save('Record change');
-  await balance(32500, 3);
+  await balance(32500, 5);
   await cash(7500, 5000);
   await link('Add job bill').click();
   await expect(page.getByText(/Job · .*Mapleproof/)).toBeVisible();
@@ -142,7 +179,7 @@ async function verifyJobFinance(page, read, companyId, jobId) {
   assert.equal(bills.length, 1);
   assert.equal(Number(bills[0].remainingCents), 2500);
   await bill.getByRole('link', { name: 'View job finance' }).click();
-  await balance(32500, 3);
+  await balance(32500, 5);
   await link('Daily cash and accounts').click();
   await page.locator('[name=from]').selectOption({ label: 'Job drawer' });
   await page.locator('[name=to]').selectOption({ label: 'Job bank' });
@@ -197,7 +234,25 @@ async function verifyJobFinance(page, read, companyId, jobId) {
   await field('Find a job across seasons').fill('Mapleproof');
   await button('Search').click();
   await button(job.label).click();
-  await balance(32500, 3);
+  await balance(32500, 5);
+  await link('Use job stock').click();
+  await link('Inventory').press('Enter');
+  await expect(page).toHaveURL(new RegExp('/inventory\\?job=' + jobId));
+  await link('Service reminders').press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'Service reminders' }),
+  ).toBeVisible();
+  await link('Inventory').press('Enter');
+  await expect(page).toHaveURL(new RegExp('/inventory\\?job=' + jobId));
+  await row('Maple mulch')
+    .getByRole('link', { name: 'Service and costs' })
+    .press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'Service and cost history' }),
+  ).toBeVisible();
+  await link('Inventory').press('Enter');
+  await link('Back to job finance').press('Enter');
+  await balance(32500, 5);
   await link('Use job stock').click();
   await item.getByRole('button', { name: 'Open stock' }).click();
   await expect(
@@ -240,7 +295,16 @@ async function verifyJobFinance(page, read, companyId, jobId) {
   await expect(target).not.toContainText('Mulch for beds');
   await expect(target).toContainText('Unopened bags');
   await link('Back to job finance').click();
-  await balance(32500, 3);
+  await balance(32500, 5);
+  await fits();
+  await link('Open this job in Jobs').press('Enter');
+  await expect(page).toHaveURL(new RegExp('/jobs\\?job=' + jobId));
+  const jobs = page
+    .getByRole('list', { name: 'Workspace records' })
+    .getByRole('listitem');
+  await expect(jobs).toHaveCount(1);
+  await expect(jobs.first()).toContainText('Mapleproof');
+  await expect(jobs.first()).toContainText('12 Synthetic Lane');
   await fits();
 }
 module.exports = { verifyJobFinance };
