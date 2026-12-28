@@ -8,10 +8,20 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { catchError, EMPTY, from, Subject, switchMap, takeUntil, tap, type Observable } from 'rxjs';
+import {
+  catchError,
+  EMPTY,
+  from,
+  map,
+  Subject,
+  switchMap,
+  takeUntil,
+  tap,
+  type Observable,
+} from 'rxjs';
 import { HubApiService } from './hub-api.service';
 import { HubAuthService } from './hub-auth.service';
 interface Work {
@@ -107,6 +117,9 @@ export class EquipmentLifecycleComponent {
   private readonly cancel = new Subject<void>();
   private pending: { payload: string; id: string } | null = null;
   protected readonly company = signal('');
+  protected readonly linkedJob = toSignal(
+    this.route.queryParamMap.pipe(map((query) => query.get('job'))),
+  );
   protected readonly itemId = signal('');
   protected readonly ready = signal(false);
   protected readonly busy = signal(false);

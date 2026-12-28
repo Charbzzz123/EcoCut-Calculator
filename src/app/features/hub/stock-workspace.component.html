@@ -1,7 +1,11 @@
 <main class="company-space" [attr.data-company]="identity()?.slug">
   <app-workspace-brand [company]="identity()" section="Stock" />
   <header class="hub-header">
-    <a [routerLink]="['/hub/workspace', company(), 'inventory']">Inventory</a>
+    <a
+      [routerLink]="['/hub/workspace', company(), 'inventory']"
+      [queryParams]="{ job: linkedJob() }"
+      >Inventory</a
+    >
   </header>
   <h1>Stock movements</h1>
   @if (error() && !current()) {

@@ -1,10 +1,21 @@
 import { WorkspaceBrandComponent } from './workspace-brand.component';
 import type { HubCompany } from './hub-api.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, EMPTY, expand, from, reduce, Subject, switchMap, takeUntil, tap } from 'rxjs';
+import {
+  catchError,
+  EMPTY,
+  expand,
+  from,
+  map,
+  reduce,
+  Subject,
+  switchMap,
+  takeUntil,
+  tap,
+} from 'rxjs';
 import { HubApiService } from './hub-api.service';
 import { HubAuthService } from './hub-auth.service';
 
@@ -83,6 +94,9 @@ export class InventoryWorkspaceComponent {
   private readonly cancel = new Subject<void>();
   private keys = new Map<string, { payload: string; id: string }>();
   protected readonly companyId = signal('');
+  protected readonly linkedJob = toSignal(
+    this.route.queryParamMap.pipe(map((query) => query.get('job'))),
+  );
   protected readonly categories = signal<Category[]>([]);
   protected readonly items = signal<ItemPage>({ records: [], nextCursor: null });
   protected readonly employees = signal<Employee[]>([]);

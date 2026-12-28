@@ -1,8 +1,16 @@
 <main class="company-space" [attr.data-company]="identity()?.slug">
   <app-workspace-brand [company]="identity()" section="Equipment" />
   <header class="hub-header">
-    <a [routerLink]="['/hub/workspace', company(), 'inventory']">Inventory</a>
-    <a [routerLink]="['/hub/workspace', company(), 'equipment']">Service reminders</a>
+    <a
+      [routerLink]="['/hub/workspace', company(), 'inventory']"
+      [queryParams]="{ job: linkedJob() }"
+      >Inventory</a
+    >
+    <a
+      [routerLink]="['/hub/workspace', company(), 'equipment']"
+      [queryParams]="{ job: linkedJob() }"
+      >Service reminders</a
+    >
     <a [routerLink]="['/hub/workspace', company(), 'expenses']">Expenses</a>
   </header>
   @if (error()) {
@@ -17,7 +25,9 @@
     <ul>
       @for (d of due(); track d.id) {
         <li>
-          <a [routerLink]="['/hub/workspace', company(), 'equipment', d.id]"
+          <a
+            [routerLink]="['/hub/workspace', company(), 'equipment', d.id]"
+            [queryParams]="{ job: linkedJob() }"
             >{{ d.name }} · {{ d.tag }}</a
           >
           · Due {{ d.nextDue }}
@@ -39,27 +49,26 @@
       <ul>
         @for (w of d.work; track w.id) {
           <li>
-            {{ w.workedOn }} · {{ w.kind }} · {{ w.description }}
+            <div>{{ w.workedOn }} · {{ w.kind }} · {{ w.description }}</div>
             @if (w.reversalId) {
-              <span>Corrected · {{ w.reason }}</span>
+              <div>Corrected · {{ w.reason }}</div>
             }
             @if (w.kind === 'repair' && !w.completedOn) {
-              <span>Open repair</span>
+              <div>Open repair</div>
             }
             @if (w.completedOn) {
-              <span>Completed {{ w.completedOn }}</span>
+              <div>Completed {{ w.completedOn }}</div>
             }
             @if (w.nextDue) {
-              <span>Next service {{ w.nextDue }}</span>
+              <div>Next service {{ w.nextDue }}</div>
             }
             @if (w.downtimeStart) {
-              <span>Downtime {{ w.downtimeStart }} to {{ w.downtimeEnd || 'open' }}</span>
+              <div>Downtime {{ w.downtimeStart }} to {{ w.downtimeEnd || 'open' }}</div>
             }
             @if (w.cents) {
-              <span
-                >Expense {{ money(w.cents) }} · Paid {{ money(w.paidCents) }} ·
-                {{ w.supplier }}</span
-              >
+              <div>
+                Expense {{ money(w.cents) }} · Paid {{ money(w.paidCents) }} · {{ w.supplier }}
+              </div>
             }
             @if (!w.reversalId && w.kind === 'repair' && !w.completedOn) {
               <button type="button" (click)="chooseCorrection('complete-work', w.id)">

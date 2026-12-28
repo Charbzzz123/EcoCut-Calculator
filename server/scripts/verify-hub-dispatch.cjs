@@ -731,8 +731,8 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
     job.id,
   );
   const after = await counts();
-  // Receipts, refund, supplier payment, both transfer legs and shortage.
-  assert.equal(Number(after.cash_entries) - Number(before.cash_entries), 7);
+  // Receipts, duplicate and reversal, refund, supplier payment, transfer legs and shortage.
+  assert.equal(Number(after.cash_entries) - Number(before.cash_entries), 9);
   assert.deepEqual({ ...after, cash_entries: before.cash_entries }, before);
 }
 module.exports = { verifyHubDispatch };
