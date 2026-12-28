@@ -4,7 +4,12 @@ import { mockCalendar } from './support';
 test('mobile dashboard and entry dialog remain usable', async ({ page }) => {
   await mockCalendar(page);
   await page.goto('/home');
-  await expect(page.getByRole('heading', { name: 'EcoCut Dashboard' })).toBeVisible();
+  const heading = page.getByRole('heading', { name: 'EcoCut Dashboard' });
+  await expect(heading).toBeVisible();
+  await expect(page.getByText('Development workspace')).toBeVisible();
+  const action = page.getByRole('button', { name: /^Start Next Job/ });
+  await expect(action).toBeInViewport();
+  expect((await action.boundingBox())!.y - (await heading.boundingBox())!.y).toBeLessThan(180);
   await page.getByRole('button', { name: 'Add Entry' }).click();
   await page.getByRole('button', { name: 'Warm Lead' }).click();
   const dialog = page.getByRole('dialog');

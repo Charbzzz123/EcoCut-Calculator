@@ -36,8 +36,8 @@ test('broadcast filters recipients, previews merge fields, and confirms a test S
   await page.getByLabel('Test SMS destination').fill('(514) 555-0199');
   await expect(page.getByRole('button', { name: 'Send test' })).toBeEnabled();
   await page.getByRole('button', { name: 'Send test' }).click();
-  const confirmation = page.locator('.confirmation-modal');
-  await expect(confirmation.getByRole('heading', { name: 'Confirm test send' })).toBeVisible();
+  const confirmation = page.getByRole('dialog', { name: 'Confirm test send' });
+  await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await confirmation.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]?.channel).toBe('sms');
@@ -65,6 +65,7 @@ test('broadcast dispatch requires confirmation and sends only selected recipient
   request,
 }) => {
   const { client, entry } = await seedEntry(request);
+  await page.setViewportSize({ width: 320, height: 844 });
   const dispatched: { channel: string; recipients: { clientLabel: string; smsBody: string }[] }[] =
     [];
   await page.route('**/api/communications/dispatch', async (route) => {
@@ -86,17 +87,20 @@ test('broadcast dispatch requires confirmation and sends only selected recipient
   await page.getByRole('button', { name: 'Confirm channel selection' }).click();
   await expect(page.getByRole('button', { name: 'Confirm broadcast' })).toBeEnabled();
   await page.getByRole('button', { name: 'Confirm broadcast' }).click();
-  const confirmation = page.locator('.confirmation-modal');
+  const confirmation = page.getByRole('dialog', { name: 'Confirm broadcast dispatch' });
   await expect(
     confirmation.getByRole('heading', { name: 'Confirm broadcast dispatch' }),
   ).toBeVisible();
   await expect.poll(() => dispatched.length).toBe(0);
-  await confirmation.getByRole('button', { name: 'Cancel' }).click();
+  const trigger = page.getByRole('button', { name: 'Confirm broadcast' });
+  await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
   await expect(confirmation).toBeHidden();
+  await expect(trigger).toBeFocused();
   await expect.poll(() => dispatched.length).toBe(0);
 
   await page.getByRole('button', { name: 'Confirm broadcast' }).click();
-  await confirmation.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await confirmation.getByRole('button', { name: 'Confirm', exact: true }).press('Enter');
   await expect.poll(() => dispatched.length).toBe(1);
   expect(dispatched[0]?.channel).toBe('sms');
   expect(dispatched[0]?.recipients).toHaveLength(1);

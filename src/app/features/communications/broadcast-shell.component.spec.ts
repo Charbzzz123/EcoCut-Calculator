@@ -1166,9 +1166,7 @@ describe('BroadcastShellComponent', () => {
     expect(dateTimeInput).not.toBeNull();
   });
 
-  it('handles confirmation backdrop interactions for click and keyboard', () => {
-    vi.useFakeTimers();
-    facadeMock.confirmationOpen.set(true);
+  it('dismisses confirmation on native cancel without dispatching', () => {
     facadeMock.confirmationPayload.set({
       mode: 'dispatch',
       channel: 'both',
@@ -1177,20 +1175,13 @@ describe('BroadcastShellComponent', () => {
     });
     fixture.detectChanges();
 
-    const modal = fixture.nativeElement.querySelector('.confirmation-modal') as HTMLElement;
-    modal.click();
-    expect(facadeMock.closeConfirmation).toHaveBeenCalledTimes(0);
+    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+    const cancel = new Event('cancel', { cancelable: true });
+    dialog.dispatchEvent(cancel);
 
-    const backdrop = fixture.nativeElement.querySelector('.confirmation-backdrop') as HTMLElement;
-    backdrop.click();
-    vi.advanceTimersByTime(220);
-    backdrop.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    vi.advanceTimersByTime(220);
-    backdrop.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
-    vi.advanceTimersByTime(220);
-
-    expect(facadeMock.closeConfirmation).toHaveBeenCalledTimes(3);
-    vi.useRealTimers();
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(facadeMock.closeConfirmation).toHaveBeenCalledTimes(1);
+    expect(facadeMock.confirmCurrentAction).not.toHaveBeenCalled();
   });
 
   it('renders test confirmation title when payload mode is test', () => {
