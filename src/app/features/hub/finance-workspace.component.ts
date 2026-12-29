@@ -43,6 +43,16 @@ interface Change {
   effectiveOn: string;
   note: string | null;
 }
+interface ChangeCommand {
+  id: string;
+  kind: string;
+  cents: number | null;
+  targetId: string | null;
+  accountId: string | null;
+  method: string | null;
+  effectiveOn: string;
+  note: string | null;
+}
 interface Contract {
   id: string;
   jobId: string;
@@ -121,6 +131,9 @@ export class FinanceWorkspaceComponent {
           .map((entry) => entry.targetId),
       ),
   );
+  protected readonly pendingChange = signal<ChangeCommand | null>(null);
+  private readonly recoveryHeading = viewChild<ElementRef<HTMLElement>>('recoveryHeading');
+  protected readonly recoveryMessage = signal('');
   protected readonly error = signal('');
   protected readonly message = signal('');
   protected readonly busy = signal(false);
@@ -152,6 +165,8 @@ export class FinanceWorkspaceComponent {
         tap(() => {
           this.cancel.next();
           this.keys.clear();
+          this.pendingChange.set(null);
+          this.recoveryMessage.set('');
           this.accounts.set([]);
           this.jobs.set([]);
           this.next.set(null);
@@ -223,7 +238,11 @@ export class FinanceWorkspaceComponent {
   private base() {
     return '/finance/postgres/companies/' + encodeURIComponent(this.companyId());
   }
-  private request<T>(source: import('rxjs').Observable<T>, success: (value: T) => void) {
+  private request<T>(
+    source: import('rxjs').Observable<T>,
+    success: (value: T) => void,
+    failure?: (error: { status?: number }) => void,
+  ) {
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
@@ -232,9 +251,10 @@ export class FinanceWorkspaceComponent {
         this.busy.set(false);
         success(value);
       },
-      error: () => {
+      error: (error: { status?: number }) => {
         this.busy.set(false);
         this.error.set('Could not complete the request. Check the details and retry.');
+        failure?.(error);
       },
     });
   }
@@ -316,6 +336,8 @@ export class FinanceWorkspaceComponent {
           },
         );
         if (this.selected()?.jobId !== job.jobId) {
+          this.pendingChange.set(null);
+          this.recoveryMessage.set('');
           Object.assign(this.form, {
             kind: 'payment',
             amount: '',
@@ -379,7 +401,7 @@ export class FinanceWorkspaceComponent {
   }
   protected postChange() {
     const c = this.contract();
-    if (!c) return;
+    if (!c || this.busy() || this.pendingChange()) return;
     const kind = this.form.kind;
     const cents = ['payment', 'refund', 'amend', 'writeoff'].includes(kind)
       ? money(this.form.amount)
@@ -397,24 +419,83 @@ export class FinanceWorkspaceComponent {
       effectiveOn: this.form.effectiveOn,
       note: this.form.note || null,
     };
-    const id = this.key('change:' + c.id, payload);
+    this.submitChange(c.id, { ...payload, id: this.key('change:' + c.id, payload) });
+  }
+
+  protected retryChange() {
+    const command = this.pendingChange();
+    const contract = this.contract();
+    if (command && contract && !this.busy()) this.submitChange(contract.id, command);
+  }
+
+  protected reviewChange() {
+    const command = this.pendingChange();
+    const contract = this.contract();
+    if (!command || !contract || this.busy()) return;
     this.request(
-      this.api.post<Contract>(this.base() + '/contracts/' + c.id + '/changes', { ...payload, id }),
-      (updated) => {
-        this.keys.delete('change:' + c.id);
-        this.contract.set(updated);
-        Object.assign(this.form, {
-          amount: '',
-          targetId: '',
-          note: '',
-          method: '',
-          kind: 'payment',
-        });
-        this.cash.set(null);
-        this.message.set('Change recorded.');
+      this.api.get<Contract>(this.base() + '/contracts/' + encodeURIComponent(contract.id)),
+      (current) => {
+        this.contract.set(current);
+        if (current.history.some((entry) => entry.id === command.id)) {
+          this.changeSaved(current, 'The original change was already recorded.');
+        } else {
+          this.recoveryMessage.set(
+            'The change is not in the current history. Retrying sends the original details.',
+          );
+        }
+      },
+      () => {
+        this.error.set('');
+        this.recoveryMessage.set(
+          'Could not load saved history. Check again or retry the original request.',
+        );
       },
     );
   }
+
+  private submitChange(contractId: string, command: ChangeCommand) {
+    this.request(
+      this.api.post<Contract>(this.base() + '/contracts/' + contractId + '/changes', command),
+      (updated) => this.changeSaved(updated, 'Change recorded.'),
+      (error) => {
+        if (error?.status && error.status < 500) {
+          if (this.pendingChange() && error.status === 409) {
+            this.recoveryMessage.set(
+              'The original request was rejected. Check the contract history before recording another change.',
+            );
+          }
+          return;
+        }
+        this.error.set('');
+        this.pendingChange.set(command);
+        this.recoveryMessage.set(
+          'We could not confirm this change. Check the saved history or retry the original request.',
+        );
+        afterNextRender(() => this.recoveryHeading()?.nativeElement.focus(), {
+          injector: this.injector,
+        });
+      },
+    );
+  }
+
+  private changeSaved(updated: Contract, message: string) {
+    const recovered = this.pendingChange() !== null;
+    this.keys.delete('change:' + updated.id);
+    this.contract.set(updated);
+    this.pendingChange.set(null);
+    this.recoveryMessage.set('');
+    Object.assign(this.form, {
+      amount: '',
+      targetId: '',
+      note: '',
+      method: '',
+      kind: 'payment',
+    });
+    this.cash.set(null);
+    this.message.set(message);
+    if (recovered) this.contractHeading()?.nativeElement.focus();
+  }
+
   protected dollars(cents: number | string) {
     const value = BigInt(cents);
     const absolute = value < 0n ? -value : value;

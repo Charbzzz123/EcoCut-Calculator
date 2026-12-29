@@ -219,102 +219,126 @@
               <li>No changes yet.</li>
             }
           </ol>
-          <form #changeForm="ngForm" (ngSubmit)="postChange()" class="lead-form">
-            <h3>Record a change</h3>
-            <label
-              >Action
-              <select
-                name="kind"
-                aria-label="Action"
-                [(ngModel)]="form.kind"
-                (ngModelChange)="form.targetId = ''; form.amount = ''; form.note = ''"
-              >
-                <option value="payment">Payment</option>
-                <option value="refund">Refund</option>
-                <option value="amend">Change agreed amount</option>
-                <option value="writeoff">Write off balance</option>
-                <option value="reverse">Reverse an entry</option>
-                <option value="cancel">Cancel contract</option>
-              </select></label
-            >
-            @if (['payment', 'refund', 'amend', 'writeoff'].includes(form.kind)) {
+          @if (pendingChange(); as pending) {
+            <section class="panel" aria-label="Confirm the saved change">
+              <h3 #recoveryHeading tabindex="-1">Check the last change</h3>
+              <p>
+                {{ pending.effectiveOn }} · {{ pending.kind }}
+                @if (pending.cents !== null) {
+                  · {{ dollars(pending.cents) }}
+                }
+                @if (pending.accountId) {
+                  · {{ accountName(pending.accountId) }}
+                }
+              </p>
+              <p role="alert">{{ recoveryMessage() }}</p>
+              <div class="hub-header">
+                <button type="button" [disabled]="busy()" (click)="reviewChange()">
+                  Check saved history
+                </button>
+                <button type="button" [disabled]="busy()" (click)="retryChange()">
+                  Retry original change
+                </button>
+              </div>
+            </section>
+          } @else {
+            <form #changeForm="ngForm" (ngSubmit)="postChange()" class="lead-form">
+              <h3>Record a change</h3>
               <label
-                >{{ form.kind === 'amend' ? 'New agreed amount (CAD)' : 'Amount (CAD)' }}
-                <input name="amount" [(ngModel)]="form.amount" required inputmode="decimal"
-              /></label>
-            }
-            @if (['payment', 'refund'].includes(form.kind)) {
-              <label
-                >Account
-                <select name="account" aria-label="Account" [(ngModel)]="form.accountId" required>
-                  <option value="">Choose account</option>
-                  @for (account of accounts(); track account.id) {
-                    <option [value]="account.id">{{ account.name }}</option>
-                  }
-                </select></label
-              >
-            }
-            @if (['payment', 'refund'].includes(form.kind)) {
-              <label
-                >Payment method
-                <select name="method" [(ngModel)]="form.method">
-                  <option value="">Unspecified</option>
-                  <option value="cash">Cash</option>
-                  <option value="e-transfer">E-transfer</option>
-                  <option value="card">Card</option>
-                  <option value="cheque">Cheque</option>
-                  <option value="other">Other</option>
-                </select></label
-              >
-            }
-            @if (['refund', 'reverse'].includes(form.kind)) {
-              <label
-                >Original entry
+                >Action
                 <select
-                  name="target"
-                  aria-label="Original entry"
-                  [(ngModel)]="form.targetId"
-                  required
+                  name="kind"
+                  aria-label="Action"
+                  [(ngModel)]="form.kind"
+                  (ngModelChange)="form.targetId = ''; form.amount = ''; form.note = ''"
                 >
-                  <option value="">Choose entry</option>
-                  @for (entry of c.history; track entry.id) {
-                    @if (
-                      !reversedEntries().has(entry.id) &&
-                      (entry.kind === 'payment' ||
-                        (form.kind === 'reverse' &&
-                          (entry.kind === 'refund' || entry.kind === 'writeoff')))
-                    ) {
-                      <option [value]="entry.id">
-                        {{ entry.effectiveOn }} · {{ entry.kind }} ·
-                        {{ entry.cents ? dollars(entry.cents) : '' }}
-                        @if (entry.accountId) {
-                          · {{ accountName(entry.accountId) }}
-                        }
-                        @if (entry.note) {
-                          · {{ entry.note }}
-                        }
-                      </option>
-                    }
-                  }
+                  <option value="payment">Payment</option>
+                  <option value="refund">Refund</option>
+                  <option value="amend">Change agreed amount</option>
+                  <option value="writeoff">Write off balance</option>
+                  <option value="reverse">Reverse an entry</option>
+                  <option value="cancel">Cancel contract</option>
                 </select></label
               >
-            }
-            <label
-              >Effective date
-              <input type="date" name="effective" [(ngModel)]="form.effectiveOn" required
-            /></label>
-            <label
-              >Reason or note
-              <input
-                name="note"
-                [(ngModel)]="form.note"
-                maxlength="1000"
-                [required]="['amend', 'writeoff', 'reverse', 'cancel'].includes(form.kind)"
-            /></label>
-            <button type="submit" class="primary" [disabled]="changeForm.invalid || busy()">
-              Record change
-            </button>
-          </form>
+              @if (['payment', 'refund', 'amend', 'writeoff'].includes(form.kind)) {
+                <label
+                  >{{ form.kind === 'amend' ? 'New agreed amount (CAD)' : 'Amount (CAD)' }}
+                  <input name="amount" [(ngModel)]="form.amount" required inputmode="decimal"
+                /></label>
+              }
+              @if (['payment', 'refund'].includes(form.kind)) {
+                <label
+                  >Account
+                  <select name="account" aria-label="Account" [(ngModel)]="form.accountId" required>
+                    <option value="">Choose account</option>
+                    @for (account of accounts(); track account.id) {
+                      <option [value]="account.id">{{ account.name }}</option>
+                    }
+                  </select></label
+                >
+              }
+              @if (['payment', 'refund'].includes(form.kind)) {
+                <label
+                  >Payment method
+                  <select name="method" [(ngModel)]="form.method">
+                    <option value="">Unspecified</option>
+                    <option value="cash">Cash</option>
+                    <option value="e-transfer">E-transfer</option>
+                    <option value="card">Card</option>
+                    <option value="cheque">Cheque</option>
+                    <option value="other">Other</option>
+                  </select></label
+                >
+              }
+              @if (['refund', 'reverse'].includes(form.kind)) {
+                <label
+                  >Original entry
+                  <select
+                    name="target"
+                    aria-label="Original entry"
+                    [(ngModel)]="form.targetId"
+                    required
+                  >
+                    <option value="">Choose entry</option>
+                    @for (entry of c.history; track entry.id) {
+                      @if (
+                        !reversedEntries().has(entry.id) &&
+                        (entry.kind === 'payment' ||
+                          (form.kind === 'reverse' &&
+                            (entry.kind === 'refund' || entry.kind === 'writeoff')))
+                      ) {
+                        <option [value]="entry.id">
+                          {{ entry.effectiveOn }} · {{ entry.kind }} ·
+                          {{ entry.cents ? dollars(entry.cents) : '' }}
+                          @if (entry.accountId) {
+                            · {{ accountName(entry.accountId) }}
+                          }
+                          @if (entry.note) {
+                            · {{ entry.note }}
+                          }
+                        </option>
+                      }
+                    }
+                  </select></label
+                >
+              }
+              <label
+                >Effective date
+                <input type="date" name="effective" [(ngModel)]="form.effectiveOn" required
+              /></label>
+              <label
+                >Reason or note
+                <input
+                  name="note"
+                  [(ngModel)]="form.note"
+                  maxlength="1000"
+                  [required]="['amend', 'writeoff', 'reverse', 'cancel'].includes(form.kind)"
+              /></label>
+              <button type="submit" class="primary" [disabled]="changeForm.invalid || busy()">
+                Record change
+              </button>
+            </form>
+          }
         } @else {
           <form #contractForm="ngForm" (ngSubmit)="createContract()" class="lead-form">
             <label

@@ -57,6 +57,8 @@ test('owner records a contract and retries a payment without duplicating it', as
       };
       return route.fulfill({ status: 201, json: contract });
     }
+    if (path === base + '/contracts/' + job.contractId && route.request().method() === 'GET')
+      return route.fulfill({ json: contract });
     if (path.endsWith('/changes')) {
       const body = route.request().postDataJSON();
       paymentIds.push(body.id);
@@ -93,8 +95,12 @@ test('owner records a contract and retries a payment without duplicating it', as
     .selectOption((account as unknown as { id: string }).id);
   await page.getByLabel('Amount (CAD)', { exact: true }).fill('250.00');
   await page.getByRole('button', { name: 'Record change' }).click();
-  await expect(page.getByRole('alert')).toBeVisible();
-  await page.getByRole('button', { name: 'Record change' }).click();
+  await expect(page.getByRole('heading', { name: 'Check the last change' })).toBeFocused();
+  await expect(page.getByLabel('Amount (CAD)', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Check saved history' }).press('Enter');
+  await expect(page.getByRole('alert')).toContainText('not in the current history');
+  expect(paymentIds).toHaveLength(1);
+  await page.getByRole('button', { name: 'Retry original change' }).press('Enter');
   await expect(page.getByText('Partially paid', { exact: true })).toBeVisible();
   expect(paymentIds).toHaveLength(2);
   expect(paymentIds[0]).toBe(paymentIds[1]);
