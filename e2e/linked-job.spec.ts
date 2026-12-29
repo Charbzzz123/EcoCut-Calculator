@@ -8,7 +8,11 @@ function futureIsoWindow() {
   return { start: start.toISOString(), end: end.toISOString() };
 }
 
-test('a saved client job autofills and links a new crew assignment', async ({ page, request }) => {
+test('on a phone a saved client job autofills and links a new crew assignment', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const { client, entry } = await seedEntry(request);
   const accepted = await request.patch(`${backendUrl}/entries/${entry.id}/sales-status`, {
     data: { salesStatus: 'accepted', calendar: futureIsoWindow() },
@@ -28,7 +32,8 @@ test('a saved client job autofills and links a new crew assignment', async ({ pa
   expect(employee.ok()).toBe(true);
   const employeeId = ((await employee.json()) as { id: string }).id;
 
-  await page.goto('/jobs/start');
+  await page.goto('/home');
+  await page.getByRole('button', { name: /^Start Next Job/ }).click();
   await page.getByRole('button', { name: 'Schedule later' }).click();
   await page.getByLabel('Linked client job mode *').selectOption(entry.id);
   await expect(page.getByText(`Accepted job: ${client.fullName}`, { exact: false })).toBeVisible();

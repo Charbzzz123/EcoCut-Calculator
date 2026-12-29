@@ -1,13 +1,17 @@
 import { CommonModule } from '@angular/common';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
   OnDestroy,
   OnInit,
   ViewChild,
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import type { ClientSummary } from '@shared/domain/entry/entry-repository.service.js';
@@ -21,7 +25,6 @@ import {
 import { BroadcastFacade } from './broadcast.facade.js';
 import type {
   BroadcastChannel,
-  BroadcastConfirmationPayload,
   BroadcastCostEstimate,
   BroadcastTemplateTarget,
 } from './broadcast.types.js';
@@ -69,13 +72,13 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
   private readonly facade = inject(BroadcastFacade);
   private confirmedChannel: BroadcastChannel | null = null;
   private readonly emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  private confirmationCloseTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly injector = inject(Injector);
+  private readonly confirmationDialog =
+    viewChild<ElementRef<HTMLDialogElement>>('confirmationDialog');
+  private readonly cancelConfirmation =
+    viewChild<ElementRef<HTMLButtonElement>>('cancelConfirmation');
 
   protected readonly headingId = 'broadcast-heading';
-  protected readonly confirmationClosing = signal(false);
-  protected readonly renderedConfirmationPayload = signal<BroadcastConfirmationPayload | null>(
-    null,
-  );
   protected readonly emailCap = signal(80);
   protected readonly smsCap = signal(200);
   protected readonly overridePanelOpen = signal(false);
@@ -127,14 +130,7 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
   protected readonly scheduleAtControl = this.facade.scheduleAtControl;
   protected readonly testEmailControl = this.facade.testEmailControl;
   protected readonly testPhoneControl = this.facade.testPhoneControl;
-  protected readonly confirmationOpen = this.facade.confirmationOpen;
   protected readonly confirmationPayload = this.facade.confirmationPayload;
-  protected readonly shouldRenderConfirmation = computed(
-    () => this.confirmationOpen() || this.confirmationClosing(),
-  );
-  protected readonly activeConfirmationPayload = computed(
-    () => this.confirmationPayload() ?? this.renderedConfirmationPayload(),
-  );
   protected readonly statusBanner = this.facade.statusBanner;
   protected readonly mergeDragTarget = signal<BroadcastTemplateTarget | null>(null);
   protected readonly serviceWindowOptions: SelectDropdownOption[] = [
@@ -516,48 +512,41 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
   }
 
   protected openTestConfirmation(): void {
-    this.clearConfirmationCloseTimer();
-    this.confirmationClosing.set(false);
-    this.renderedConfirmationPayload.set(null);
     this.facade.openTestConfirmation();
+    this.showConfirmationDialog();
   }
 
   protected openDispatchConfirmation(): void {
-    this.clearConfirmationCloseTimer();
-    this.confirmationClosing.set(false);
-    this.renderedConfirmationPayload.set(null);
     this.facade.openDispatchConfirmation();
+    this.showConfirmationDialog();
+  }
+
+  private showConfirmationDialog(): void {
+    afterNextRender(
+      () => {
+        const dialog = this.confirmationDialog()?.nativeElement;
+        if (dialog && !dialog.open) {
+          dialog.showModal();
+          this.cancelConfirmation()?.nativeElement.focus();
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   protected closeConfirmation(): void {
-    if (this.confirmationClosing()) {
-      return;
-    }
-    const payload = this.confirmationPayload();
-    if (payload) {
-      this.renderedConfirmationPayload.set(payload);
-    }
-    this.confirmationClosing.set(true);
-    this.clearConfirmationCloseTimer();
-    this.confirmationCloseTimer = setTimeout(() => {
-      this.facade.closeConfirmation();
-      this.confirmationClosing.set(false);
-      this.renderedConfirmationPayload.set(null);
-      this.confirmationCloseTimer = null;
-    }, 220);
-  }
-
-  protected onConfirmationBackdropClick(event: MouseEvent): void {
-    if (event.target === event.currentTarget) {
-      this.closeConfirmation();
-    }
+    this.closeConfirmationDialog();
+    this.facade.closeConfirmation();
   }
 
   protected confirmCurrentAction(): void {
-    this.clearConfirmationCloseTimer();
-    this.confirmationClosing.set(false);
-    this.renderedConfirmationPayload.set(null);
+    this.closeConfirmationDialog();
     void this.facade.confirmCurrentAction();
+  }
+
+  private closeConfirmationDialog(): void {
+    const dialog = this.confirmationDialog()?.nativeElement;
+    if (dialog?.open) dialog.close();
   }
 
   protected movePreview(offset: -1 | 1): void {
@@ -998,14 +987,7 @@ export class BroadcastShellComponent implements OnInit, OnDestroy {
     return 'Email + SMS';
   }
 
-  private clearConfirmationCloseTimer(): void {
-    if (this.confirmationCloseTimer !== null) {
-      clearTimeout(this.confirmationCloseTimer);
-      this.confirmationCloseTimer = null;
-    }
-  }
-
   ngOnDestroy(): void {
-    this.clearConfirmationCloseTimer();
+    this.closeConfirmationDialog();
   }
 }

@@ -42,7 +42,7 @@ export class HomeDataService {
       {
         id: 'start-next-job',
         label: 'Start Next Job',
-        description: 'Resume the next queued job',
+        description: 'Choose a job, review crew availability and start or schedule it',
         icon: '\u25B6\uFE0F',
         command: 'start-next-job',
       },
@@ -84,7 +84,7 @@ export class HomeDataService {
       {
         id: 'broadcast',
         label: 'Client Broadcast',
-        description: 'Send announcement to all clients',
+        description: 'Build and preview a campaign for selected clients',
         icon: '\u{1F4AC}',
         command: 'broadcast-clients',
       },
