@@ -415,6 +415,9 @@ async function verifyCompanyIsolation({
             ...restore, pool, scope, otherScope, runtimeUrl,
           });
         }
+        await require('./verify-pending-lead-switch.cjs').verifyPendingLeadSwitch({
+          page, admin, origin, ownerToken, first: scope.companyId, second: otherCompanyId,
+        });
         assert.deepEqual(errors, []);
         await page.close();
       } finally {

@@ -76,7 +76,7 @@ test('a retried lead opens the saved job and returns to the same page and filter
     await page.getByLabel(name, { exact: true }).fill(value);
   await button('Save lead').click();
   await expect(page.getByRole('alert')).toContainText('Retry the same details');
-  await button('Save lead').click();
+  await button('Retry original lead').click();
   await expect(page.getByRole('heading', { name: 'Lead saved' })).toBeFocused();
   expect(keys[0]).toBeTruthy();
   expect(keys).toEqual([keys[0], keys[0]]);
@@ -98,4 +98,64 @@ test('a retried lead opens the saved job and returns to the same page and filter
   await expect(page.getByText('First record')).toBeVisible();
   expect(listQueries.at(-1)).toBe('toSchedule=1');
   expect(keys).toHaveLength(2);
+});
+
+test('sign-out clears an unresolved lead from the next session', async ({ page }) => {
+  const company = '00000000-0000-4000-8000-000000000001';
+  const jobs = '/hub/workspace/' + company + '/jobs';
+  let attempts = 0;
+  await page.route('**/api/**', (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    if (pathname === '/api/hub/companies')
+      return route.fulfill({
+        json: {
+          canManage: false,
+          companies: [
+            {
+              id: company,
+              slug: 'ecocut',
+              role: 'owner',
+              name: 'EcoCut',
+            },
+          ],
+        },
+      });
+    if (route.request().method() === 'POST') {
+      attempts++;
+      return route.abort('failed');
+    }
+    return route.fulfill({
+      json: searchParams.has('dispatch')
+        ? { records: [], nextCursor: null, now: new Date().toISOString(), timeZone: 'UTC' }
+        : { records: [], nextCursor: null },
+    });
+  });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const link = (name: string) => page.getByRole('link', { name, exact: true });
+  await page.goto('/hub');
+  await button('Sign in').click();
+  await link('Open workspace').click();
+  await link('jobs').click();
+  await expect(page).toHaveURL(jobs);
+  await page.getByText('Add warm lead', { exact: true }).click();
+  for (const [label, value] of Object.entries({
+    'First name': 'Unresolved',
+    'Last name': 'Fixture',
+    Address: '3 Example Lane',
+    'Job type': 'Trim',
+    'Job value': '150',
+  }))
+    await page.getByLabel(label, { exact: true }).fill(value);
+  await button('Save lead').click();
+  await expect(button('Retry original lead')).toBeVisible();
+  await link('Company hub').click();
+  await button('Sign out').click();
+  await button('Sign in').click();
+  await link('Open workspace').click();
+  await link('jobs').click();
+  await expect(page.getByRole('list', { name: 'Workspace records' })).toBeVisible();
+  await expect(button('Retry original lead')).toHaveCount(0);
+  await page.getByText('Add warm lead', { exact: true }).click();
+  await expect(page.getByLabel('First name', { exact: true })).toHaveValue('');
+  expect(attempts).toBe(1);
 });
