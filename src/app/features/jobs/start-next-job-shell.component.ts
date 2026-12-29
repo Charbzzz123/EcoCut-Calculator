@@ -102,7 +102,7 @@ export class StartNextJobShellComponent implements OnInit, OnDestroy {
     this.clearSaveToastCloseTimer();
   }
 
-  protected setStepFocus(step: 'crew' | 'draft' | 'review' | 'history'): void {
+  protected setStepFocus(step: 'crew' | 'draft' | 'review' | 'history', focusId?: string): void {
     if (step === 'crew' && !this.canOpenCrewStep()) {
       return;
     }
@@ -116,7 +116,7 @@ export class StartNextJobShellComponent implements OnInit, OnDestroy {
     if (step === 'crew' || step === 'review') {
       this.facade.refreshStartNowSchedule();
     }
-    this.scrollToSection(`start-next-${step}`);
+    this.scrollToSection(`start-next-${step}`, focusId);
   }
 
   protected exportAssignmentAnalytics(): void {
@@ -228,6 +228,8 @@ export class StartNextJobShellComponent implements OnInit, OnDestroy {
     const saved = await this.facade.submitAssignment();
     if (saved) {
       this.setStepFocus('draft');
+    } else if (!this.facade.hasJobModeSelection()) {
+      this.setStepFocus('draft', 'start-next-linked-job');
     }
   }
 
@@ -285,9 +287,10 @@ export class StartNextJobShellComponent implements OnInit, OnDestroy {
     }
   }
 
-  private scrollToSection(sectionId: string): void {
+  private scrollToSection(sectionId: string, focusId?: string): void {
     setTimeout(() => {
       const section = document.getElementById(sectionId);
+      if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
       if (section && typeof section.scrollIntoView === 'function') {
         section.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }

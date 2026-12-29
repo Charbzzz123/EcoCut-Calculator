@@ -99,6 +99,8 @@ export interface EmployeeStartNextJobAssignmentPayload {
   employeeIds: string[];
   startImmediately?: boolean;
   jobEntryId?: string | null;
+  reviewedBookingStart?: string;
+  reviewedBookingEnd?: string;
   continuityCategory?: EmployeeContinuityCategory | null;
   continuityReason?: string | null;
 }
