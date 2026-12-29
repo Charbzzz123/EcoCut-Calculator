@@ -83,6 +83,8 @@ const escapeCsvCell = (value: string | number): string => {
   return `"${normalized}"`;
 };
 const MANUAL_JOB_MODE = '__manual__';
+const BOOKING_CHANGED =
+  'The linked booking changed. Select the job again to review the current booking.';
 const DEFAULT_SCHEDULE_DURATION_MS = 60 * 60 * 1000;
 const continuityCategoryOptions: readonly {
   value: EmployeeContinuityCategory;
@@ -98,6 +100,10 @@ const continuityCategoryOptions: readonly {
 
 @Injectable()
 export class StartNextJobFacade implements OnDestroy {
+  private reviewedBooking: Pick<
+    EmployeeLoggedJobOption,
+    'entryId' | 'scheduledStart' | 'scheduledEnd' | 'address' | 'executionStatus'
+  > | null = null;
   private readonly employeesData = inject(EmployeesDataService);
   private readonly addressLookup = inject(AddressLookupService);
   private readonly enforceVerifiedAddress = environment.enforceVerifiedAddress;
@@ -765,6 +771,7 @@ export class StartNextJobFacade implements OnDestroy {
   applyLinkedJobSelection(now = new Date()): void {
     this.clearSaveFeedback();
     const selectedJobId = this.linkedJobEntryIdControl.value.trim();
+    this.reviewedBooking = null;
     if (!selectedJobId || selectedJobId === MANUAL_JOB_MODE) {
       this.refreshStartNowSchedule(now);
       this.clearContinuityInputs();
@@ -778,6 +785,13 @@ export class StartNextJobFacade implements OnDestroy {
       this.syncAddressVerificationState(this.addressControl.value);
       return;
     }
+    this.reviewedBooking = {
+      entryId: selectedJob.entryId,
+      scheduledStart: selectedJob.scheduledStart,
+      scheduledEnd: selectedJob.scheduledEnd,
+      address: selectedJob.address,
+      executionStatus: selectedJob.executionStatus,
+    };
     this.jobLabelControl.setValue(this.toLinkedJobDisplayLabel(selectedJob));
     this.addressAutoFillInProgress = true;
     this.addressControl.setValue(selectedJob.address);
@@ -985,11 +999,35 @@ export class StartNextJobFacade implements OnDestroy {
   }
 
   async submitAssignment(actorRole: EmployeeOperatorRole = 'owner'): Promise<boolean> {
+    if (this.saveState() === 'saving') return false;
+    const initialJobId = this.linkedJobEntryIdControl.value.trim();
+    this.saveState.set('saving');
+    this.saveMessage.set('Checking the booking and crew…');
     try {
       await this.reconcileBoardState();
     } catch {
       this.saveState.set('error');
       this.saveMessage.set('Unable to refresh assignment data right now. Try again.');
+      return false;
+    }
+
+    const reviewed = this.reviewedBooking;
+    const latest = this.selectedLinkedJob();
+    if (
+      initialJobId &&
+      initialJobId !== MANUAL_JOB_MODE &&
+      (!reviewed ||
+        !latest ||
+        initialJobId !== reviewed.entryId ||
+        latest.entryId !== reviewed.entryId ||
+        latest.scheduledStart !== reviewed.scheduledStart ||
+        latest.scheduledEnd !== reviewed.scheduledEnd ||
+        latest.address !== reviewed.address ||
+        latest.executionStatus !== reviewed.executionStatus)
+    ) {
+      this.resetDraftAfterSave();
+      this.saveState.set('error');
+      this.saveMessage.set(BOOKING_CHANGED);
       return false;
     }
 
@@ -1003,7 +1041,15 @@ export class StartNextJobFacade implements OnDestroy {
 
     this.saveState.set('saving');
     this.saveMessage.set('Saving assignment...');
-    const payload = this.buildAssignmentPayload();
+    const payload = {
+      ...this.buildAssignmentPayload(),
+      ...(latest && reviewed
+        ? {
+            reviewedBookingStart: reviewed.scheduledStart,
+            reviewedBookingEnd: reviewed.scheduledEnd,
+          }
+        : {}),
+    };
     try {
       const result = await this.employeesData.createStartNextJobAssignment(payload, actorRole);
       this.applyHistoryUpserts(result.createdHistory);
@@ -1021,10 +1067,16 @@ export class StartNextJobFacade implements OnDestroy {
       );
       return true;
     } catch (error) {
-      this.saveState.set('error');
-      this.saveMessage.set(
-        this.resolveMutationErrorMessage(error, 'Unable to save assignment right now.'),
+      const message = this.resolveMutationErrorMessage(
+        error,
+        'Unable to save assignment right now.',
       );
+      if (message === BOOKING_CHANGED) {
+        this.resetDraftAfterSave();
+        await this.reconcileAfterMutation('');
+      }
+      this.saveState.set('error');
+      this.saveMessage.set(message);
       return false;
     }
   }
@@ -2152,6 +2204,7 @@ export class StartNextJobFacade implements OnDestroy {
   }
 
   private resetDraftAfterSave(): void {
+    this.reviewedBooking = null;
     this.selectedEmployeeIdsSignal.set([]);
     this.selectedHistoryEntryIdsSignal.set([]);
     this.dispatchModeControl.setValue('start_now');

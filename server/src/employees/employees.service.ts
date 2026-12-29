@@ -260,7 +260,53 @@ export class EmployeesService implements OnModuleInit {
   ): Promise<EmployeeStartNextJobAssignmentResult> {
     this.assertOwnerOrManager(actorRole);
     const normalized = this.normalizeStartNextJobPayload(payload);
-    const selectedJob = this.resolveJobSelection(normalized.jobEntryId);
+    const checksReviewedBooking =
+      payload.reviewedBookingStart !== undefined ||
+      payload.reviewedBookingEnd !== undefined;
+    const bookingChanged = () =>
+      new ConflictException(
+        'The linked booking changed. Select the job again to review the current booking.',
+      );
+    let selectedJob: EmployeeLoggedJobOption | null;
+    try {
+      selectedJob = this.resolveJobSelection(normalized.jobEntryId);
+    } catch (error) {
+      if (
+        checksReviewedBooking &&
+        (error instanceof ConflictException ||
+          error instanceof NotFoundException)
+      ) {
+        throw bookingChanged();
+      }
+      throw error;
+    }
+    if (checksReviewedBooking) {
+      const start =
+        typeof payload.reviewedBookingStart === 'string'
+          ? Date.parse(payload.reviewedBookingStart)
+          : NaN;
+      const end =
+        typeof payload.reviewedBookingEnd === 'string'
+          ? Date.parse(payload.reviewedBookingEnd)
+          : NaN;
+      if (
+        !selectedJob ||
+        !Number.isFinite(start) ||
+        !Number.isFinite(end) ||
+        end <= start
+      ) {
+        throw new BadRequestException(
+          'Provide the reviewed booking window for a linked job.',
+        );
+      }
+      if (
+        start !== Date.parse(selectedJob.scheduledStart) ||
+        end !== Date.parse(selectedJob.scheduledEnd) ||
+        normalized.address !== selectedJob.address
+      ) {
+        throw bookingChanged();
+      }
+    }
     if (
       normalized.startImmediately &&
       selectedJob &&

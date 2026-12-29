@@ -148,3 +148,143 @@ test('an accepted calendar job can start with a crew chosen on the job day', asy
   expect(savedEntry?.execution?.status).toBe('running');
   expect(savedEntry?.execution?.crew).toEqual([expect.objectContaining({ employeeId })]);
 });
+
+test('stale development dispatch requires reviewing the changed booking before clock-in', async ({
+  page,
+  request,
+}) => {
+  const { client, entry } = await seedEntry(request);
+  const first = futureIsoWindow();
+  const move = (hours: number) => ({
+    start: new Date(Date.parse(first.start) + hours * 3600000).toISOString(),
+    end: new Date(Date.parse(first.end) + hours * 3600000).toISOString(),
+  });
+  const book = async (calendar: typeof first) => {
+    const response = await request.patch(`${backendUrl}/entries/${entry.id}/sales-status`, {
+      data: { salesStatus: 'accepted', calendar },
+    });
+    expect(response.ok()).toBe(true);
+  };
+  await book(first);
+  const worker = await request.post(`${backendUrl}/employees/roster`, {
+    data: {
+      firstName: 'Crew',
+      lastName: client.lastName,
+      phone: client.phone,
+      role: 'Crew',
+      hourlyRate: 25,
+    },
+  });
+  expect(worker.ok()).toBe(true);
+  const { id: employeeId } = await worker.json();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/home');
+  await page.getByRole('button', { name: /^Start Next Job/ }).click();
+  const picker = page.getByLabel('Linked client job mode *');
+  const save = page.getByRole('button', { name: 'Save assignment' });
+  async function review() {
+    await picker.selectOption(entry.id);
+    await expect(
+      page.getByText(`Accepted job: ${client.fullName}`, { exact: false }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Continue to Step 2' }).click();
+    await page.getByRole('searchbox', { name: 'Search crew' }).fill(client.lastName);
+    await page
+      .locator('.crew-card')
+      .filter({ hasText: 'Crew ' + client.lastName })
+      .getByRole('button', { name: 'Select', exact: true })
+      .click();
+    await page.getByRole('button', { name: 'Continue to Step 3' }).click();
+  }
+  const writes: Record<string, unknown>[] = [];
+  page.on('request', (outgoing) => {
+    if (outgoing.method() === 'POST' && outgoing.url().endsWith('/assignments/start-next-job')) {
+      writes.push(outgoing.postDataJSON());
+    }
+  });
+  const clocks = async () => {
+    const result = await request.get(`${backendUrl}/employees/history`);
+    expect(result.ok()).toBe(true);
+    return ((await result.json()) as { jobEntryId?: string; employeeId: string }[]).filter(
+      (row) => row.jobEntryId === entry.id,
+    );
+  };
+  const rejected = async () => {
+    await expect(page.getByRole('status')).toContainText('The linked booking changed');
+    await expect(picker).toHaveValue('');
+    await expect(picker).toBeFocused();
+    expect(await clocks()).toEqual([]);
+    const result = await request.get(`${backendUrl}/employees/hours`);
+    expect(result.ok()).toBe(true);
+    expect(
+      (await result.json()).filter((row: { employeeId: string }) => row.employeeId === employeeId),
+    ).toEqual([]);
+  };
+
+  await review();
+  await book(move(1));
+  await save.click();
+  await rejected();
+  expect(writes).toHaveLength(0);
+
+  await review();
+  const cancel = await request.patch(`${backendUrl}/entries/${entry.id}/sales-status`, {
+    data: { salesStatus: 'accepted', calendar: null },
+  });
+  expect(cancel.ok()).toBe(true);
+  await save.click();
+  await rejected();
+  expect(writes).toHaveLength(0);
+  const cancelledStart = await request.post(`${backendUrl}/employees/assignments/start-next-job`, {
+    data: {
+      jobEntryId: entry.id,
+      jobLabel: 'Hedge Trimming',
+      address: client.address,
+      scheduledStart: move(1).start,
+      scheduledEnd: move(1).end,
+      reviewedBookingStart: move(1).start,
+      reviewedBookingEnd: move(1).end,
+      employeeIds: [employeeId],
+      startImmediately: true,
+    },
+  });
+  expect(cancelledStart.status()).toBe(409);
+  expect((await cancelledStart.json()).message).toContain('The linked booking changed');
+  expect(await clocks()).toEqual([]);
+
+  await book(move(1));
+  await page.reload();
+  await review();
+  await page.route(
+    '**/api/employees/assignments/start-next-job',
+    async (route) => {
+      // A second editor moves the job after the review refresh, before the write.
+      await book(move(2));
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const conflict = page.waitForResponse((response) =>
+    response.url().endsWith('/assignments/start-next-job'),
+  );
+  await save.click();
+  expect((await conflict).status()).toBe(409);
+  await rejected();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    reviewedBookingStart: move(1).start,
+    reviewedBookingEnd: move(1).end,
+  });
+
+  await review();
+  await save.click();
+  await expect(page.getByRole('status')).toContainText('Job started with 1 crew member');
+  expect(await clocks()).toEqual([
+    expect.objectContaining({ employeeId, runStartedAt: expect.any(String) }),
+  ]);
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toMatchObject({
+    reviewedBookingStart: move(2).start,
+    reviewedBookingEnd: move(2).end,
+  });
+});

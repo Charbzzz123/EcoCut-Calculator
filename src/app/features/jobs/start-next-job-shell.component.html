@@ -257,6 +257,7 @@
             <label class="field">
               <span class="field__label">Linked client job mode *</span>
               <select
+                id="start-next-linked-job"
                 class="field__input"
                 [formControl]="facade.linkedJobEntryIdControl"
                 (change)="facade.applyLinkedJobSelection()"

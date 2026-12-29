@@ -12,6 +12,8 @@ export interface CreateStartNextJobAssignmentDto {
   expectedBookingRevision?: string;
   confirmEarlyStart?: boolean;
   jobEntryId?: string | null;
+  reviewedBookingStart?: string;
+  reviewedBookingEnd?: string;
   continuityCategory?: EmployeeContinuityCategory | null;
   continuityReason?: string | null;
 }
