@@ -2,7 +2,14 @@ const assert = require('node:assert/strict');
 const { expect } = require('@playwright/test');
 
 // Continue on the completed dispatch job with the same owner and company.
-async function verifyJobFinance(page, read, companyId, jobId, ownerToken) {
+async function verifyJobFinance(
+  page,
+  read,
+  companyId,
+  jobId,
+  ownerToken,
+  otherCompanyId,
+) {
   const finance = 'finance/postgres/companies/' + companyId;
   const inventory = 'inventory/postgres/companies/' + companyId;
   const dashboard = 'dashboard/postgres/companies/' + companyId;
@@ -131,6 +138,7 @@ async function verifyJobFinance(page, read, companyId, jobId, ownerToken) {
 
   // This time the database commits but Chromium loses the response.
   let committed;
+  const { promise: release, resolve: loseResponse } = Promise.withResolvers();
   await page.route(
     '**/api/' + changePath,
     async (route) => {
@@ -141,6 +149,7 @@ async function verifyJobFinance(page, read, companyId, jobId, ownerToken) {
         },
       });
       committed = response.status();
+      await release;
       await route.abort('failed');
     },
     { times: 1 },
@@ -150,10 +159,41 @@ async function verifyJobFinance(page, read, companyId, jobId, ownerToken) {
   );
   await button('Retry original change').press('Enter');
   assert.deepEqual((await retryRequest).postDataJSON(), duplicate);
-  await expect(
-    page.getByRole('heading', { name: 'Check the last change' }),
-  ).toBeFocused();
-  assert.equal(committed, 201);
+  try {
+    await expect.poll(() => committed).toBe(201);
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Saving this change' }),
+    ).toBeVisible();
+    await link('Company hub').click();
+    await page
+      .locator('a[href="/hub/workspace/' + otherCompanyId + '/clients"]')
+      .click();
+    await link('Finance').click();
+    await expect(
+      page.getByRole('heading', { name: 'Accepted jobs' }),
+    ).toBeVisible();
+    assert.ok(new URL(page.url()).pathname.includes(otherCompanyId));
+    loseResponse();
+    await expect(
+      page.getByRole('region', { name: 'Confirm the saved change' }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText('Duplicate entry', { exact: true }),
+    ).toHaveCount(0);
+    await page.goBack();
+    await page.goBack();
+    await page.goBack();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname.includes(companyId) &&
+        url.searchParams.get('job') === jobId,
+    );
+    await expect(page.getByRole('alert')).toContainText(
+      'We could not confirm this change',
+    );
+  } finally {
+    loseResponse();
+  }
   const statuses = await page.evaluate(
     async ({ changePath, duplicate }) => {
       const post = (body) =>

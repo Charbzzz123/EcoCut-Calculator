@@ -762,6 +762,7 @@ async function verifyHubDispatch(
     companyId,
     job.id,
     ownerToken,
+    otherCompanyId,
   );
   const after = await counts();
   // Receipts, duplicate and reversal, refund, supplier payment, transfer legs and shortage.

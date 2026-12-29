@@ -19,6 +19,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, combineLatest, EMPTY, from, Subject, switchMap, takeUntil, tap } from 'rxjs';
 import { HubApiService } from './hub-api.service';
 import { HubAuthService } from './hub-auth.service';
+import { WorkspaceContractSaves, type ContractChangeCommand } from './workspace-contract-saves';
 
 interface Account {
   id: string;
@@ -40,16 +41,6 @@ interface Change {
   cents: string | null;
   targetId: string | null;
   accountId: string | null;
-  effectiveOn: string;
-  note: string | null;
-}
-interface ChangeCommand {
-  id: string;
-  kind: string;
-  cents: number | null;
-  targetId: string | null;
-  accountId: string | null;
-  method: string | null;
   effectiveOn: string;
   note: string | null;
 }
@@ -131,7 +122,10 @@ export class FinanceWorkspaceComponent {
           .map((entry) => entry.targetId),
       ),
   );
-  protected readonly pendingChange = signal<ChangeCommand | null>(null);
+  private readonly contractSaves = inject(WorkspaceContractSaves);
+  protected readonly changeState = computed(() =>
+    this.contractSaves.current(this.companyId(), this.contract()?.id ?? ''),
+  );
   private readonly recoveryHeading = viewChild<ElementRef<HTMLElement>>('recoveryHeading');
   protected readonly recoveryMessage = signal('');
   protected readonly error = signal('');
@@ -165,7 +159,6 @@ export class FinanceWorkspaceComponent {
         tap(() => {
           this.cancel.next();
           this.keys.clear();
-          this.pendingChange.set(null);
           this.recoveryMessage.set('');
           this.accounts.set([]);
           this.jobs.set([]);
@@ -336,7 +329,6 @@ export class FinanceWorkspaceComponent {
           },
         );
         if (this.selected()?.jobId !== job.jobId) {
-          this.pendingChange.set(null);
           this.recoveryMessage.set('');
           Object.assign(this.form, {
             kind: 'payment',
@@ -372,6 +364,10 @@ export class FinanceWorkspaceComponent {
         .pipe(takeUntil(this.changeJob)),
       (c) => {
         this.contract.set(c);
+        const state = this.changeState();
+        if (state?.status === 'saved' && c.history.some((entry) => entry.id === state.command.id)) {
+          this.changeSaved(c, state.command.id, 'The original change was already recorded.');
+        }
       },
     );
   }
@@ -401,7 +397,7 @@ export class FinanceWorkspaceComponent {
   }
   protected postChange() {
     const c = this.contract();
-    if (!c || this.busy() || this.pendingChange()) return;
+    if (!c || this.busy() || this.changeState()) return;
     const kind = this.form.kind;
     const cents = ['payment', 'refund', 'amend', 'writeoff'].includes(kind)
       ? money(this.form.amount)
@@ -423,21 +419,23 @@ export class FinanceWorkspaceComponent {
   }
 
   protected retryChange() {
-    const command = this.pendingChange();
+    const state = this.changeState();
     const contract = this.contract();
-    if (command && contract && !this.busy()) this.submitChange(contract.id, command);
+    if (state?.status === 'uncertain' && contract && !this.busy())
+      this.submitChange(contract.id, state.command);
   }
 
   protected reviewChange() {
-    const command = this.pendingChange();
+    const state = this.changeState();
     const contract = this.contract();
-    if (!command || !contract || this.busy()) return;
+    if (!state || state.status === 'pending' || !contract || this.busy()) return;
+    const command = state.command;
     this.request(
       this.api.get<Contract>(this.base() + '/contracts/' + encodeURIComponent(contract.id)),
       (current) => {
         this.contract.set(current);
         if (current.history.some((entry) => entry.id === command.id)) {
-          this.changeSaved(current, 'The original change was already recorded.');
+          this.changeSaved(current, command.id, 'The original change was already recorded.');
         } else {
           this.recoveryMessage.set(
             'The change is not in the current history. Retrying sends the original details.',
@@ -453,24 +451,20 @@ export class FinanceWorkspaceComponent {
     );
   }
 
-  private submitChange(contractId: string, command: ChangeCommand) {
+  private submitChange(contractId: string, command: ContractChangeCommand) {
+    const source = this.contractSaves.submit<Contract>(this.companyId(), contractId, command);
+    if (!source) return;
+    this.recoveryMessage.set('');
     this.request(
-      this.api.post<Contract>(this.base() + '/contracts/' + contractId + '/changes', command),
-      (updated) => this.changeSaved(updated, 'Change recorded.'),
+      source,
+      (updated) => this.changeSaved(updated, command.id, 'Change recorded.'),
       (error) => {
-        if (error?.status && error.status < 500) {
-          if (this.pendingChange() && error.status === 409) {
-            this.recoveryMessage.set(
-              'The original request was rejected. Check the contract history before recording another change.',
-            );
-          }
-          return;
-        }
+        if (this.changeState()?.status !== 'uncertain') return;
         this.error.set('');
-        this.pendingChange.set(command);
-        this.recoveryMessage.set(
-          'We could not confirm this change. Check the saved history or retry the original request.',
-        );
+        if (error?.status === 409)
+          this.recoveryMessage.set(
+            'The original request was rejected. Check the contract history before recording another change.',
+          );
         afterNextRender(() => this.recoveryHeading()?.nativeElement.focus(), {
           injector: this.injector,
         });
@@ -478,11 +472,11 @@ export class FinanceWorkspaceComponent {
     );
   }
 
-  private changeSaved(updated: Contract, message: string) {
-    const recovered = this.pendingChange() !== null;
+  private changeSaved(updated: Contract, commandId: string, message: string) {
+    const recovered = this.changeState() !== undefined;
     this.keys.delete('change:' + updated.id);
+    this.contractSaves.acknowledge(this.companyId(), updated.id, commandId);
     this.contract.set(updated);
-    this.pendingChange.set(null);
     this.recoveryMessage.set('');
     Object.assign(this.form, {
       amount: '',
