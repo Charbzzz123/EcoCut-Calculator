@@ -46,6 +46,7 @@ import {
   WorkspacePage,
 } from './hub-api.service';
 import { HubAuthService } from './hub-auth.service';
+import { WorkspaceLeadSaves } from './workspace-lead-saves';
 
 type Section = 'clients' | 'jobs' | 'crew' | 'runs';
 const sections: Section[] = ['clients', 'jobs', 'crew', 'runs'];
@@ -74,7 +75,8 @@ export class CompanyWorkspaceComponent {
   protected readonly jobId = signal('');
   protected readonly work = signal('');
   protected readonly jobNotice = signal('');
-  protected readonly leadError = signal('');
+  protected readonly leadSaves = inject(WorkspaceLeadSaves);
+  protected readonly leadSave = computed(() => this.leadSaves.current(this.company()?.id ?? ''));
   protected readonly hasCursor = signal(false);
   protected readonly clock = signal(new CompanyClock('UTC'));
   private drift = 0;
@@ -181,7 +183,6 @@ export class CompanyWorkspaceComponent {
     jobType: '',
     jobValue: '',
   };
-  private submission: { payload: string; key: string } | null = null;
 
   constructor() {
     interval(30000)
@@ -287,7 +288,6 @@ export class CompanyWorkspaceComponent {
           this.uncertainJob.set('');
           this.startedJob.set('');
           this.hasCursor.set(!!cursor && work !== 'next');
-          this.leadError.set('');
           if (id !== this.company()?.id || section !== this.section() || section === 'jobs') {
             this.newCrew = { ...this.emptyCrew };
             this.runDraft.set(null);
@@ -320,7 +320,6 @@ export class CompanyWorkspaceComponent {
           this.error.set('');
           this.loading.set(true);
           this.saving.set(false);
-          this.submission = null;
           Object.assign(this.lead, {
             firstName: '',
             lastName: '',
@@ -809,40 +808,23 @@ export class CompanyWorkspaceComponent {
   protected entryId(record: Record<string, unknown>) {
     return String(record['id'] ?? record['clientId'] ?? '');
   }
-  protected createLead() {
+  protected createLead(retry = false) {
     const company = this.company();
     if (!company || this.saving()) return;
-    const payload = JSON.stringify(this.lead);
-    this.leadError.set('');
-    if (this.submission?.payload !== payload)
-      this.submission = { payload, key: crypto.randomUUID() };
+    const request = retry
+      ? this.leadSaves.retry(company.id)
+      : this.leadSaves.start(company.id, this.lead);
+    if (!request) return;
     this.saving.set(true);
     this.error.set('');
-    this.api
-      .createLead(company.id, { ...this.lead }, this.submission.key)
-      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
-      .subscribe({
-        next: (saved) => {
-          this.saving.set(false);
-          this.submission = null;
-          Object.assign(this.lead, {
-            firstName: '',
-            lastName: '',
-            address: '',
-            phone: '',
-            email: '',
-            jobType: '',
-            jobValue: '',
-          });
-          this.showJob(saved.id, 'Lead saved');
-        },
-        error: () => {
-          this.saving.set(false);
-          this.leadError.set(
-            'Lead could not be confirmed. Retry the same details with Save lead to avoid creating a duplicate.',
-          );
-        },
-      });
+    request.pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy)).subscribe({
+      next: (saved) => {
+        this.saving.set(false);
+        this.leadSaves.dismiss(company.id);
+        this.showJob(saved.id, 'Lead saved');
+      },
+      error: () => this.saving.set(false),
+    });
   }
   protected accept(id: string) {
     const company = this.company();

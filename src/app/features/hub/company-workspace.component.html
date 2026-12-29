@@ -105,6 +105,37 @@
         </form>
       }
       @if (section() === 'jobs' && !jobId()) {
+        @if (leadSave(); as save) {
+          <section class="panel" aria-label="Lead save">
+            @switch (save.status) {
+              @case ('pending') {
+                <p role="status">Saving a lead in {{ active.name }}…</p>
+              }
+              @case ('uncertain') {
+                <p role="alert">
+                  Lead could not be confirmed. Retry the same details to avoid a duplicate.
+                </p>
+                <p>{{ save.command.form['firstName'] }} {{ save.command.form['lastName'] }}</p>
+                <button type="button" [disabled]="saving()" (click)="createLead(true)">
+                  Retry original lead
+                </button>
+              }
+              @case ('saved') {
+                <p role="status">Lead saved in {{ active.name }}.</p>
+                <a
+                  [routerLink]="['/hub/workspace', active.id, 'jobs']"
+                  [queryParams]="{ job: save.jobId }"
+                  (click)="leadSaves.dismiss(active.id)"
+                  >Open saved lead</a
+                >
+              }
+              @case ('rejected') {
+                <p role="alert">The lead was rejected. Check the details and try again.</p>
+                <button type="button" (click)="leadSaves.dismiss(active.id)">Dismiss</button>
+              }
+            }
+          </section>
+        }
         <nav class="job-filters" aria-label="Filter jobs">
           @for (filter of jobFilters; track filter.value) {
             <a
@@ -144,7 +175,7 @@
             {{ missed() ? 'Missed appointments · newest first' : 'Next up · earliest first' }} ·
             {{ clock().zone }}
           </p>
-        } @else {
+        } @else if (leadSave()?.status !== 'pending' && leadSave()?.status !== 'uncertain') {
           <details>
             <summary>Add warm lead</summary>
             <form #leadForm="ngForm" (ngSubmit)="createLead()" class="lead-form">
@@ -162,9 +193,6 @@
               <label
                 >Job value <input name="jobValue" [(ngModel)]="lead.jobValue" required
               /></label>
-              @if (leadError()) {
-                <p role="alert">{{ leadError() }}</p>
-              }
               <button class="primary" type="submit" [disabled]="leadForm.invalid || saving()">
                 Save lead
               </button>
