@@ -2,7 +2,13 @@ const assert = require('node:assert/strict');
 const { expect } = require('@playwright/test');
 
 // Reuse the signed owner, loopback-only routing and restricted pool of the isolation rehearsal.
-async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
+async function verifyHubDispatch(
+  page,
+  admin,
+  companyId,
+  otherCompanyId,
+  ownerToken,
+) {
   async function counts() {
     const { rows } = await admin.query(
       `SELECT
@@ -637,8 +643,34 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
   await expect(panel).toContainText('Lee Rehearsal');
   await expect(panel).not.toContainText('Robin Rehearsal');
   await field('Note').fill('Synthetic finish');
-  await submit('Confirm', '/history/' + second.id + '/end');
+  const finishPath =
+    '/api/employees/postgres/companies/' +
+    companyId +
+    '/history/' +
+    second.id +
+    '/end';
+  let finishStatus;
+  await page.route(
+    '**' + finishPath,
+    async (route) => {
+      const response = await route.fetch({
+        headers: {
+          ...route.request().headers(),
+          authorization: 'Bearer ' + ownerToken,
+        },
+      });
+      finishStatus = response.status();
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  await button('Confirm').click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Check the refreshed hours before retrying',
+  );
+  assert.ok(finishStatus >= 200 && finishStatus < 300);
   await expect(button('Confirm')).toHaveCount(0);
+  await expect(button('Finish job', row)).toHaveCount(0);
   await expect(row).toContainText('0.5 person-hours recorded');
   assert.equal(await staleFinish(), 409);
   assert.deepEqual(await totals(), { hours: 0.5, open: 0, unverified: 0 });
@@ -729,6 +761,7 @@ async function verifyHubDispatch(page, admin, companyId, otherCompanyId) {
     read,
     companyId,
     job.id,
+    ownerToken,
   );
   const after = await counts();
   // Receipts, duplicate and reversal, refund, supplier payment, transfer legs and shortage.

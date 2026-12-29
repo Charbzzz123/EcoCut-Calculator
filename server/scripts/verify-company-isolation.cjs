@@ -92,6 +92,7 @@ async function verifyCompanyIsolation({
   ownerToken,
   unknownToken,
   runtimeUrl,
+  restore,
   verifyAuthorization,
 }) {
   const pool = new Pool({ connectionString: runtimeUrl, max: 1 });
@@ -407,8 +408,13 @@ async function verifyCompanyIsolation({
         await expect(page.getByText('Isolation A')).toBeVisible();
         await expect(page.getByText('Isolation B')).toHaveCount(0);
         await require('./verify-hub-dispatch.cjs').verifyHubDispatch(
-          page, admin, scope.companyId, otherCompanyId,
+          page, admin, scope.companyId, otherCompanyId, ownerToken,
         );
+        if (restore) {
+          await require('./verify-operating-day-restore.cjs').verifyOperatingDayRestore({
+            ...restore, pool, scope, otherScope, runtimeUrl,
+          });
+        }
         assert.deepEqual(errors, []);
         await page.close();
       } finally {

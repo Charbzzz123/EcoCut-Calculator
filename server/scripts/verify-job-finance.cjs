@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { expect } = require('@playwright/test');
 
 // Continue on the completed dispatch job with the same owner and company.
-async function verifyJobFinance(page, read, companyId, jobId) {
+async function verifyJobFinance(page, read, companyId, jobId, ownerToken) {
   const finance = 'finance/postgres/companies/' + companyId;
   const inventory = 'inventory/postgres/companies/' + companyId;
   const dashboard = 'dashboard/postgres/companies/' + companyId;
@@ -110,7 +110,73 @@ async function verifyJobFinance(page, read, companyId, jobId) {
   await field('Amount (CAD)').fill('10');
   await field('Account').selectOption({ label: 'Job bank' });
   await field('Reason or note').fill('Duplicate entry');
-  const duplicate = await save('Record change');
+  const changePath = finance + '/contracts/' + job.contractId + '/changes';
+  // Simulate a lost connection before the server sees the POST.
+  await page.route('**/api/' + changePath, (route) => route.abort('failed'), {
+    times: 1,
+  });
+  const originalRequest = page.waitForRequest((request) =>
+    request.url().endsWith('/api/' + changePath),
+  );
+  await button('Record change').click();
+  const duplicate = (await originalRequest).postDataJSON();
+  await expect(
+    page.getByRole('heading', { name: 'Check the last change' }),
+  ).toBeFocused();
+  await balance(30000, 2);
+  await button('Check saved history').press('Enter');
+  await expect(page.getByRole('alert')).toContainText(
+    'not in the current history',
+  );
+
+  // This time the database commits but Chromium loses the response.
+  let committed;
+  await page.route(
+    '**/api/' + changePath,
+    async (route) => {
+      const response = await route.fetch({
+        headers: {
+          ...route.request().headers(),
+          authorization: 'Bearer ' + ownerToken,
+        },
+      });
+      committed = response.status();
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  const retryRequest = page.waitForRequest((request) =>
+    request.url().endsWith('/api/' + changePath),
+  );
+  await button('Retry original change').press('Enter');
+  assert.deepEqual((await retryRequest).postDataJSON(), duplicate);
+  await expect(
+    page.getByRole('heading', { name: 'Check the last change' }),
+  ).toBeFocused();
+  assert.equal(committed, 201);
+  const statuses = await page.evaluate(
+    async ({ changePath, duplicate }) => {
+      const post = (body) =>
+        fetch('/api/' + changePath, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+      return [
+        (await post(duplicate)).status,
+        (await post({ ...duplicate, cents: 1100 })).status,
+      ];
+    },
+    { changePath, duplicate },
+  );
+  assert.deepEqual(statuses, [201, 409]);
+  await button('Check saved history').press('Enter');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'already recorded' }),
+  ).toBeVisible();
+  await expect(button('Retry original change')).toHaveCount(0);
+  await balance(29000, 3);
+  await page.reload();
   await balance(29000, 3);
   await button('Review payment history').press('Enter');
   await expect(

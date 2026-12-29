@@ -124,6 +124,8 @@ Use [hub routes](../../src/app/features/hub/hub.routes.ts), [development routes]
 
 For each screen run desktop 1440×900, narrow 390×844 and a 320 px stress pass. Include keyboard-only, zoom, visible focus and return from dialogs, accessible names, long names, touch controls and horizontal overflow. Check first-use, populated, loading, validation, offline, error, retry and success. Distinguish no crew from still loading. Confirm before irreversible actions, expose consequences and preserve valid input after a recoverable error. Capture a redacted screenshot and exact steps for surprises.
 
+In Finance, use **Check saved history** when a contract change could not be confirmed. Compare the refreshed balance and history to the intended amount and account. If the change is absent, **Retry original change** reuses its details and request ID while the recovery panel is open. After leaving or reloading the page, reopen the same contract and check the saved history before recording another change. On Runs, check the refreshed job and recorded hours before trying to finish again.
+
 ## Triage and retest
 
 The tester records defects against the originating tracker ID. Treat company exposure, lost or duplicated money, broken recovery and unintended starts as urgent. Include the smallest reproduction, affected records and adjacent screens. Add a failing check, fix, repeat the case and its upstream and downstream paths. For a scheduling change, repeat 2a, 3a–f, 4a–c, 5a, 6a, 6c and company switching. Recheck the final candidate under PROD-7, 7B, 7C and 7D. Keep FIN-14 owner acceptance separate.

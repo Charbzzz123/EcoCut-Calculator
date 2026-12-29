@@ -6502,8 +6502,11 @@ test(
               });
             }
             await workflow.test('production routes, RLS, revocation and pooled connections isolate companies',async()=>{
+              const source = new URL(url);
+              source.pathname = '/' + name;
               await require('./verify-company-isolation.cjs').verifyCompanyIsolation({
                 admin,scope,ownerId,otherCompanyId,ownerToken,unknownToken,runtimeUrl:databaseUrl.href,
+                restore: restoreBin ? { control, source, bin: restoreBin } : null,
                 verifyAuthorization:header=>verifyAccessToken(extractBearerToken(header),{issuer:scope.issuer},audience,async()=>publicKey)
               });
             });
