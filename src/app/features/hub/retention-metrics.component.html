@@ -1,42 +1,49 @@
 <main class="retention company-space" [attr.data-company]="identity()?.slug">
   <app-workspace-brand [company]="identity()" section="Returning customer report" />
   <header class="hub-header">
-    <a [routerLink]="['/hub/workspace', company(), 'home']">Company dashboard</a>
+    @if (identity()) {
+      <a [routerLink]="['/hub/workspace', company(), 'home']">Company dashboard</a>
+    }
     <h1>Returning customer report</h1>
   </header>
-  <form (ngSubmit)="load()" [attr.aria-busy]="busy()">
-    <h2>Prior period</h2>
-    <label
-      >From
-      <input
-        type="date"
-        name="priorFrom"
-        [disabled]="busy()"
-        [(ngModel)]="filter.priorFrom"
-        required
-    /></label>
-    <label
-      >Through
-      <input type="date" name="priorTo" [disabled]="busy()" [(ngModel)]="filter.priorTo" required
-    /></label>
-    <h2>Comparison period</h2>
-    <label
-      >From <input type="date" name="from" [disabled]="busy()" [(ngModel)]="filter.from" required
-    /></label>
-    <label
-      >Through <input type="date" name="to" [disabled]="busy()" [(ngModel)]="filter.to" required
-    /></label>
-    <label
-      >Service (optional)
-      <input name="service" [disabled]="busy()" [(ngModel)]="filter.service" maxlength="100"
-    /></label>
-    <button [disabled]="busy()">Run report</button>
-  </form>
+  @if (identity()) {
+    <form (ngSubmit)="load()" [attr.aria-busy]="busy()">
+      <h2>Prior period</h2>
+      <label
+        >From
+        <input
+          type="date"
+          name="priorFrom"
+          [disabled]="busy()"
+          [(ngModel)]="filter.priorFrom"
+          required
+      /></label>
+      <label
+        >Through
+        <input type="date" name="priorTo" [disabled]="busy()" [(ngModel)]="filter.priorTo" required
+      /></label>
+      <h2>Comparison period</h2>
+      <label
+        >From <input type="date" name="from" [disabled]="busy()" [(ngModel)]="filter.from" required
+      /></label>
+      <label
+        >Through <input type="date" name="to" [disabled]="busy()" [(ngModel)]="filter.to" required
+      /></label>
+      <label
+        >Service (optional)
+        <input name="service" [disabled]="busy()" [(ngModel)]="filter.service" maxlength="100"
+      /></label>
+      <button [disabled]="busy()">Run report</button>
+    </form>
+  }
   @if (busy()) {
     <p role="status">Loading report…</p>
   }
   @if (error()) {
     <p role="alert">{{ error() }}</p>
+    @if (!identity() && !denied()) {
+      <button type="button" (click)="load()">Retry report</button>
+    }
   }
   @if (data(); as report) {
     <section>

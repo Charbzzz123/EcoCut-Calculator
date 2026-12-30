@@ -48,6 +48,7 @@ export class RetentionMetricsComponent {
   protected readonly data = signal<Metrics | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly denied = signal(false);
   private generation = 0;
   private readonly year = new Date().getUTCFullYear();
   protected filter = this.defaultFilter();
@@ -75,6 +76,7 @@ export class RetentionMetricsComponent {
     const filter = { ...this.filter };
     this.busy.set(true);
     this.error.set('');
+    this.denied.set(false);
     this.data.set(null);
     try {
       await this.auth.initialize();
@@ -82,7 +84,7 @@ export class RetentionMetricsComponent {
       if (gen !== this.generation) return;
       const active = companies.companies.find((c) => c.id === this.company() && c.role === 'owner');
       if (!active) {
-        this.error.set('You do not have access to this workspace.');
+        this.denyAccess();
         return;
       }
       this.identity.set(active);
@@ -104,15 +106,23 @@ export class RetentionMetricsComponent {
       if (gen === this.generation) this.data.set(result);
     } catch (error) {
       if (gen === this.generation) {
-        this.error.set(
-          error instanceof HttpErrorResponse && error.status === 400
-            ? 'Choose non-overlapping periods in chronological order.'
-            : 'The report could not be loaded. Try again.',
-        );
+        if (error instanceof HttpErrorResponse && error.status === 403) this.denyAccess();
+        else {
+          this.error.set(
+            error instanceof HttpErrorResponse && error.status === 400
+              ? 'Choose non-overlapping periods in chronological order.'
+              : 'The report could not be loaded. Try again.',
+          );
+        }
       }
     } finally {
       if (gen === this.generation) this.busy.set(false);
     }
+  }
+  private denyAccess() {
+    this.identity.set(null);
+    this.denied.set(true);
+    this.error.set('You do not have access to this workspace.');
   }
   protected percent(rate: number | null) {
     return rate === null ? 'No prior customers' : (rate * 100).toFixed(1) + '%';

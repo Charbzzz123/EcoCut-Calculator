@@ -410,7 +410,9 @@ export class CompanyWorkspaceComponent {
               this.error.set(
                 error.status === 403
                   ? 'You do not have access to this workspace.'
-                  : 'Workspace data could not be loaded. Check your access and try again.',
+                  : error.status === 404 && job
+                    ? 'This job is unavailable. Return to the job list to choose a current record.'
+                    : 'Workspace data could not be loaded. Check your access and try again.',
               );
               this.loading.set(false);
               this.focusWarning();
