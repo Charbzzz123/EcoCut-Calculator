@@ -23,7 +23,13 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, NavigationEnd, NavigationStart, Router, RouterLink } from '@angular/router';
+import {
+  ActivatedRoute,
+  NavigationEnd,
+  NavigationStart,
+  Router,
+  RouterLink,
+} from '@angular/router';
 import {
   catchError,
   combineLatest,
@@ -35,6 +41,7 @@ import {
   interval,
   from,
   map,
+  type Observable,
   Subject,
   startWith,
   switchMap,
@@ -49,7 +56,7 @@ import {
   WorkspacePage,
 } from './hub-api.service';
 import { HubAuthService } from './hub-auth.service';
-import { WorkspaceBookingSaves } from './workspace-booking-saves';
+import { WorkspaceJobSaves } from './workspace-job-saves';
 import { WorkspaceLeadSaves } from './workspace-lead-saves';
 
 type Section = 'clients' | 'jobs' | 'crew' | 'runs';
@@ -149,6 +156,7 @@ export class CompanyWorkspaceComponent {
   protected readonly selectedCrew = signal<Set<string>>(new Set());
   protected readonly runAction = signal<{
     id: string;
+    jobId: string | null;
     label: string;
     people: string;
     address: string;
@@ -169,13 +177,19 @@ export class CompanyWorkspaceComponent {
   private readonly emptyCrew = { firstName: '', lastName: '', phone: '', role: '', hourlyRate: 0 };
   protected newCrew = { ...this.emptyCrew };
   protected readonly booking = signal<{ id: string; state: BookingState } | null>(null);
-  private readonly bookingSaves = inject(WorkspaceBookingSaves);
-  protected readonly bookingUpdates = computed(() =>
-    this.bookingSaves.current(this.company()?.id ?? ''),
-  );
+  private readonly jobSaves = inject(WorkspaceJobSaves);
+  private readonly jobUpdates = computed(() => this.jobSaves.current(this.company()?.id ?? ''));
   protected readonly bookingNotices = computed(() => {
-    const job = this.jobId();
-    return this.bookingUpdates().filter((save) => !job || save.jobId === job);
+    const job = this.jobId() || this.runJob();
+    return this.jobUpdates().filter(
+      (save) => save.kind === 'booking' && (!job || save.jobId === job),
+    );
+  });
+  protected readonly crewNotices = computed(() => {
+    const job = this.jobId() || this.runJob();
+    return this.jobUpdates().filter(
+      (save) => save.kind !== 'booking' && (!job || save.jobId === job),
+    );
   });
   protected readonly bookingForm = { start: '', end: '' };
   protected readonly companies = signal<HubCompany[]>([]);
@@ -568,6 +582,7 @@ export class CompanyWorkspaceComponent {
     );
   }
   protected openRun(record: Record<string, unknown>) {
+    if (this.jobNeedsReview(this.entryId(record))) return;
     const company = this.company();
     const calendar = record['calendar'] as { start: string; end: string } | undefined;
     const form = record['form'] as { address?: string } | undefined;
@@ -625,10 +640,9 @@ export class CompanyWorkspaceComponent {
     const company = this.company();
     const draft = this.runDraft();
     if (!company || !draft || !this.ready() || this.saving()) return;
-    this.saving.set(true);
-    this.error.set('');
-    this.api
-      .startRun(company.id, {
+    const request = this.jobSaves.submit(
+      { companyId: company.id, jobId: draft.id, label: draft.label, kind: 'start' },
+      this.api.startRun(company.id, {
         jobLabel: draft.label,
         address: draft.address,
         scheduledStart: draft.start,
@@ -638,39 +652,43 @@ export class CompanyWorkspaceComponent {
         expectedBookingRevision: draft.revision,
         confirmEarlyStart: this.early(),
         startImmediately: true,
-      })
-      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
-      .subscribe({
-        next: () => {
-          this.saving.set(false);
-          this.runDraft.set(null);
-          this.jobNotice.set('');
-          this.startedJob.set(draft.id);
-          this.refresh.next();
-        },
-        error: (error: { status?: number }) => {
-          this.saving.set(false);
-          this.runDraft.set(null);
-          if (error.status !== 409) this.uncertainJob.set(draft.id);
-          this.focusWarning();
-          this.error.set(
-            error.status === 409
-              ? 'Job did not start. Review the latest booking and crew availability before retrying.'
-              : 'Start could not be confirmed. Check job history before retrying.',
-          );
-          this.refresh.next();
-        },
-      });
+      }),
+    );
+    if (!request) return;
+    this.saving.set(true);
+    this.error.set('');
+    this.watchJobSave(request).subscribe({
+      next: () => {
+        this.jobSaves.acknowledge(company.id, draft.id);
+        this.runDraft.set(null);
+        this.jobNotice.set('');
+        this.startedJob.set(draft.id);
+        this.refresh.next();
+      },
+      error: (error: { status?: number }) => {
+        this.jobSaves.acknowledge(company.id, draft.id);
+        this.runDraft.set(null);
+        if (error.status !== 409) this.uncertainJob.set(draft.id);
+        this.focusWarning();
+        this.error.set(
+          error.status === 409
+            ? 'Job did not start. Review the latest booking and crew availability before retrying.'
+            : 'Start could not be confirmed. Check job history before retrying.',
+        );
+        this.refresh.next();
+      },
+    });
   }
   protected openRunAction(record: Record<string, unknown>, worker?: Shift) {
     const run = presentRun(record);
     const target = worker ?? run.active[0];
-    if (!target?.active || this.saving()) return;
+    if (!target?.active || this.saving() || this.jobNeedsReview(run.jobId)) return;
     this.runNote = '';
     this.notice.set('');
     this.error.set('');
     this.runAction.set({
       id: target.id,
+      jobId: run.jobId,
       activeIds: run.active.map((m) => m.id),
       action: worker ? 'clock-out' : 'end',
       people: worker ? worker.name : run.active.map((m) => m.name).join(', '),
@@ -690,34 +708,46 @@ export class CompanyWorkspaceComponent {
       (action.action === 'clock-out' && !this.runNote.trim())
     )
       return;
+    const command = this.api.finishRun(
+      company.id,
+      action.id,
+      action.action,
+      this.runNote.trim(),
+      action.activeIds,
+    );
+    const jobId = action.jobId;
+    const request = jobId
+      ? this.jobSaves.submit(
+          { companyId: company.id, jobId, label: action.label, kind: action.action },
+          command,
+        )
+      : command;
+    if (!request) return;
     this.saving.set(true);
     this.error.set('');
-    this.api
-      .finishRun(company.id, action.id, action.action, this.runNote.trim(), action.activeIds)
-      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
-      .subscribe({
-        next: () => {
-          this.saving.set(false);
-          this.runAction.set(null);
-          this.notice.set(
-            action.action === 'end'
-              ? 'Job finished. Review recorded hours below.'
-              : action.people + ' clocked out. ' + action.remaining + ' still working.',
-          );
-          this.refresh.next();
-        },
-        error: (error: { status?: number }) => {
-          this.saving.set(false);
-          this.runAction.set(null);
-          this.focusWarning();
-          this.error.set(
-            error.status === 409
-              ? 'Crew changed. Review the current clocks before retrying.'
-              : 'Could not confirm this action. Check the refreshed hours before retrying.',
-          );
-          this.refresh.next();
-        },
-      });
+    this.watchJobSave(request).subscribe({
+      next: () => {
+        if (jobId) this.jobSaves.acknowledge(company.id, jobId);
+        this.runAction.set(null);
+        this.notice.set(
+          action.action === 'end'
+            ? 'Job finished. Review recorded hours below.'
+            : action.people + ' clocked out. ' + action.remaining + ' still working.',
+        );
+        this.refresh.next();
+      },
+      error: (error: { status?: number }) => {
+        if (jobId) this.jobSaves.acknowledge(company.id, jobId);
+        this.runAction.set(null);
+        this.focusWarning();
+        this.error.set(
+          error.status === 409
+            ? 'Crew changed. Review the current clocks before retrying.'
+            : 'Could not confirm this action. Check the refreshed hours before retrying.',
+        );
+        this.refresh.next();
+      },
+    });
   }
   protected addCrew() {
     const company = this.company();
@@ -785,7 +815,7 @@ export class CompanyWorkspaceComponent {
     this.clientHistoryTrigger = null;
   }
   protected openBooking(id: string, today = false) {
-    if (this.bookingNeedsReview(id)) return;
+    if (this.jobNeedsReview(id)) return;
     this.cancelDraftLoad.next();
     this.runDraft.set(null);
     this.error.set('');
@@ -799,15 +829,31 @@ export class CompanyWorkspaceComponent {
   protected closeBooking() {
     this.booking.set(null);
   }
-  protected bookingNeedsReview(id: string) {
-    return this.bookingUpdates().some((save) => save.jobId === id);
+  protected jobNeedsReview(id: string | null) {
+    return this.jobUpdates().some((save) => save.jobId === id);
   }
   protected reviewBooking(id: string) {
     const company = this.company();
-    const saved = this.bookingUpdates().find((save) => save.jobId === id);
+    const saved = this.bookingNotices().find((save) => save.jobId === id);
     if (!company || !saved || saved.status === 'pending' || this.saving()) return;
-    this.bookingSaves.acknowledge(company.id, id);
-    this.showJob(id, saved.status === 'saved' ? 'Booking saved' : '');
+    this.jobSaves.acknowledge(company.id, id);
+    if (this.section() === 'jobs')
+      this.showJob(id, saved.status === 'saved' ? 'Booking saved' : '');
+    else
+      void this.router.navigate(['/hub/workspace', company.id, 'jobs'], {
+        queryParams: { job: id },
+      });
+  }
+  protected reviewCrew(id: string) {
+    const company = this.company();
+    const saved = this.crewNotices().find((save) => save.jobId === id);
+    if (!company || !saved || saved.status === 'pending' || this.saving()) return;
+    this.jobSaves.acknowledge(company.id, id);
+    if (this.section() === 'runs' && this.runJob() === id) this.retry();
+    else
+      void this.router.navigate(['/hub/workspace', company.id, 'runs'], {
+        queryParams: { job: id },
+      });
   }
   protected saveBooking() {
     const company = this.company();
@@ -826,41 +872,49 @@ export class CompanyWorkspaceComponent {
       return;
     }
     const job = this.bookingJob(booking.id);
-    const request = this.bookingSaves.submit(
-      company.id,
-      booking.id,
-      job ? this.label(job) : 'Selected job',
-      booking.state,
-      start.toISOString(),
-      end.toISOString(),
+    const request = this.jobSaves.submit(
+      {
+        companyId: company.id,
+        jobId: booking.id,
+        label: job ? this.label(job) : 'Selected job',
+        kind: 'booking',
+      },
+      this.api.saveBooking(
+        company.id,
+        booking.id,
+        booking.state,
+        start.toISOString(),
+        end.toISOString(),
+      ),
     );
     if (!request) return;
     this.saving.set(true);
     this.error.set('');
-    request
-      .pipe(
-        takeUntil(this.router.events.pipe(filter((event) => event instanceof NavigationStart))),
-        takeUntil(this.cancel),
-        takeUntilDestroyed(this.destroy),
-        finalize(() => this.saving.set(false)),
-      )
-      .subscribe({
-        next: () => {
-          this.bookingSaves.acknowledge(company.id, booking.id);
-          this.booking.set(null);
-          if (this.jobId() || this.work() === 'schedule' || this.work() === 'next')
-            this.showJob(booking.id, 'Booking saved');
-          else this.refresh.next();
-        },
-        error: () => {
-          this.bookingSaves.acknowledge(company.id, booking.id);
-          this.error.set(
-            'Booking could not be confirmed. Review the latest slot and any existing crew assignments before retrying.',
-          );
-          this.booking.set(null);
-          this.refresh.next();
-        },
-      });
+    this.watchJobSave(request).subscribe({
+      next: () => {
+        this.jobSaves.acknowledge(company.id, booking.id);
+        this.booking.set(null);
+        if (this.jobId() || this.work() === 'schedule' || this.work() === 'next')
+          this.showJob(booking.id, 'Booking saved');
+        else this.refresh.next();
+      },
+      error: () => {
+        this.jobSaves.acknowledge(company.id, booking.id);
+        this.error.set(
+          'Booking could not be confirmed. Review the latest slot and any existing crew assignments before retrying.',
+        );
+        this.booking.set(null);
+        this.refresh.next();
+      },
+    });
+  }
+  private watchJobSave<T>(request: Observable<T>) {
+    return request.pipe(
+      takeUntil(this.router.events.pipe(filter((event) => event instanceof NavigationStart))),
+      takeUntil(this.cancel),
+      takeUntilDestroyed(this.destroy),
+      finalize(() => this.saving.set(false)),
+    );
   }
   protected canAccept(record: Record<string, unknown>) {
     return (

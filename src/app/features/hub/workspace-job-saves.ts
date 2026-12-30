@@ -1,20 +1,19 @@
 import { effect, inject, Injectable, signal } from '@angular/core';
-import { shareReplay, tap } from 'rxjs';
-import { type BookingState, HubApiService } from './hub-api.service';
+import { type Observable, shareReplay, tap } from 'rxjs';
 import { HubAuthService } from './hub-auth.service';
 
-interface BookingSave {
+interface JobSave {
   companyId: string;
   jobId: string;
   label: string;
+  kind: 'booking' | 'start' | 'clock-out' | 'end';
   status: 'pending' | 'saved' | 'uncertain';
 }
 
 @Injectable({ providedIn: 'root' })
-export class WorkspaceBookingSaves {
-  private readonly api = inject(HubApiService);
+export class WorkspaceJobSaves {
   private readonly auth = inject(HubAuthService);
-  private readonly saves = signal<BookingSave[]>([]);
+  private readonly saves = signal<JobSave[]>([]);
 
   constructor() {
     effect(() => {
@@ -34,24 +33,17 @@ export class WorkspaceBookingSaves {
     );
   }
 
-  submit(
-    companyId: string,
-    jobId: string,
-    label: string,
-    state: BookingState,
-    start: string,
-    end: string,
-  ) {
-    if (this.current(companyId).some((save) => save.jobId === jobId)) return;
-    const pending: BookingSave = { companyId, jobId, label, status: 'pending' };
+  submit<T>(details: Omit<JobSave, 'status'>, request: Observable<T>) {
+    if (this.current(details.companyId).some((save) => save.jobId === details.jobId)) return;
+    const pending: JobSave = { ...details, status: 'pending' };
     this.saves.update((saves) => [...saves, pending]);
-    const finish = (status: BookingSave['status']) => {
+    const finish = (status: JobSave['status']) => {
       if (this.auth.state() === 'signed-in')
         this.saves.update((saves) =>
           saves.map((save) => (save === pending ? { ...pending, status } : save)),
         );
     };
-    return this.api.saveBooking(companyId, jobId, state, start, end).pipe(
+    return request.pipe(
       tap({
         next: () => finish('saved'),
         error: () => finish('uncertain'),

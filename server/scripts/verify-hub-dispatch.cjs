@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { expect } = require('@playwright/test');
+const { verifyCrewWriteSwitch } = require('./verify-crew-write-switch.cjs');
 
 // Reuse the signed owner, loopback-only routing and restricted pool of the isolation rehearsal.
 async function verifyHubDispatch(
@@ -14,6 +15,8 @@ async function verifyHubDispatch(
       `SELECT
         (SELECT count(*) FROM crm_entries.opportunities WHERE company_id=$2) AS other_jobs,
         (SELECT count(*) FROM crm_crew.roster WHERE company_id=$2) AS other_crew,
+        (SELECT count(*) FROM crm_crew.assignments WHERE company_id=$2) AS other_assignments,
+        (SELECT count(*) FROM crm_crew.history WHERE company_id=$2) AS other_history,
         (SELECT count(*) FROM crm_crew.hours WHERE company_id=$2) AS other_hours,
         (SELECT count(*) FROM crm_finance.contracts WHERE company_id=$2) AS other_contracts,
         (SELECT count(*) FROM crm_finance.cash_ledger WHERE company_id=$2) AS other_ledger,
@@ -503,11 +506,17 @@ async function verifyHubDispatch(
   );
   assert.equal(pendingHours.rowCount, 0);
   assert.deepEqual(await counts(), before);
-  const dispatchRequest = page.waitForRequest((r) =>
-    r.url().endsWith('/assignments/start-next-job'),
-  );
-  await submit('Start job', '/assignments/start-next-job');
-  const payload = (await dispatchRequest).postDataJSON();
+  const review = 'employees/postgres/companies/' + companyId + '/history?view=';
+  const totals = () =>
+    read(review + 'totals&job=' + encodeURIComponent(job.id));
+  await page.setViewportSize({ width: 1440, height: 844 });
+  const payload = await verifyCrewWriteSwitch({
+    page, companyId, otherCompanyId, ownerToken, jobId: job.id, counts, totals,
+    endpoint: '/assignments/start-next-job', action: button('Start job'), loseReply: false,
+    blockedAction: button('Assign crew', row),
+    expectedBefore: { hours: 0, open: 0, unverified: 0 },
+    expectedAfter: { hours: 0, open: 2, unverified: 0 },
+  });
   const blocked = await page.evaluate(
     async ({ companyId, calendar, payload, later }) => {
       const path = '/api/entries/postgres/companies/' + companyId + calendar;
@@ -552,9 +561,6 @@ async function verifyHubDispatch(
     lee.id,
   );
   assert.equal(history.assignment_id, second.assignment_id);
-  const review = 'employees/postgres/companies/' + companyId + '/history?view=';
-  const totals = () =>
-    read(review + 'totals&job=' + encodeURIComponent(job.id));
   assert.deepEqual(await totals(), { hours: 0, open: 2, unverified: 0 });
   assert.deepEqual(
     await read(
@@ -592,7 +598,13 @@ async function verifyHubDispatch(
     page.getByRole('region', { name: 'Finish crew work' }),
   ).toContainText('12 Synthetic Lane');
   await field('Note').fill('Synthetic early exit');
-  await submit('Confirm', '/history/' + history.id + '/clock-out');
+  await verifyCrewWriteSwitch({
+    page, companyId, otherCompanyId, ownerToken, jobId: job.id, counts, totals,
+    endpoint: '/history/' + history.id + '/clock-out', action: button('Confirm'), loseReply: true,
+    blockedAction: button('Finish job', row),
+    expectedBefore: { hours: 0, open: 2, unverified: 0 },
+    expectedAfter: { hours: 0.25, open: 1, unverified: 0 },
+  });
   await expect(row).toContainText('1 on the clock');
   await expect(row).toContainText('Synthetic early exit');
   const staleFinish = () =>
