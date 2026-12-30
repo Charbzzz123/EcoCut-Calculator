@@ -360,7 +360,8 @@ async function verifyCompanyIsolation({
       const origin = await app.getUrl();
       const browser = await chromium.launch();
       try {
-        const page = await browser.newPage();
+        const context = await browser.newContext();
+        const page = await context.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.route('**/*', (route) => {

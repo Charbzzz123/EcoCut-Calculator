@@ -38,6 +38,8 @@ Open **Runs** for whole assignments with active work first. The company owner ca
 
 Crew starts and clock changes for a linked job stay with the original company and job when switching workspaces in the same tab. In the original company's **Jobs** or **Runs**, use **Check crew and hours** once the update settles. It opens the exact run and reads the saved clocks. After reloading the browser or signing out, reopen the job’s **Runs** view to see what was recorded before taking another action.
 
+If someone changes the active crew in another tab, the original **Finish job** confirmation is blocked. Review the refreshed clocks, then open **Finish job** again to see who will be clocked out.
+
 The owner-only [review query](../../server/src/employees/postgres-run-review.ts) pages by assignment. Its job summary spans all pages. Completed assignment clocks must match history by company, worker, job, assignment, reciprocal record IDs, start, end and hours. The raw history and hours APIs remain available for other records. See [Finance](../finance-and-equipment.md#employee-pay-and-labor-cost) for the limits of these totals.
 
 The [connected workflow checks](../runbooks/connected-workflows.md) describe the remaining dispatch gaps and test sequence. The [browser journey](../../server/scripts/verify-hub-dispatch.cjs) runs inside the company isolation rehearsal and follows the same job across scheduling, Finance and crew execution.
