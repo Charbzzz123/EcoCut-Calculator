@@ -10,7 +10,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { catchError, EMPTY, forkJoin, of, Subject, switchMap, takeUntil } from 'rxjs';
-import { HubApiService, HubAdministration, HubList } from './hub-api.service';
+import { HubApiService, HubAdministration, HubList, HubMember, HubRequest } from './hub-api.service';
 import { HubAuthService } from './hub-auth.service';
 
 @Component({
@@ -80,30 +80,30 @@ export class CompanyHubComponent implements OnInit {
   protected request(id: string) {
     this.perform(this.api.request(id));
   }
-  protected async review(id: string, approve: boolean) {
+  protected async review(request: HubRequest, approve: boolean) {
     if (
       await this.dialogs.confirm({
         title: approve ? 'Grant owner access?' : 'Deny access request?',
         message: approve
-          ? 'This user will receive owner access to the company.'
-          : 'This request will be denied.',
+          ? `Grant owner access to ${request.companyName} for ${request.subject}?`
+          : `Deny the request for ${request.subject} to access ${request.companyName}?`,
         confirmLabel: approve ? 'Grant access' : 'Deny request',
         destructive: !approve,
       })
     )
-      this.perform(this.api.review(id, approve));
+      this.perform(this.api.review(request.id, approve));
   }
 
-  protected async revoke(company: string, user: string) {
+  protected async revoke(member: HubMember) {
     if (
       await this.dialogs.confirm({
         title: 'Revoke membership?',
-        message: 'This user will lose access to the company.',
+        message: `Remove access to ${member.companyName} for ${member.subject}?`,
         confirmLabel: 'Revoke access',
         destructive: true,
       })
     )
-      this.perform(this.api.revoke(company, user));
+      this.perform(this.api.revoke(member.companyId, member.userId));
   }
 
   private perform(operation: ReturnType<HubApiService['request']>) {

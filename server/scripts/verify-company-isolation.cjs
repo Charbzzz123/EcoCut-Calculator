@@ -91,6 +91,7 @@ async function verifyCompanyIsolation({
   otherCompanyId,
   ownerToken,
   unknownToken,
+  applicantToken,
   runtimeUrl,
   restore,
   verifyAuthorization,
@@ -417,6 +418,10 @@ async function verifyCompanyIsolation({
         }
         await require('./verify-pending-lead-switch.cjs').verifyPendingLeadSwitch({
           page, admin, origin, ownerToken, first: scope.companyId, second: otherCompanyId,
+        });
+        await require('./verify-hub-access.cjs').verifyHubAccess({
+          browser, origin, admin, ownerId, ownerToken, applicantToken,
+          companyId: otherCompanyId, otherCompanyId: scope.companyId, client: 'Retryproof',
         });
         assert.deepEqual(errors, []);
         await page.close();

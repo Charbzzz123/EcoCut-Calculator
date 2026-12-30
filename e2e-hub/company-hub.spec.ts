@@ -111,6 +111,32 @@ test('access requests and manager decisions show current state', async ({ page }
   await expect(page.getByRole('link', { name: 'Open workspace' })).toBeVisible();
 });
 
+test('Client Book closes when access is revoked between the membership check and data load', async ({
+  page,
+}) => {
+  await page.route('**/api/hub/companies', (route) =>
+    route.fulfill({
+      json: {
+        canManage: false,
+        companies: [{ id: cut, slug: 'ecocut', name: 'EcoCut', role: 'owner', pending: false }],
+      },
+    }),
+  );
+  await page.route('**/api/clients/postgres/companies/' + cut, (route) =>
+    route.fulfill({ status: 403, json: {} }),
+  );
+  await page.goto('/hub');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).press('Enter');
+  await page.getByRole('link', { name: 'Open workspace', exact: true }).press('Enter');
+  const warning = page.getByRole('alert');
+  await expect(warning).toHaveText('You do not have access to this workspace.');
+  await expect(warning).toBeFocused();
+  await expect(page.getByRole('navigation', { name: 'Workspace sections' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Client Book' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Company hub', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Choose a company' })).toBeVisible();
+});
+
 test('workspace opens client history and schedules an accepted job with its revision', async ({
   page,
 }) => {

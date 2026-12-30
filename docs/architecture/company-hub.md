@@ -16,6 +16,8 @@ A verified user can request a company. A request never grants access. Duplicate 
 
 The API resolves issuer and subject from the access token. Database functions use transaction-local identity and a narrowly privileged administration role. The picker refreshes memberships from the API. Workspace changes cancel previous requests and clear displayed data and forms. Each protected data operation checks membership again.
 
+Use **Refresh access** in the company picker to see a decision made in another session. The manager's confirmation shows the account identifier and company before access is granted, denied, or revoked. A bookmarked Client Book link checks current membership before loading records. An open Client Book clears its records and navigation when a history request is denied and the new membership check finds the user no longer has access.
+
 ## Verification
 
 **Dashboard → Next up** and **Jobs → Next up** open the same planner. Search by client, address, service or start date. Active windows come first, then later work in start order. Missed appointments have their own list. Use To schedule for undated jobs and Runs for active work. The owner-scoped dispatch read returns a snapshot of unfinished bookings across all pages. Only the clock is requested on ordinary job lists. Both use the latest company reporting zone, defaulting to UTC.
