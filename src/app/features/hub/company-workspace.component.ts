@@ -23,11 +23,13 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 import {
   catchError,
   combineLatest,
+  distinctUntilChanged,
   EMPTY,
+  filter,
   forkJoin,
   interval,
   from,
@@ -264,12 +266,17 @@ export class CompanyWorkspaceComponent {
         });
       });
     combineLatest([
-      this.route.paramMap,
-      this.route.queryParamMap,
+      // Read the company and query together after navigation.
+      this.router.events.pipe(
+        filter((event) => event instanceof NavigationEnd),
+        startWith(null),
+        map(() => this.route.snapshot),
+        distinctUntilChanged(),
+      ),
       this.reloadRoute.pipe(startWith(undefined)),
     ])
       .pipe(
-        map(([params, query]) => ({
+        map(([{ paramMap: params, queryParamMap: query }]) => ({
           id: params.get('companyId') ?? '',
           section: params.get('section') as Section,
           cursor: query.get('after') ?? undefined,
@@ -285,6 +292,8 @@ export class CompanyWorkspaceComponent {
           },
         })),
         tap(({ id, section, filters, job, work, cursor, runJob }) => {
+          const sameClientBook =
+            section === 'clients' && this.section() === section && this.company()?.id === id;
           this.notice.set('');
           this.runJob.set(runJob);
           this.runAction.set(null);
@@ -319,8 +328,10 @@ export class CompanyWorkspaceComponent {
           this.booking.set(null);
           this.clientDetail.set(null);
           this.clientHistoryTrigger = null;
-          this.company.set(null);
-          this.companies.set([]);
+          if (!sameClientBook) {
+            this.company.set(null);
+            this.companies.set([]);
+          }
           this.error.set('');
           this.loading.set(true);
           this.saving.set(false);
@@ -352,6 +363,8 @@ export class CompanyWorkspaceComponent {
             switchMap((list) => {
               const company = list.companies.find((c) => c.id === id && c.role === 'owner');
               if (!company) {
+                this.company.set(null);
+                this.companies.set([]);
                 this.error.set('You do not have access to this workspace.');
                 this.loading.set(false);
                 this.focusWarning();

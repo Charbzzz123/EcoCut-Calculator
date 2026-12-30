@@ -260,6 +260,7 @@ async function verifyCompanyRecords({
   console.log(
     'Matched-name records stayed isolated in both directions in Chromium.',
   );
+  return fixtures;
 }
 
 module.exports = { verifyCompanyRecords };
