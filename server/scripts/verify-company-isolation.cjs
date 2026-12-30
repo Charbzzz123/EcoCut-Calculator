@@ -422,6 +422,10 @@ async function verifyCompanyIsolation({
         await require('./verify-booking-save-switch.cjs').verifyBookingSaveSwitch({
           page, call, admin, origin, ownerToken, clients,
         });
+        await require('./verify-repeat-client-work.cjs').verifyRepeatClientWork({
+          page, call, admin, origin, ownerToken,
+          company: scope.companyId, otherCompany: otherCompanyId,
+        });
         if (restore) {
           await require('./verify-operating-day-restore.cjs').verifyOperatingDayRestore({
             ...restore, pool, scope, otherScope, runtimeUrl,

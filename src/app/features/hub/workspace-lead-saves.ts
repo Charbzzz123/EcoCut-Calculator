@@ -7,6 +7,7 @@ import { HubAuthService } from './hub-auth.service';
 interface Command {
   readonly form: Record<string, string>;
   readonly key: string;
+  readonly clientId?: string;
 }
 type LeadSave =
   | { status: 'pending'; command: Command }
@@ -35,10 +36,10 @@ export class WorkspaceLeadSaves {
     if (status === 'saved' || status === 'rejected') this.set(company);
   }
 
-  start(company: string, form: Record<string, string>) {
+  start(company: string, form: Record<string, string>, clientId?: string) {
     const status = this.current(company)?.status;
     if (status === 'pending' || status === 'uncertain') return;
-    return this.send(company, { form: { ...form }, key: crypto.randomUUID() });
+    return this.send(company, { form: { ...form }, key: crypto.randomUUID(), clientId });
   }
 
   retry(company: string) {
@@ -55,7 +56,7 @@ export class WorkspaceLeadSaves {
       if (this.auth.state() === 'signed-in' && this.current(company) === pending)
         this.set(company, state);
     };
-    return this.api.createLead(company, command.form, command.key).pipe(
+    return this.api.createLead(company, command.form, command.key, command.clientId).pipe(
       tap({
         next: (saved) => complete({ status: 'saved', jobId: saved.id }),
         error: (error: unknown) => {
