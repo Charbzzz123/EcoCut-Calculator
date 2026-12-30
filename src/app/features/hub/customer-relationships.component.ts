@@ -13,6 +13,11 @@ interface ClientRef {
   name: string;
   address: string;
 }
+interface ClientChoice {
+  id: string;
+  name: string;
+  contact: string;
+}
 interface HistoryItem {
   revision: number;
   kind: string;
@@ -63,7 +68,7 @@ export class CustomerRelationshipsComponent {
   protected readonly error = signal('');
   protected readonly busy = signal(false);
   protected readonly mode = signal<SearchMode | null>(null);
-  protected readonly matches = signal<ClientRef[]>([]);
+  protected readonly matches = signal<ClientChoice[]>([]);
   protected readonly searched = signal(false);
   protected query = '';
   protected note = '';
@@ -168,7 +173,7 @@ export class CustomerRelationshipsComponent {
             .map((r) => ({
               id: String(r['clientId']),
               name: String(r['fullName']),
-              address: String(r['address'] || ''),
+              contact: [r['address'], r['email'], r['phone']].filter(Boolean).join(' · '),
             })),
         );
         this.searched.set(true);
@@ -183,13 +188,19 @@ export class CustomerRelationshipsComponent {
     const data = this.data();
     if (!data || this.busy()) return;
     const gen = this.generation;
+    const target = this.matches().find((match) => match.id === targetId);
+    const targetLabel = target ? [target.name, target.contact].filter(Boolean).join(' · ') : '';
+    const message = target
+      ? kind === 'set-referrer'
+        ? `Record ${targetLabel} as the referrer for ${data.client.name}?`
+        : `Move ${data.client.name} into the household of ${targetLabel}? Their job histories stay separate.`
+      : kind === 'create-household'
+        ? 'This will create a household for this client.'
+        : 'The change will be recorded in relationship history.';
     if (
       !(await this.dialogs.confirm({
         title: 'Change customer relationship?',
-        message:
-          kind === 'join-household' || kind === 'create-household'
-            ? 'This will replace any current household for this client. Contact details stay separate.'
-            : 'The change will be recorded in relationship history.',
+        message,
         confirmLabel: 'Save change',
       }))
     )

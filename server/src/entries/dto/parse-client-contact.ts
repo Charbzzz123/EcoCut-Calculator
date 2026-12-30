@@ -47,10 +47,16 @@ export function parseClientContactPatch(body: unknown): Partial<ClientContact> {
 }
 
 export function parseClientContactMatch(body: unknown) {
-  const { firstName, lastName, phone, address, email } = parseContact(
-    body,
-    false,
-  );
+  return clientContactMatch(parseContact(body, false));
+}
+
+export function clientContactMatch({
+  firstName,
+  lastName,
+  phone,
+  address,
+  email,
+}: Partial<ClientContact>) {
   return {
     name: firstName && lastName ? firstName + ' ' + lastName : null,
     hasName: Boolean(firstName || lastName),

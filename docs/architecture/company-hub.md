@@ -56,6 +56,8 @@ The company picker stays available while the current Client Book checks access a
 
 In **Client Book**, open **View history** and choose **Add opportunity for this client** to create repeat work. The selected profile supplies the contact details. Edit the job site for this opportunity without changing the client's address. The new opportunity opens in Jobs with its own history entry. Prior contracts, payments and hours stay with their original jobs.
 
+If a warm lead matches multiple profiles, choose the correct client in **Client Book → View history** and add the opportunity there. Search results show contact details to distinguish clients who share a name or address. The relationship picker also shows the selected client’s contact details in the confirmation. Changing a referrer or household keeps each client’s existing job history.
+
 ## Company dashboard
 
 The owner opens the dashboard from the company card or workspace navigation. It shows current open opportunities, accepted jobs still to schedule and configured low-stock items from the selected company. Finance and Inventory links open the same company workspace. Loading and failure states keep counts hidden until the request succeeds. Financial estimates and unfinished metrics remain hidden.

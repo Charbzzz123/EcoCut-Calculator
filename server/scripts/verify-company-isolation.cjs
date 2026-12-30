@@ -124,7 +124,13 @@ async function verifyCompanyIsolation({
         .getHttpAdapter()
         .getInstance()
         .get(
-          ['/', '/hub', '/hub/callback', '/hub/workspace/:companyId/:section'],
+          [
+            '/',
+            '/hub',
+            '/hub/callback',
+            '/hub/workspace/:companyId/:section',
+            '/hub/workspace/:companyId/relationships/:clientId',
+          ],
           (_req, res) => res.send(index),
         );
     }
@@ -424,6 +430,10 @@ async function verifyCompanyIsolation({
         });
         await require('./verify-repeat-client-work.cjs').verifyRepeatClientWork({
           page, call, admin, origin, ownerToken,
+          company: scope.companyId, otherCompany: otherCompanyId,
+        });
+        await require('./verify-ambiguous-client-work.cjs').verifyAmbiguousClientWork({
+          page, call, origin, ownerToken,
           company: scope.companyId, otherCompany: otherCompanyId,
         });
         if (restore) {

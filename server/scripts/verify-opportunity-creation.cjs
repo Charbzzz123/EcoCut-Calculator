@@ -194,7 +194,13 @@ async function verifyOpportunityCreation({
   const draft = {
     ...body,
     variant: 'customer',
-    form: { ...body.form, email: newEmail },
+    form: {
+      ...body.form,
+      firstName: 'Rollback',
+      address: '21 Synthetic Rollback Road',
+      phone: '4385550196',
+      email: newEmail,
+    },
   };
   await admin.query(`
     CREATE FUNCTION crm_entries.reject_fixture_job() RETURNS trigger LANGUAGE plpgsql AS
