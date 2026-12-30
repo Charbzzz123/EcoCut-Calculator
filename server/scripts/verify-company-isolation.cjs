@@ -411,9 +411,12 @@ async function verifyCompanyIsolation({
         await require('./verify-hub-dispatch.cjs').verifyHubDispatch(
           page, admin, scope.companyId, otherCompanyId, ownerToken,
         );
-        await require('./verify-company-records.cjs').verifyCompanyRecords({
+        const clients = await require('./verify-company-records.cjs').verifyCompanyRecords({
           page, call, admin, origin, ownerId, ownerToken, membership,
           first: scope.companyId, second: otherCompanyId,
+        });
+        await require('./verify-client-search-switch.cjs').verifyClientSearchSwitch({
+          page, origin, ownerToken, clients,
         });
         if (restore) {
           await require('./verify-operating-day-restore.cjs').verifyOperatingDayRestore({

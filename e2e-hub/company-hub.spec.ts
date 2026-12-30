@@ -52,6 +52,82 @@ test('switching workspaces discards late responses and keeps the picker availabl
   await expect(page.getByRole('heading', { name: 'Sign in to EcoGrand CRM' })).toBeVisible();
 });
 
+test('a client search keeps the company picker available during an access refresh', async ({
+  page,
+}) => {
+  let holdNextAccessCheck = false;
+  let checkingAccess = false;
+  let releaseAccess!: () => void;
+  const release = new Promise<void>((resolve) => {
+    releaseAccess = resolve;
+  });
+  const searches: string[] = [];
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.route('**/api/**', async (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    if (pathname === '/api/hub/companies') {
+      const response = {
+        json: {
+          canManage: false,
+          companies: [
+            { id: cut, slug: 'ecocut', name: 'EcoCut', role: 'owner' },
+            { id: air, slug: 'ecoair', name: 'EcoAir', role: 'owner' },
+          ],
+        },
+      };
+      if (holdNextAccessCheck) {
+        holdNextAccessCheck = false;
+        checkingAccess = true;
+        await release;
+        // This response belongs to the access refresh cancelled by the company switch.
+        await route.fulfill(response).catch(() => undefined);
+        return;
+      }
+      return route.fulfill(response);
+    }
+    if (pathname.startsWith('/api/clients/postgres/companies/')) {
+      const company = pathname.endsWith(cut) ? 'EcoCut' : 'EcoAir';
+      const search = searchParams.get('q');
+      if (search) searches.push(company + '/' + search);
+      return route.fulfill({
+        json: {
+          records: [{ fullName: company + (search ? ' filtered record' : ' directory record') }],
+          nextCursor: null,
+        },
+      });
+    }
+    return route.fulfill({ status: 404 });
+  });
+
+  try {
+    await page.goto('/hub');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).press('Enter');
+    await page.locator('a[href="/hub/workspace/' + cut + '/clients"]').press('Enter');
+    await expect(page.getByText('EcoCut directory record')).toBeVisible();
+    const company = page.getByLabel('Company', { exact: true });
+    const search = page.getByRole('textbox', { name: 'Search clients' });
+    holdNextAccessCheck = true;
+    await search.fill('Cut search');
+    await page.getByRole('button', { name: 'Apply filters', exact: true }).press('Enter');
+    await expect.poll(() => checkingAccess).toBe(true);
+    await expect(page.getByText('Loading workspace…')).toBeVisible();
+    await expect(company).toHaveValue(cut);
+    await company.selectOption(air);
+    await expect(page.getByText('EcoAir directory record')).toBeVisible();
+    await expect(search).toHaveValue('');
+    releaseAccess();
+    expect(searches).toEqual([]);
+
+    await page.goBack();
+    await expect(page.getByText('EcoCut filtered record')).toBeVisible();
+    await expect(search).toHaveValue('Cut search');
+    expect(searches).toEqual(['EcoCut/Cut search']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    releaseAccess();
+  }
+});
+
 test('access requests and manager decisions show current state', async ({ page }) => {
   let pending = false;
   let approved = false;
