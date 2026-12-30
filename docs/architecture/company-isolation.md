@@ -8,6 +8,7 @@ PROD-3E checks the production API module against disposable PostgreSQL with synt
 - Grant the same synthetic owner access to both companies. Verify that transaction scope still restricts reads and writes, including cross-company links and searches. Check forced row security on runtime-readable company tables in both directions.
 - Verify owner-only access after a role downgrade and after revocation. Reuse a single pooled connection after commits and rollbacks to check that identity, company and role settings do not leak.
 - Run synthetic chat sync in each company and reject a revoked background scope. Check the company reconciliation endpoint and browser workspace switching through the production API module.
+- Rehearse single-company access in both directions with clients and jobs that share a name but have different addresses and contract amounts. Check exact search results, client history, saved links, Finance, on-screen reports, and linked follow-up writes in the [browser rehearsal](../../server/scripts/verify-company-records.cjs). The logical restore comparison includes these client, job and contract records. CSV export is available on the separate development job board. The company hub's returning-customer report runs on screen.
 
 ## Run
 

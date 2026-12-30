@@ -69,7 +69,7 @@ test('returning customer report keeps the active company and recovers from load 
   await page.setViewportSize({ width: 320, height: 844 });
   const air = companies[1];
   const services: (string | null)[] = [];
-  let outage = false;
+  let failure: 403 | 503 | null = null;
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url());
     const dashboard = '/api/dashboard/postgres/companies/' + air.id;
@@ -86,7 +86,7 @@ test('returning customer report keeps the active company and recovers from load 
       });
     if (url.pathname !== dashboard + '/retention/metrics') return route.fulfill({ status: 404 });
     services.push(url.searchParams.get('service'));
-    if (outage) return route.fulfill({ status: 503 });
+    if (failure) return route.fulfill({ status: failure });
     return route.fulfill({
       json: {
         periods: { ...Object.fromEntries(url.searchParams), timeZone: 'America/Toronto' },
@@ -119,12 +119,12 @@ test('returning customer report keeps the active company and recovers from load 
   const service = page.getByLabel('Service (optional)');
   const run = page.getByRole('button', { name: 'Run report' });
   await service.fill('Vent cleaning');
-  outage = true;
+  failure = 503;
   await run.press('Enter');
   await expect(page.getByRole('alert')).toHaveText('The report could not be loaded. Try again.');
   await expect(page.getByText('66.7%')).toHaveCount(0);
   await expect(service).toHaveValue('Vent cleaning');
-  outage = false;
+  failure = null;
   await run.press('Enter');
   await expect(page.getByText('66.7%')).toBeVisible();
   await expect(page.getByText(/America\/Toronto · Vent cleaning/)).toBeVisible();
@@ -132,4 +132,14 @@ test('returning customer report keeps the active company and recovers from load 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.getByRole('link', { name: 'EcoAir home' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Company dashboard' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Returning customer report' }).press('Enter');
+  await expect(page.getByText('66.7%')).toBeVisible();
+  failure = 403;
+  await run.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('You do not have access to this workspace.');
+  await expect(run).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Company dashboard' })).toHaveCount(0);
+  await expect(page.getByText('66.7%')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Company hub' })).toBeVisible();
 });
