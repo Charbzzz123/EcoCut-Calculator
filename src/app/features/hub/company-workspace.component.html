@@ -104,6 +104,31 @@
           <button type="button" (click)="clearFilters()">Clear filters</button>
         </form>
       }
+      @if (section() === 'jobs') {
+        @for (save of bookingNotices(); track save.jobId) {
+          <section class="panel" aria-label="Booking update">
+            @switch (save.status) {
+              @case ('pending') {
+                <p role="status">Saving booking for {{ save.label }}…</p>
+              }
+              @case ('saved') {
+                <p role="status">Booking saved for {{ save.label }}.</p>
+              }
+              @case ('uncertain') {
+                <p role="alert">
+                  Booking could not be confirmed for {{ save.label }}. Check the current time before
+                  trying again.
+                </p>
+              }
+            }
+            @if (save.status !== 'pending') {
+              <button type="button" [disabled]="saving()" (click)="reviewBooking(save.jobId)">
+                Check booking for {{ save.label }}
+              </button>
+            }
+          </section>
+        }
+      }
       @if (section() === 'jobs' && !jobId()) {
         @if (leadSave(); as save) {
           <section class="panel" aria-label="Lead save">
@@ -270,7 +295,11 @@
           <p>Booked for {{ clock().range(draft) }} · {{ clock().zone }}</p>
           <p>Select the crew to clock in now. Starting leaves the booking unchanged.</p>
           @if (draft.movable) {
-            <button type="button" [disabled]="saving()" (click)="openBooking(draft.id)">
+            <button
+              type="button"
+              [disabled]="saving() || bookingNeedsReview(draft.id)"
+              (click)="openBooking(draft.id)"
+            >
               Move booking instead
             </button>
           }
@@ -638,7 +667,7 @@
                   } @else if (canBook(record)) {
                     <button
                       type="button"
-                      [disabled]="saving()"
+                      [disabled]="saving() || bookingNeedsReview(entryId(record))"
                       (click)="openBooking(entryId(record), true)"
                     >
                       Move to today
@@ -655,7 +684,11 @@
                 >
               }
               @if (canBook(record)) {
-                <button type="button" [disabled]="saving()" (click)="openBooking(entryId(record))">
+                <button
+                  type="button"
+                  [disabled]="saving() || bookingNeedsReview(entryId(record))"
+                  (click)="openBooking(entryId(record))"
+                >
                   Schedule or move
                 </button>
               }

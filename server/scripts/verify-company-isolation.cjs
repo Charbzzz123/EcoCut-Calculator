@@ -418,6 +418,9 @@ async function verifyCompanyIsolation({
         await require('./verify-client-search-switch.cjs').verifyClientSearchSwitch({
           page, origin, ownerToken, clients,
         });
+        await require('./verify-booking-save-switch.cjs').verifyBookingSaveSwitch({
+          page, call, admin, origin, ownerToken, clients,
+        });
         if (restore) {
           await require('./verify-operating-day-restore.cjs').verifyOperatingDayRestore({
             ...restore, pool, scope, otherScope, runtimeUrl,
