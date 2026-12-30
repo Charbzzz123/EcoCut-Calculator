@@ -23,13 +23,14 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, NavigationStart, Router, RouterLink } from '@angular/router';
 import {
   catchError,
   combineLatest,
   distinctUntilChanged,
   EMPTY,
   filter,
+  finalize,
   forkJoin,
   interval,
   from,
@@ -48,6 +49,7 @@ import {
   WorkspacePage,
 } from './hub-api.service';
 import { HubAuthService } from './hub-auth.service';
+import { WorkspaceBookingSaves } from './workspace-booking-saves';
 import { WorkspaceLeadSaves } from './workspace-lead-saves';
 
 type Section = 'clients' | 'jobs' | 'crew' | 'runs';
@@ -167,6 +169,14 @@ export class CompanyWorkspaceComponent {
   private readonly emptyCrew = { firstName: '', lastName: '', phone: '', role: '', hourlyRate: 0 };
   protected newCrew = { ...this.emptyCrew };
   protected readonly booking = signal<{ id: string; state: BookingState } | null>(null);
+  private readonly bookingSaves = inject(WorkspaceBookingSaves);
+  protected readonly bookingUpdates = computed(() =>
+    this.bookingSaves.current(this.company()?.id ?? ''),
+  );
+  protected readonly bookingNotices = computed(() => {
+    const job = this.jobId();
+    return this.bookingUpdates().filter((save) => !job || save.jobId === job);
+  });
   protected readonly bookingForm = { start: '', end: '' };
   protected readonly companies = signal<HubCompany[]>([]);
   protected readonly company = signal<HubCompany | null>(null);
@@ -775,6 +785,7 @@ export class CompanyWorkspaceComponent {
     this.clientHistoryTrigger = null;
   }
   protected openBooking(id: string, today = false) {
+    if (this.bookingNeedsReview(id)) return;
     this.cancelDraftLoad.next();
     this.runDraft.set(null);
     this.error.set('');
@@ -787,6 +798,16 @@ export class CompanyWorkspaceComponent {
   }
   protected closeBooking() {
     this.booking.set(null);
+  }
+  protected bookingNeedsReview(id: string) {
+    return this.bookingUpdates().some((save) => save.jobId === id);
+  }
+  protected reviewBooking(id: string) {
+    const company = this.company();
+    const saved = this.bookingUpdates().find((save) => save.jobId === id);
+    if (!company || !saved || saved.status === 'pending' || this.saving()) return;
+    this.bookingSaves.acknowledge(company.id, id);
+    this.showJob(id, saved.status === 'saved' ? 'Booking saved' : '');
   }
   protected saveBooking() {
     const company = this.company();
@@ -804,21 +825,35 @@ export class CompanyWorkspaceComponent {
       this.bookingError.set('Choose a future start time.');
       return;
     }
+    const job = this.bookingJob(booking.id);
+    const request = this.bookingSaves.submit(
+      company.id,
+      booking.id,
+      job ? this.label(job) : 'Selected job',
+      booking.state,
+      start.toISOString(),
+      end.toISOString(),
+    );
+    if (!request) return;
     this.saving.set(true);
     this.error.set('');
-    this.api
-      .saveBooking(company.id, booking.id, booking.state, start.toISOString(), end.toISOString())
-      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
+    request
+      .pipe(
+        takeUntil(this.router.events.pipe(filter((event) => event instanceof NavigationStart))),
+        takeUntil(this.cancel),
+        takeUntilDestroyed(this.destroy),
+        finalize(() => this.saving.set(false)),
+      )
       .subscribe({
         next: () => {
-          this.saving.set(false);
+          this.bookingSaves.acknowledge(company.id, booking.id);
           this.booking.set(null);
           if (this.jobId() || this.work() === 'schedule' || this.work() === 'next')
             this.showJob(booking.id, 'Booking saved');
           else this.refresh.next();
         },
         error: () => {
-          this.saving.set(false);
+          this.bookingSaves.acknowledge(company.id, booking.id);
           this.error.set(
             'Booking could not be confirmed. Review the latest slot and any existing crew assignments before retrying.',
           );
