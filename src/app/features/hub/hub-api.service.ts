@@ -35,6 +35,8 @@ export interface HubAdministration {
   members: HubMember[];
 }
 export interface ClientDetail {
+  firstName: string;
+  lastName: string;
   fullName: string;
   address: string;
   phone: string;
@@ -173,10 +175,10 @@ export class HubApiService {
       '/employees/postgres/companies/' + encodeURIComponent(company) + '/readiness',
     );
   }
-  createLead(company: string, form: Record<string, string>, key: string) {
+  createLead(company: string, form: Record<string, string>, key: string, clientId?: string) {
     return this.post<{ id: string }>(
       '/entries/postgres/companies/' + encodeURIComponent(company),
-      { variant: 'warm-lead', form, hedges: {} },
+      { variant: 'warm-lead', form, hedges: {}, clientId },
       key,
     );
   }

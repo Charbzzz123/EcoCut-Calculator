@@ -54,6 +54,8 @@ The Client Book filters by relationship, open opportunities, To schedule and ser
 
 The company picker stays available while the current Client Book checks access and loads a filtered result. Switching company opens its unfiltered directory. Back and reload restore the filters from the company URL and run a fresh search for that company.
 
+In **Client Book**, open **View history** and choose **Add opportunity for this client** to create repeat work. The selected profile supplies the contact details. Edit the job site for this opportunity without changing the client's address. The new opportunity opens in Jobs with its own history entry. Prior contracts, payments and hours stay with their original jobs.
+
 ## Company dashboard
 
 The owner opens the dashboard from the company card or workspace navigation. It shows current open opportunities, accepted jobs still to schedule and configured low-stock items from the selected company. Finance and Inventory links open the same company workspace. Loading and failure states keep counts hidden until the request succeeds. Financial estimates and unfinished metrics remain hidden.

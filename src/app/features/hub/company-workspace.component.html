@@ -152,7 +152,7 @@
           </section>
         }
       }
-      @if (section() === 'jobs' && !jobId()) {
+      @if ((section() === 'jobs' && !jobId()) || section() === 'clients') {
         @if (leadSave(); as save) {
           <section class="panel" aria-label="Lead save">
             @switch (save.status) {
@@ -184,6 +184,8 @@
             }
           </section>
         }
+      }
+      @if (section() === 'jobs' && !jobId()) {
         <nav class="job-filters" aria-label="Filter jobs">
           @for (filter of jobFilters; track filter.value) {
             <a
@@ -443,6 +445,37 @@
               >Contact preferences and callback</a
             >
           </div>
+          @if (selectedClient.data.firstName && selectedClient.data.lastName) {
+            <details>
+              <summary>Add opportunity for this client</summary>
+              <form #repeatForm="ngForm" (ngSubmit)="createRepeatLead()" class="lead-form">
+                <label>
+                  Job site
+                  <input name="repeatAddress" [(ngModel)]="repeatLead.address" />
+                </label>
+                <label>
+                  Job type
+                  <input name="repeatJobType" [(ngModel)]="repeatLead.jobType" required />
+                </label>
+                <label>
+                  Job value (CAD)
+                  <input name="repeatJobValue" [(ngModel)]="repeatLead.jobValue" required />
+                </label>
+                <button
+                  class="primary"
+                  type="submit"
+                  [disabled]="
+                    repeatForm.invalid ||
+                    saving() ||
+                    leadSave()?.status === 'pending' ||
+                    leadSave()?.status === 'uncertain'
+                  "
+                >
+                  Save opportunity
+                </button>
+              </form>
+            </details>
+          }
           <h4>Job history</h4>
           <ul>
             @for (job of selectedClient.data.history; track job.entryId) {

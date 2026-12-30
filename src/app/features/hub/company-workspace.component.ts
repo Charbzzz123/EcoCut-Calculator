@@ -144,6 +144,7 @@ export class CompanyWorkspaceComponent {
   private readonly bookingRequests = new Subject<{ id: string; today: boolean }>();
   private readonly clientRequests = new Subject<{ id: string; after?: string }>();
   protected readonly clientDetail = signal<{ id: string; data: ClientDetail } | null>(null);
+  protected repeatLead = { address: '', jobType: '', jobValue: '' };
   protected readonly runDraft = signal<{
     id: string;
     label: string;
@@ -237,6 +238,7 @@ export class CompanyWorkspaceComponent {
         takeUntilDestroyed(this.destroy),
       )
       .subscribe((value) => {
+        this.repeatLead = { address: value.data.address, jobType: '', jobValue: '' };
         this.clientDetail.set(value);
         afterNextRender(() => this.clientHistoryHeading()?.nativeElement.focus(), {
           injector: this.injector,
@@ -472,6 +474,12 @@ export class CompanyWorkspaceComponent {
 
   private showJob(id: string, notice: string) {
     this.jobNotice.set(notice);
+    if (this.section() === 'clients') {
+      void this.router.navigate(['/hub/workspace', this.company()?.id, 'jobs'], {
+        queryParams: { job: id },
+      });
+      return;
+    }
     if (this.jobId() === id) {
       this.refresh.next();
       return;
@@ -932,13 +940,29 @@ export class CompanyWorkspaceComponent {
     const request = retry
       ? this.leadSaves.retry(company.id)
       : this.leadSaves.start(company.id, this.lead);
+    this.submitLead(company.id, request);
+  }
+  protected createRepeatLead() {
+    const company = this.company();
+    const client = this.clientDetail();
+    if (!company || !client || !client.data.firstName || !client.data.lastName || this.saving())
+      return;
+    const { firstName, lastName, phone, email } = client.data;
+    const request = this.leadSaves.start(
+      company.id,
+      { firstName, lastName, phone, email: email ?? '', ...this.repeatLead },
+      client.id,
+    );
+    this.submitLead(company.id, request);
+  }
+  private submitLead(companyId: string, request: ReturnType<WorkspaceLeadSaves['start']>) {
     if (!request) return;
     this.saving.set(true);
     this.error.set('');
     request.pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy)).subscribe({
       next: (saved) => {
         this.saving.set(false);
-        this.leadSaves.dismiss(company.id);
+        this.leadSaves.dismiss(companyId);
         this.showJob(saved.id, 'Lead saved');
       },
       error: () => this.saving.set(false),
