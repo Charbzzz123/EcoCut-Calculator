@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { expect } = require('@playwright/test');
 const { verifyCrewWriteSwitch } = require('./verify-crew-write-switch.cjs');
+const { verifyStaleCrewFinish } = require('./verify-stale-crew-finish.cjs');
 
 // Reuse the signed owner, loopback-only routing and restricted pool of the isolation rehearsal.
 async function verifyHubDispatch(
@@ -592,18 +593,29 @@ async function verifyHubDispatch(
     true,
   );
   await expect(row).toContainText('2 on the clock');
-  await button('Clock out Robin Rehearsal early', row).click();
-  await expect(button('Confirm')).toBeDisabled();
-  await expect(
-    page.getByRole('region', { name: 'Finish crew work' }),
-  ).toContainText('12 Synthetic Lane');
-  await field('Note').fill('Synthetic early exit');
-  await verifyCrewWriteSwitch({
-    page, companyId, otherCompanyId, ownerToken, jobId: job.id, counts, totals,
-    endpoint: '/history/' + history.id + '/clock-out', action: button('Confirm'), loseReply: true,
-    blockedAction: button('Finish job', row),
-    expectedBefore: { hours: 0, open: 2, unverified: 0 },
-    expectedAfter: { hours: 0.25, open: 1, unverified: 0 },
+  await verifyStaleCrewFinish({
+    page, ownerToken, activeIds: [history.id, second.id], totals, counts,
+    readClocks: async () => (
+      await admin.query(
+        'SELECT * FROM crm_crew.history WHERE company_id=$1 AND job_id=$2 ORDER BY id',
+        [companyId, job.id],
+      )
+    ).rows,
+    changeCrew: async () => {
+      await button('Clock out Robin Rehearsal early', row).click();
+      await expect(button('Confirm')).toBeDisabled();
+      await expect(
+        page.getByRole('region', { name: 'Finish crew work' }),
+      ).toContainText('12 Synthetic Lane');
+      await field('Note').fill('Synthetic early exit');
+      await verifyCrewWriteSwitch({
+        page, companyId, otherCompanyId, ownerToken, jobId: job.id, counts, totals,
+        endpoint: '/history/' + history.id + '/clock-out', action: button('Confirm'), loseReply: true,
+        blockedAction: button('Finish job', row),
+        expectedBefore: { hours: 0, open: 2, unverified: 0 },
+        expectedAfter: { hours: 0.25, open: 1, unverified: 0 },
+      });
+    },
   });
   await expect(row).toContainText('1 on the clock');
   await expect(row).toContainText('Synthetic early exit');
@@ -626,7 +638,6 @@ async function verifyHubDispatch(
         ).status,
       { companyId, ids: [history.id, second.id] },
     );
-  assert.equal(await staleFinish(), 409);
   assert.deepEqual(await totals(), { hours: 0.25, open: 1, unverified: 0 });
   const running = await savedRecord(
     "SELECT execution->>'status' AS state FROM crm_entries.jobs WHERE company_id=$1 AND opportunity_id=$2",

@@ -742,7 +742,7 @@ export class CompanyWorkspaceComponent {
         this.focusWarning();
         this.error.set(
           error.status === 409
-            ? 'Crew changed. Review the current clocks before retrying.'
+            ? 'The crew changed. This confirmation was blocked. Review the current clocks, then open a new confirmation.'
             : 'Could not confirm this action. Check the refreshed hours before retrying.',
         );
         this.refresh.next();
