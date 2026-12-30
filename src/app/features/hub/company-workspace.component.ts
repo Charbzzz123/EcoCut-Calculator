@@ -197,7 +197,11 @@ export class CompanyWorkspaceComponent {
           return this.api.client(company.id, id, after).pipe(
             takeUntil(this.cancel),
             map((data) => ({ id, data })),
-            catchError(() => {
+            catchError((error: { status?: number }) => {
+              if (error.status === 403) {
+                this.retry();
+                return EMPTY;
+              }
               this.error.set('Client history could not be loaded. Open it again to retry.');
               this.focusWarning();
               return EMPTY;
@@ -350,6 +354,7 @@ export class CompanyWorkspaceComponent {
               if (!company) {
                 this.error.set('You do not have access to this workspace.');
                 this.loading.set(false);
+                this.focusWarning();
                 return EMPTY;
               }
               this.companies.set(list.companies.filter((c) => c.role === 'owner'));
@@ -394,12 +399,21 @@ export class CompanyWorkspaceComponent {
                 }),
               );
             }),
-            catchError(() => {
+            catchError((error: { status?: number }) => {
               this.page.set(null);
+              if (error.status === 403) {
+                this.cancel.next();
+                this.company.set(null);
+                this.companies.set([]);
+                this.clientDetail.set(null);
+              }
               this.error.set(
-                'Workspace data could not be loaded. Check your access and try again.',
+                error.status === 403
+                  ? 'You do not have access to this workspace.'
+                  : 'Workspace data could not be loaded. Check your access and try again.',
               );
               this.loading.set(false);
+              this.focusWarning();
               return EMPTY;
             }),
           );

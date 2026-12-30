@@ -36,6 +36,7 @@
       <section aria-labelledby="companies-heading">
         <h1 id="companies-heading">Choose a company</h1>
         <p>Select a workspace or request access.</p>
+        <button type="button" [disabled]="busy()" (click)="reload()">Refresh access</button>
         @if (list(); as data) {
           <div class="cards">
             @for (company of data.companies; track company.id) {
@@ -69,11 +70,22 @@
               <h3>Pending requests</h3>
               @for (item of admin.requests; track item.id) {
                 <div class="item">
-                  <span>{{ item.subject }} · {{ item.companyName }}</span>
-                  <button type="button" [disabled]="busy()" (click)="review(item.id, true)">
+                  @let requestLabel = 'access-request-' + item.id;
+                  <span [id]="requestLabel">{{ item.subject }} · {{ item.companyName }}</span>
+                  <button
+                    type="button"
+                    [attr.aria-describedby]="requestLabel"
+                    [disabled]="busy()"
+                    (click)="review(item, true)"
+                  >
                     Approve
                   </button>
-                  <button type="button" [disabled]="busy()" (click)="review(item.id, false)">
+                  <button
+                    type="button"
+                    [attr.aria-describedby]="requestLabel"
+                    [disabled]="busy()"
+                    (click)="review(item, false)"
+                  >
                     Deny
                   </button>
                 </div>
@@ -83,11 +95,15 @@
               <h3>Active memberships</h3>
               @for (member of admin.members; track member.companyId + member.userId) {
                 <div class="item">
-                  <span>{{ member.subject }} · {{ member.companyName }} · {{ member.role }}</span>
+                  @let memberLabel = 'access-member-' + member.companyId + '-' + member.userId;
+                  <span [id]="memberLabel"
+                    >{{ member.subject }} · {{ member.companyName }} · {{ member.role }}</span
+                  >
                   <button
                     type="button"
+                    [attr.aria-describedby]="memberLabel"
                     [disabled]="busy()"
-                    (click)="revoke(member.companyId, member.userId)"
+                    (click)="revoke(member)"
                   >
                     Revoke
                   </button>
@@ -102,7 +118,6 @@
         }
         @if (error()) {
           <p role="alert">{{ error() }}</p>
-          <button type="button" (click)="reload()">Retry</button>
         }
       </section>
     }

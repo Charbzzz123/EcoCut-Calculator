@@ -6506,6 +6506,7 @@ test(
               source.pathname = '/' + name;
               await require('./verify-company-isolation.cjs').verifyCompanyIsolation({
                 admin,scope,ownerId,otherCompanyId,ownerToken,unknownToken,runtimeUrl:databaseUrl.href,
+                applicantToken: process.env.ECOGRAND_PG_BROWSER_BOOKING === '1' ? await issueToken('qa-access-applicant') : null,
                 restore: restoreBin ? { control, source, bin: restoreBin } : null,
                 verifyAuthorization:header=>verifyAccessToken(extractBearerToken(header),{issuer:scope.issuer},audience,async()=>publicKey)
               });
