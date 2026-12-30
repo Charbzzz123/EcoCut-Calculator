@@ -12,7 +12,7 @@ Use the [step-by-step cases and evidence rules](runbooks/connected-workflows.md)
 
 | ID | State | What to verify before closing |
 | --- | --- | --- |
-| QA-1 | In progress | Warm lead saves rehearsed across company switches and sign-out. Continue access requests, denied links, revocation, delayed reads and company switches with other writes in flight. |
+| QA-1 | In progress | Warm lead saves and contract payments rehearsed across company switches. Continue access requests, denied links, revocation, delayed reads and company switches with other writes in flight. |
 | QA-2 | In progress | Lead → acceptance → schedule. Reconcile dashboard counts, Client Book, repeat jobs, duplicate contacts, referrals, household links and eligibility in Finance. |
 | JOB-FIND | Implemented locally | Dashboard cards filter matching work before pagination. Lead creation and same-form retry open the exact record. Return to the prior queue and page. See the mobile and PostgreSQL evidence below. |
 | QA-3 | In progress | Stale booking starts rehearsed in the company hub and development board. Continue across company zones, parallel crews, active shifts, reminders and provider-linked bookings with fakes. |
@@ -26,6 +26,7 @@ Use the [step-by-step cases and evidence rules](runbooks/connected-workflows.md)
 ### First local findings
 
 - QA-1b and QA-8 · [Lead saves during company switches](../server/scripts/verify-pending-lead-switch.cjs) at 390 and 1440 px on disposable PostgreSQL. A committed lead response waited while the operator opened the other company. The destination stayed blank and the source offered the exact saved job on return. In the reverse direction, interrupting before commit left zero records. Returning and retrying reused the original ID and saved one lead in the source company. Compared the two companies' stored rows and confirmed that sign-out clears an unresolved lead in the [hub browser suite](../e2e-hub/job-find.spec.ts).
+- QA-1b and QA-7f · [Contract payment during a company switch](../server/scripts/verify-job-finance.cjs) on disposable PostgreSQL. The operator committed a payment, switched companies before its reply, and returned to the original job after the reply was lost. The recovery panel showed the original amount and account. Checking history reconciled the payment once, and the other company's balances and ledger stayed unchanged. [Desktop and mobile browser cases](../e2e-hub/finance.spec.ts) also cover an acknowledgement arriving while both companies have the same fixture job and contract IDs.
 
 - QA-7f and QA-8 · [Payment recovery](../server/scripts/verify-job-finance.cjs) blocked one request before commit and lost the reply after the retry committed. The same request kept one payment and one ledger entry. A changed amount under the same ID was rejected. The operator checked saved history and reopened the job with the updated balance. [Crew finish recovery](../server/scripts/verify-hub-dispatch.cjs) showed 0.5 hours and no Finish job action after a lost response. [Operating day restore](../server/scripts/verify-operating-day-restore.cjs) compares both company views from a fresh scoped pool, including client and job IDs, work hours, contract and cash records, stock, restrictions and held campaign IDs. The browser walkthrough used synthetic responses at 1440, 390 and 320 px.
 

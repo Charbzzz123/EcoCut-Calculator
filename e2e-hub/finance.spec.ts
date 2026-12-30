@@ -235,3 +235,125 @@ test('stale job links never default to another job or an unlinked bill', async (
   await expect(page.getByRole('button', { name: 'Open stock' })).toBeDisabled();
   expect(writes).toEqual([]);
 });
+
+for (const width of [1440, 320]) {
+  test(`a payment acknowledgement stays with its original company at ${width} px`, async ({
+    page,
+  }) => {
+    const air = '00000000-0000-4000-8000-000000000002';
+    let acknowledge!: () => void;
+    const release = new Promise<void>((resolve) => {
+      acknowledge = resolve;
+    });
+    const writes: string[] = [];
+    const history: unknown[] = [];
+    const workspace = (id: string) => '/hub/workspace/' + id;
+    await page.setViewportSize({ width, height: 844 });
+
+    await page.route('**/api/**', async (route) => {
+      const req = route.request();
+      const { pathname: path } = new URL(req.url());
+      const cut = path.includes(company);
+      const contract = () => ({
+        id: 'same-contract',
+        jobId: 'same-job',
+        acceptedOn: '2026-01-01',
+        dueOn: null,
+        history: cut ? history : [],
+        balance: {
+          status: 'active',
+          agreedCents: cut ? 45000 : 60000,
+          receivedCents: cut && history.length ? 1000 : 0,
+          outstandingCents: cut ? (history.length ? 44000 : 45000) : 60000,
+          creditDueCents: 0,
+        },
+      });
+      if (path === '/api/hub/companies')
+        return route.fulfill({
+          json: {
+            canManage: false,
+            companies: [
+              { id: company, name: 'EcoCut', slug: 'ecocut', role: 'owner' },
+              { id: air, name: 'EcoAir', slug: 'ecoair', role: 'owner' },
+            ],
+          },
+        });
+      if (path.endsWith('/accounts'))
+        return route.fulfill({
+          json: [
+            {
+              id: 'bank',
+              name: cut ? 'Cut bank' : 'Air bank',
+              kind: 'bank',
+              openingCents: '0',
+              openingOn: '2026-01-01',
+            },
+          ],
+        });
+      const job = {
+        jobId: 'same-job',
+        label: cut ? 'Cut customer' : 'Air customer',
+        contractId: 'same-contract',
+      };
+      if (path.endsWith('/job')) return route.fulfill({ json: job });
+      if (path.endsWith('/jobs'))
+        return route.fulfill({ json: { records: [job], nextCursor: null } });
+      if (path.endsWith('/same-contract')) return route.fulfill({ json: contract() });
+      if (path.endsWith('/changes') && req.method() === 'POST') {
+        writes.push(path);
+        const command = req.postDataJSON();
+        history.push({ ...command, cents: String(command.cents) });
+        await release;
+        return route.fulfill({ status: 201, json: contract() });
+      }
+      if (path.endsWith('/history'))
+        return route.fulfill({ json: { hours: 0, open: 0, unverified: 0 } });
+      return route.fulfill({ json: { records: [], nextCursor: null } });
+    });
+
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const link = (name: string) => page.getByRole('link', { name, exact: true });
+    const contract = page.getByRole('region', { name: 'Contract details' });
+    const outstanding = contract
+      .locator('dl > div')
+      .filter({ has: page.getByText('Outstanding', { exact: true }) })
+      .getByRole('definition');
+    try {
+      await page.goto('/hub');
+      await button('Sign in').press('Enter');
+      await link('Open workspace').first().waitFor();
+      await page.goto(workspace(company) + '/finance?job=same-job');
+      await page.getByLabel('Amount (CAD)', { exact: true }).fill('10');
+      await page.getByLabel('Account', { exact: true }).selectOption({ label: 'Cut bank' });
+      await page.getByLabel('Reason or note').fill('Private payment note');
+      await button('Record change').press('Enter');
+      await expect(
+        contract.getByRole('status').filter({ hasText: 'Saving this change' }),
+      ).toBeVisible();
+      await expect.poll(() => writes.length).toBe(1);
+
+      await link('Company hub').press('Enter');
+      await page.locator('a[href="' + workspace(air) + '/clients"]').click();
+      await link('Finance').press('Enter');
+      await button('Air customer').press('Enter');
+      await expect(outstanding).toContainText('600.00');
+      acknowledge();
+      await expect(page.getByRole('region', { name: 'Confirm the saved change' })).toHaveCount(0);
+      await expect(page.getByText(/Private payment note|Cut bank/)).toHaveCount(0);
+
+      await page.goBack();
+      await page.goBack();
+      await page.goBack();
+      await expect(page).toHaveURL(workspace(company) + '/finance?job=same-job');
+      await expect(outstanding).toContainText('440.00');
+      await expect(page.getByText(/Private payment note/)).toBeVisible();
+      await expect(button('Retry original change')).toHaveCount(0);
+      expect(writes).toEqual([
+        '/api/finance/postgres/companies/' + company + '/contracts/same-contract/changes',
+      ]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    } finally {
+      acknowledge();
+    }
+  });
+}

@@ -219,7 +219,8 @@
               <li>No changes yet.</li>
             }
           </ol>
-          @if (pendingChange(); as pending) {
+          @if (changeState(); as save) {
+            @let pending = save.command;
             <section class="panel" aria-label="Confirm the saved change">
               <h3 #recoveryHeading tabindex="-1">Check the last change</h3>
               <p>
@@ -231,15 +232,32 @@
                   · {{ accountName(pending.accountId) }}
                 }
               </p>
-              <p role="alert">{{ recoveryMessage() }}</p>
-              <div class="hub-header">
-                <button type="button" [disabled]="busy()" (click)="reviewChange()">
-                  Check saved history
-                </button>
-                <button type="button" [disabled]="busy()" (click)="retryChange()">
-                  Retry original change
-                </button>
-              </div>
+              @if (save.status === 'pending') {
+                <p role="status">Saving this change in {{ identity()?.name }}…</p>
+              } @else {
+                @if (save.status === 'uncertain') {
+                  <p role="alert">
+                    {{
+                      recoveryMessage() ||
+                        'We could not confirm this change. Check the saved history or retry the original request.'
+                    }}
+                  </p>
+                } @else {
+                  <p role="status">
+                    The change was saved. Check the latest history to refresh the balance.
+                  </p>
+                }
+                <div class="hub-header">
+                  <button type="button" [disabled]="busy()" (click)="reviewChange()">
+                    Check saved history
+                  </button>
+                  @if (save.status === 'uncertain') {
+                    <button type="button" [disabled]="busy()" (click)="retryChange()">
+                      Retry original change
+                    </button>
+                  }
+                </div>
+              }
             </section>
           } @else {
             <form #changeForm="ngForm" (ngSubmit)="postChange()" class="lead-form">

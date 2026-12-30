@@ -124,7 +124,7 @@ Use [hub routes](../../src/app/features/hub/hub.routes.ts), [development routes]
 
 For each screen run desktop 1440×900, narrow 390×844 and a 320 px stress pass. Include keyboard-only, zoom, visible focus and return from dialogs, accessible names, long names, touch controls and horizontal overflow. Check first-use, populated, loading, validation, offline, error, retry and success. Distinguish no crew from still loading. Confirm before irreversible actions, expose consequences and preserve valid input after a recoverable error. Capture a redacted screenshot and exact steps for surprises.
 
-In Finance, use **Check saved history** when a contract change could not be confirmed. Compare the refreshed balance and history to the intended amount and account. If the change is absent, **Retry original change** reuses its details and request ID while the recovery panel is open. After leaving or reloading the page, reopen the same contract and check the saved history before recording another change. On Runs, check the refreshed job and recorded hours before trying to finish again.
+In Finance, use **Check saved history** when a contract change could not be confirmed. Compare the refreshed balance and history to the intended amount and account. If the change is absent, **Retry original change** reuses its details and request ID while the recovery panel is open. When you navigate within the hub in the same tab, return to the original company and contract to see the pending change. After a full reload or sign-out, reopen the original contract and check its saved history before recording another change. On Runs, check the refreshed job and recorded hours before trying to finish again.
 
 ## Triage and retest
 
