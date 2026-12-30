@@ -36,6 +36,8 @@ Create a worker in Crew. A ten-digit number is formatted for the roster. A dupli
 
 Open **Runs** for whole assignments with active work first. The company owner can also follow **View crew and hours** from Client Book history or Finance to one job. **Clock out [name] early** needs a reason and leaves the remaining workers on the clock. **Finish job** identifies everyone still working. If the active list changes between review and submission, the hub request fails under the company write lock. Older API callers can omit the active list. After an interrupted start, check the job’s clocks before retrying.
 
+Crew starts and clock changes for a linked job stay with the original company and job when switching workspaces in the same tab. In the original company's **Jobs** or **Runs**, use **Check crew and hours** once the update settles. It opens the exact run and reads the saved clocks. After reloading the browser or signing out, reopen the job’s **Runs** view to see what was recorded before taking another action.
+
 The owner-only [review query](../../server/src/employees/postgres-run-review.ts) pages by assignment. Its job summary spans all pages. Completed assignment clocks must match history by company, worker, job, assignment, reciprocal record IDs, start, end and hours. The raw history and hours APIs remain available for other records. See [Finance](../finance-and-equipment.md#employee-pay-and-labor-cost) for the limits of these totals.
 
 The [connected workflow checks](../runbooks/connected-workflows.md) describe the remaining dispatch gaps and test sequence. The [browser journey](../../server/scripts/verify-hub-dispatch.cjs) runs inside the company isolation rehearsal and follows the same job across scheduling, Finance and crew execution.
