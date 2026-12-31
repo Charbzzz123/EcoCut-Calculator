@@ -812,13 +812,16 @@ export class CompanyWorkspaceComponent {
     if (Number.isNaN(date.getTime())) return '';
     return this.clock().input(date.getTime());
   }
-  protected canBook(record: Record<string, unknown>) {
+  protected hasLinkedBooking(record: Record<string, unknown>) {
     const calendar = record['calendar'] as { eventId?: string } | undefined;
+    return !!calendar?.eventId;
+  }
+  protected canBook(record: Record<string, unknown>) {
     const execution = record['execution'] as { status?: string } | undefined;
     return (
       this.section() === 'jobs' &&
       record['salesStatus'] === 'accepted' &&
-      !calendar?.eventId &&
+      !this.hasLinkedBooking(record) &&
       !['running', 'completed'].includes(execution?.status ?? '') &&
       typeof record['id'] === 'string'
     );
