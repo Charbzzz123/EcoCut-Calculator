@@ -440,6 +440,10 @@ async function verifyCompanyIsolation({
           page, call, admin, origin, ownerToken, completedJob,
           company: scope.companyId, otherCompany: otherCompanyId,
         });
+        await require('./verify-dispatch-zones-crews.cjs').verifyDispatchZonesAndCrews({
+          browser, call, admin, origin, ownerToken,
+          company: scope.companyId, otherCompany: otherCompanyId,
+        });
         if (restore) {
           await require('./verify-operating-day-restore.cjs').verifyOperatingDayRestore({
             ...restore, pool, scope, otherScope, runtimeUrl,

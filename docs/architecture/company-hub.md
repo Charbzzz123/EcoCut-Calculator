@@ -28,6 +28,8 @@ A submitted local booking stays with the original company and job when the opera
 
 **Assign crew** checks availability over the booked duration starting now. Inactive employees are hidden. Unavailable workers are disabled with a reason. Starting early requires confirmation for a later appointment today. For missed or future-day work, move the booking first. Start job clocks in immediately and keeps the appointment. Switching company or workspace section clears unsaved crew profiles, assignment selections and run actions.
 
+Next up uses the company’s reporting date even when the browser is in another time zone. Parallel jobs can run with separate crews. If a worker starts another job after an operator selects them, the start is blocked and the warning identifies the worker and their conflicting job.
+
 The Jobs list returns the current calendar revision for booked work. The hub sends that revision on Start job. The server checks the revision and company-day start rules inside the company write transaction shared with booking edits. A changed or cancelled booking returns a conflict before any crew writes. Review the refreshed appointment and select crew again. Older callers and the separate development board can still submit without a revision.
 
 ### Crew and recorded hours

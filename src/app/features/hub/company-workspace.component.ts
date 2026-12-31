@@ -677,15 +677,22 @@ export class CompanyWorkspaceComponent {
         this.startedJob.set(draft.id);
         this.refresh.next();
       },
-      error: (error: { status?: number }) => {
+      error: (error: { status?: number; error?: { message?: unknown } }) => {
         this.jobSaves.acknowledge(company.id, draft.id);
         this.runDraft.set(null);
         if (error.status !== 409) this.uncertainJob.set(draft.id);
         this.focusWarning();
+        const detail = error.error?.message;
+        const crewConflict =
+          error.status === 409 &&
+          typeof detail === 'string' &&
+          detail.startsWith('Cannot assign crew due to scheduling conflicts:');
         this.error.set(
-          error.status === 409
-            ? 'Job did not start. Review the latest booking and crew availability before retrying.'
-            : 'Start could not be confirmed. Check job history before retrying.',
+          crewConflict
+            ? detail + '. Review crew availability before retrying.'
+            : error.status === 409
+              ? 'Job did not start. Review the latest booking and crew availability before retrying.'
+              : 'Start could not be confirmed. Check job history before retrying.',
         );
         this.refresh.next();
       },
