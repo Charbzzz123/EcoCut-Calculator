@@ -9,7 +9,12 @@ export interface Readiness {
   fullName: string;
   status: string;
   readinessState: string;
-  upcomingWindows: { startAt: string; endAt: string; siteLabel: string }[];
+  upcomingWindows: {
+    startAt: string;
+    endAt: string;
+    siteLabel: string;
+    address?: string;
+  }[];
 }
 
 const minute = 60000;
@@ -149,7 +154,7 @@ export function crewChoices(rows: Readiness[], slot: Slot, now: number, clock: C
       );
       const reason = conflict
         ? 'Overlaps ' +
-          conflict.siteLabel +
+          [conflict.siteLabel, conflict.address].filter(Boolean).join(' · ') +
           ' · ' +
           clock.range({ start: conflict.startAt, end: conflict.endAt })
         : r.readinessState === 'scheduled'
