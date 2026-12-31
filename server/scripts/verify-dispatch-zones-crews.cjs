@@ -15,8 +15,7 @@ async function verifyDispatchZonesAndCrews({
   const send = (method, path) => call(method, path, ownerToken);
   const workspace = (id) => origin + '/hub/workspace/' + id;
   const startPath = '/api' + api('employees') + '/assignments/start-next-job';
-  const fixtureNow = '2099-06-08T22:00:00.000Z';
-  let pinPlannerTime = true;
+  let plannerTime = '2099-06-08T22:00:00.000Z';
   const context = await browser.newContext({
     timezoneId: 'Europe/Paris',
     viewport: { width: 390, height: 844 },
@@ -95,14 +94,14 @@ async function verifyDispatchZonesAndCrews({
         authorization: 'Bearer ' + ownerToken,
       };
       if (
-        pinPlannerTime &&
+        plannerTime &&
         url.pathname.startsWith(entries) &&
         url.searchParams.has('dispatch')
       ) {
         const response = await route.fetch({ headers });
         return route.fulfill({
           response,
-          json: { ...(await response.json()), now: fixtureNow },
+          json: { ...(await response.json()), now: plannerTime },
         });
       }
       return route.continue({ headers });
@@ -160,18 +159,6 @@ async function verifyDispatchZonesAndCrews({
       );
     }
 
-    pinPlannerTime = false;
-    const control = await withoutChanges(otherCompany);
-    const t = Math.floor(Date.now() / 60000) * 60000;
-    const utc = (minutes) => new Date(t + minutes * 60000).toISOString();
-    const ordinary = { start: utc(60), end: utc(120) };
-    const due = { start: utc(-10), end: utc(50) };
-    const firstJob = await job(company, 'Parallel north', ordinary);
-    const secondJob = await job(company, 'Parallel south', ordinary);
-    await admin.query(
-      'UPDATE crm_entries.jobs SET calendar=$3 WHERE company_id=$1 AND opportunity_id=ANY($2::text[])',
-      [company, [firstJob, secondJob], due],
-    );
     const crew = async (name, phone) =>
       (
         await send('post', api('employees') + '/roster')
@@ -184,6 +171,34 @@ async function verifyDispatchZonesAndCrews({
           })
           .expect(201)
       ).body;
+    const control = await withoutChanges(otherCompany);
+    const shiftPage = await setupTab();
+    try {
+      await require('./verify-shift-boundaries.cjs').verifyShiftBoundaries({
+        page: shiftPage,
+        openJob: (id) => shiftPage.goto(workspace(company) + '/jobs?job=' + id),
+        job: (booking) => job(company, 'Overnight boundary', booking),
+        crew,
+        api,
+        send,
+        setPlannerTime: (value) => {
+          plannerTime = value;
+        },
+      });
+    } finally {
+      await shiftPage.close();
+    }
+    plannerTime = null;
+    const t = Math.floor(Date.now() / 60000) * 60000;
+    const utc = (minutes) => new Date(t + minutes * 60000).toISOString();
+    const ordinary = { start: utc(60), end: utc(120) };
+    const due = { start: utc(-10), end: utc(50) };
+    const firstJob = await job(company, 'Parallel north', ordinary);
+    const secondJob = await job(company, 'Parallel south', ordinary);
+    await admin.query(
+      'UPDATE crm_entries.jobs SET calendar=$3 WHERE company_id=$1 AND opportunity_id=ANY($2::text[])',
+      [company, [firstJob, secondJob], due],
+    );
     const alex = await crew('Ari', '(438) 555-0181');
     const bee = await crew('Bo', '(438) 555-0182');
     const otherTab = await setupTab();
