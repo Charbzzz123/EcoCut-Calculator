@@ -6,9 +6,11 @@ import {
   withOwnerCompanyTransaction,
 } from '../postgres/company-transaction';
 import type { EntryFormDto } from './dto/create-entry.dto';
+import { clientContactMatch } from './dto/parse-client-contact';
 import type { OpportunityCreation } from './dto/parse-opportunity-creation';
 import { buildNewEntry, legacyClientKey } from './entry-creation';
 import type { StoredEntry } from './entries.types';
+import { findUnambiguousClientCandidate } from './postgres-clients';
 
 function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
@@ -29,6 +31,7 @@ async function resolveClient(
     return selectedId;
   }
 
+  await findUnambiguousClientCandidate(db, companyId, clientContactMatch(form));
   const legacyKey = legacyClientKey(form);
   const existing = await db.query<{
     id: string;

@@ -98,8 +98,18 @@
           <ul>
             @for (match of matches(); track match.id) {
               <li>
-                {{ match.name }} · {{ match.address }}
-                <button type="button" [disabled]="busy()" (click)="change(selectedMode, match.id)">
+                <span class="client-choice" [id]="'relationship-choice-' + match.id">
+                  {{ match.name }}
+                  @if (match.contact) {
+                    · {{ match.contact }}
+                  }
+                </span>
+                <button
+                  type="button"
+                  [attr.aria-describedby]="'relationship-choice-' + match.id"
+                  [disabled]="busy()"
+                  (click)="change(selectedMode, match.id)"
+                >
                   Select
                 </button>
               </li>

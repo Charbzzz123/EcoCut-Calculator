@@ -87,6 +87,10 @@
   flex-wrap: wrap;
   gap: 0.25rem 0.75rem;
 }
+.client-match-details {
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+}
 
 @media (max-width: 38rem) {
   .company-space .workspace-sections {

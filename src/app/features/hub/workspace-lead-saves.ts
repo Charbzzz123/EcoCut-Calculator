@@ -13,7 +13,7 @@ type LeadSave =
   | { status: 'pending'; command: Command }
   | { status: 'uncertain'; command: Command }
   | { status: 'saved'; jobId: string }
-  | { status: 'rejected' };
+  | { status: 'rejected'; reason?: 'ambiguous-client-match' };
 
 @Injectable({ providedIn: 'root' })
 export class WorkspaceLeadSaves {
@@ -66,7 +66,17 @@ export class WorkspaceLeadSaves {
             error.status >= 400 &&
             error.status < 500 &&
             error.status !== 408;
-          complete(rejected ? { status: 'rejected' } : { status: 'uncertain', command });
+          complete(
+            rejected
+              ? {
+                  status: 'rejected',
+                  reason:
+                    error.error?.code === 'ambiguous-client-match'
+                      ? 'ambiguous-client-match'
+                      : undefined,
+                }
+              : { status: 'uncertain', command },
+          );
         },
       }),
       // Deliver the result to the original workspace if still open. The

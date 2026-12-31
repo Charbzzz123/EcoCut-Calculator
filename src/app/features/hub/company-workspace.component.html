@@ -178,7 +178,17 @@
                 >
               }
               @case ('rejected') {
-                <p role="alert">The lead was rejected. Check the details and try again.</p>
+                @if (save.reason === 'ambiguous-client-match') {
+                  <p role="alert">
+                    Multiple clients match these details. Open the correct client’s history and add
+                    the opportunity there.
+                  </p>
+                  <a [routerLink]="['/hub/workspace', active.id, 'clients']"
+                    >Find client in Client Book</a
+                  >
+                } @else {
+                  <p role="alert">The lead was rejected. Check the details and try again.</p>
+                }
                 <button type="button" (click)="leadSaves.dismiss(active.id)">Dismiss</button>
               }
             }
@@ -690,6 +700,19 @@
                 <span>{{ label(record) }}</span>
               }
               @if (section() === 'clients') {
+                @if (
+                  filters.q.trim() && (record['address'] || record['email'] || record['phone'])
+                ) {
+                  <span class="client-match-details">
+                    {{ record['address'] }}
+                    @if (record['email']) {
+                      {{ record['email'] }}
+                    }
+                    @if (record['phone']) {
+                      {{ record['phone'] }}
+                    }
+                  </span>
+                }
                 <span
                   >{{ record['relationshipStatus'] }} · {{ record['openOpportunityCount'] }} open ·
                   {{ record['toScheduleCount'] }} to schedule</span

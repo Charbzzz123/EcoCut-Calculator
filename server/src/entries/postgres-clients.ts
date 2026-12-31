@@ -152,54 +152,13 @@ export function findPostgresClientMatch(
   input: ReturnType<typeof parseClientContactMatch>,
 ): Promise<ClientMatchResult | null> {
   return withOwnerCompanyTransaction(pool, scope, 'read', async (db) => {
-    const { email, phone, address, name, hasName } = input;
-    if (
-      !email &&
-      !(phone && (name || (!hasName && address))) &&
-      !(name && address)
-    ) {
-      return null;
-    }
-
-    const { rows } = await db.query<
-      ClientRow & { matched_by: ClientMatchReason }
-    >(
-      `WITH contact_fields AS (
-         SELECT company_id, id, contact,
-           lower(btrim(contact->>'email')) = lower($2::text) AS same_email,
-           regexp_replace(contact->>'phone', '[^0-9]', '', 'g') = $3::text AS same_phone,
-           lower(btrim(contact->>'address')) = lower($4::text) AS same_address,
-           lower(btrim(concat_ws(' ', btrim(contact->>'firstName'), btrim(contact->>'lastName'))))
-             = lower($5::text) AS same_name
-         FROM crm_entries.clients
-         WHERE company_id = $1
-       ), matches AS (
-         SELECT company_id, id, contact,
-           CASE
-             WHEN same_email THEN 'email'
-             WHEN same_phone AND same_address AND (NOT $6::boolean OR same_name) THEN 'phone-address'
-             WHEN same_phone AND same_name THEN 'phone-name'
-             WHEN same_name AND same_address THEN 'name-address'
-           END AS matched_by
-         FROM contact_fields
-       )
-       SELECT client.id, client.contact, client.matched_by, totals.*
-       FROM (
-         SELECT * FROM matches WHERE matched_by IS NOT NULL ORDER BY id LIMIT 2
-       ) AS client
-       ${clientRollup}
-       ORDER BY client.id`,
-      [scope.companyId, email, phone, address, name, hasName],
+    const match = await findUnambiguousClientCandidate(
+      db,
+      scope.companyId,
+      input,
     );
-    if (rows.length > 1) {
-      throw new ConflictException(
-        'Multiple clients match. Select the correct client from the directory.',
-      );
-    }
-    const row = rows[0];
-    if (!row) return null;
-
-    const client = toClientSummary(row);
+    if (!match) return null;
+    const client = await readClientSummary(db, scope.companyId, match.id);
     const descriptors: Record<ClientMatchReason, string> = {
       email: client.email ?? '',
       'phone-address': `${client.phone} • ${client.address}`,
@@ -208,10 +167,60 @@ export function findPostgresClientMatch(
     };
     return {
       client,
-      matchedBy: row.matched_by,
-      descriptor: descriptors[row.matched_by],
+      matchedBy: match.matched_by,
+      descriptor: descriptors[match.matched_by],
     };
   });
+}
+
+export async function findUnambiguousClientCandidate(
+  db: PoolClient,
+  companyId: string,
+  input: ReturnType<typeof parseClientContactMatch>,
+) {
+  const { email, phone, address, name, hasName } = input;
+  if (
+    !email &&
+    !(phone && (name || (!hasName && address))) &&
+    !(name && address)
+  ) {
+    return null;
+  }
+
+  const { rows } = await db.query<{
+    id: string;
+    matched_by: ClientMatchReason;
+  }>(
+    `WITH contact_fields AS (
+         SELECT id,
+           lower(btrim(contact->>'email')) = lower($2::text) AS same_email,
+           regexp_replace(contact->>'phone', '[^0-9]', '', 'g') = $3::text AS same_phone,
+           lower(btrim(contact->>'address')) = lower($4::text) AS same_address,
+           lower(btrim(concat_ws(' ', btrim(contact->>'firstName'), btrim(contact->>'lastName'))))
+             = lower($5::text) AS same_name
+         FROM crm_entries.clients
+         WHERE company_id = $1
+       ), matches AS (
+         SELECT id,
+           CASE
+             WHEN same_email THEN 'email'
+             WHEN same_phone AND same_address AND (NOT $6::boolean OR same_name) THEN 'phone-address'
+             WHEN same_phone AND same_name THEN 'phone-name'
+             WHEN same_name AND same_address THEN 'name-address'
+           END AS matched_by
+         FROM contact_fields
+       )
+       SELECT id, matched_by FROM matches WHERE matched_by IS NOT NULL ORDER BY id LIMIT 2`,
+    [companyId, email, phone, address, name, hasName],
+  );
+  if (rows.length > 1) {
+    throw new ConflictException({
+      code: 'ambiguous-client-match',
+      message:
+        'Multiple clients match. Select the correct client from the directory.',
+    });
+  }
+  return rows[0] ?? null;
 }
 
 async function readClientSummary(
