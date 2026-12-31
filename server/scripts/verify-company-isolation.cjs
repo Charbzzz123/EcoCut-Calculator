@@ -415,7 +415,7 @@ async function verifyCompanyIsolation({
           .click();
         await expect(page.getByText('Isolation A')).toBeVisible();
         await expect(page.getByText('Isolation B')).toHaveCount(0);
-        await require('./verify-hub-dispatch.cjs').verifyHubDispatch(
+        const completedJob = await require('./verify-hub-dispatch.cjs').verifyHubDispatch(
           page, admin, scope.companyId, otherCompanyId, ownerToken,
         );
         const clients = await require('./verify-company-records.cjs').verifyCompanyRecords({
@@ -434,6 +434,10 @@ async function verifyCompanyIsolation({
         });
         await require('./verify-ambiguous-client-work.cjs').verifyAmbiguousClientWork({
           page, call, origin, ownerToken,
+          company: scope.companyId, otherCompany: otherCompanyId,
+        });
+        await require('./verify-opportunity-outcomes.cjs').verifyOpportunityOutcomes({
+          page, call, admin, origin, ownerToken, completedJob,
           company: scope.companyId, otherCompany: otherCompanyId,
         });
         if (restore) {

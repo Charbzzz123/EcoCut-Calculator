@@ -13,11 +13,17 @@ export function changePostgresOpportunityStatus(
   scope: CompanyScope,
   entryId: string,
   target: SalesStatus,
+  expected?: SalesStatus,
 ) {
   const { companyId } = scope;
   return withOwnerCompanyTransaction(pool, scope, 'write', async (client) => {
     const entry = await findPostgresEntry(client, companyId, entryId);
     if (entry.sales_status === target) return toEntry(entry);
+    if (expected && entry.sales_status !== expected) {
+      throw new ConflictException(
+        'This opportunity changed. Refresh and retry.',
+      );
+    }
     if (
       (target === 'accepted' && entry.sales_status !== 'open') ||
       entry.execution?.status === 'running' ||

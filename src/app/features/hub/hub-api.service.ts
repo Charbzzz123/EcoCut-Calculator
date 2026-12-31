@@ -274,6 +274,16 @@ export class HubApiService {
       profile,
     );
   }
+  changeOpportunityOutcome(company: string, entry: string, target: 'open' | 'not-proceeding') {
+    return this.patch(
+      '/entries/postgres/companies/' +
+        encodeURIComponent(company) +
+        '/' +
+        encodeURIComponent(entry) +
+        '/sales-status',
+      { salesStatus: target, expectedSalesStatus: target === 'open' ? 'not-proceeding' : 'open' },
+    );
+  }
   accept(company: string, entry: string) {
     return this.post(
       '/entries/postgres/companies/' +

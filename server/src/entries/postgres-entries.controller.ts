@@ -165,20 +165,31 @@ export class PostgresEntriesController {
     if (!entryId || entryId.includes('\0')) {
       throw new BadRequestException('Invalid entry ID.');
     }
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      Array.isArray(body) ||
+      Object.keys(body).some(
+        (key) => key !== 'salesStatus' && key !== 'expectedSalesStatus',
+      )
+    )
+      throw new BadRequestException('Provide a valid salesStatus.');
+    const change = body as Record<string, unknown>;
     const target = SALES_STATUSES.find(
-      (status) =>
-        body &&
-        typeof body === 'object' &&
-        Object.keys(body).length === 1 &&
-        'salesStatus' in body &&
-        body.salesStatus === status,
+      (status) => change.salesStatus === status,
     );
     if (!target) throw new BadRequestException('Provide a valid salesStatus.');
+    const expected = SALES_STATUSES.find(
+      (status) => change.expectedSalesStatus === status,
+    );
+    if ('expectedSalesStatus' in change && !expected)
+      throw new BadRequestException('Provide a valid expectedSalesStatus.');
     return changePostgresOpportunityStatus(
       this.pool,
       { ...identity, companyId },
       entryId,
       target,
+      expected,
     );
   }
 

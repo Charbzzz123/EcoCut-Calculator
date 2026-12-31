@@ -30,6 +30,7 @@ import {
   Router,
   RouterLink,
 } from '@angular/router';
+import { ActionDialogService } from '@shared/ui/action-dialog.service.js';
 import {
   catchError,
   combineLatest,
@@ -72,6 +73,7 @@ const sections: Section[] = ['clients', 'jobs', 'crew', 'runs'];
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CompanyWorkspaceComponent {
+  private readonly dialogs = inject(ActionDialogService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly api = inject(HubApiService);
@@ -135,6 +137,7 @@ export class CompanyWorkspaceComponent {
     { value: '', label: 'All jobs' },
     { value: 'open', label: 'Open opportunities' },
     { value: 'schedule', label: 'To schedule' },
+    { value: 'closed', label: 'Not proceeding' },
   ];
   protected filters = { q: '', relationship: '', open: false, schedule: false, service: '' };
   private readonly refresh = new Subject<void>();
@@ -339,7 +342,7 @@ export class CompanyWorkspaceComponent {
             this.missed.set(false);
           }
           this.jobId.set(job);
-          this.work.set(work === 'next' || work === 'open' || work === 'schedule' ? work : '');
+          this.work.set(this.jobFilters.some((filter) => filter.value === work) ? work : '');
           if (!job || id !== this.company()?.id) this.jobNotice.set('');
           if (section === 'clients')
             this.filters = {
@@ -416,6 +419,7 @@ export class CompanyWorkspaceComponent {
                       return this.api.dispatch(id).pipe(tap((plan) => this.useClock(plan)));
                     const query: Record<string, string> = {};
                     if (work === 'open') query['salesStatus'] = 'open';
+                    if (work === 'closed') query['salesStatus'] = 'not-proceeding';
                     if (work === 'schedule') query['toSchedule'] = '1';
                     return forkJoin({
                       plan: this.api.dispatch(id, true),
@@ -930,6 +934,49 @@ export class CompanyWorkspaceComponent {
       record['salesStatus'] === 'open' &&
       typeof record['id'] === 'string'
     );
+  }
+  protected canChangeOutcome(record: Record<string, unknown>) {
+    return (
+      this.section() === 'jobs' &&
+      typeof record['id'] === 'string' &&
+      !record['execution'] &&
+      !record['calendar'] &&
+      (record['salesStatus'] === 'open' || record['salesStatus'] === 'not-proceeding')
+    );
+  }
+  protected async changeOutcome(record: Record<string, unknown>) {
+    const company = this.company();
+    if (!company || this.saving() || !this.canChangeOutcome(record)) return;
+    const id = this.entryId(record);
+    const close = record['salesStatus'] === 'open';
+    const origin = this.route.snapshot;
+    if (
+      close &&
+      !(await this.dialogs.confirm({
+        title: 'Mark as not proceeding?',
+        message:
+          [this.label(record), this.jobAddress(record)].filter(Boolean).join(' · ') +
+          '. This opportunity stays in Client Book and can be reopened.',
+        confirmLabel: 'Mark not proceeding',
+      }))
+    )
+      return;
+    if (this.route.snapshot !== origin || this.company()?.id !== company.id || this.saving())
+      return;
+    this.saving.set(true);
+    this.error.set('');
+    this.watchJobSave(
+      this.api.changeOpportunityOutcome(company.id, id, close ? 'not-proceeding' : 'open'),
+    ).subscribe({
+      next: () => this.showJob(id, close ? 'Marked not proceeding' : 'Opportunity reopened'),
+      error: () => {
+        this.error.set(
+          'The change could not be confirmed. Review the current opportunity before trying again.',
+        );
+        this.focusWarning();
+        this.refresh.next();
+      },
+    });
   }
   protected entryId(record: Record<string, unknown>) {
     return String(record['id'] ?? record['clientId'] ?? '');

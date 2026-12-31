@@ -58,6 +58,8 @@ In **Client Book**, open **View history** and choose **Add opportunity for this 
 
 If a warm lead matches multiple profiles, choose the correct client in **Client Book → View history** and add the opportunity there. Search results show contact details to distinguish clients who share a name or address. The relationship picker also shows the selected client’s contact details in the confirmation. Changing a referrer or household keeps each client’s existing job history.
 
+In **Jobs**, use **Mark not proceeding** on an open opportunity that will not go ahead. It stays in the client's history and appears under **Not proceeding**. **Reopen opportunity** brings it back to the open queue. Booked, running and completed jobs keep their existing protections. To schedule new work for the same client, add an opportunity from Client Book and book it separately.
+
 ## Company dashboard
 
 The owner opens the dashboard from the company card or workspace navigation. It shows current open opportunities, accepted jobs still to schedule and configured low-stock items from the selected company. Finance and Inventory links open the same company workspace. Loading and failure states keep counts hidden until the request succeeds. Financial estimates and unfinished metrics remain hidden.
