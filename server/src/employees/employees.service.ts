@@ -1576,6 +1576,10 @@ export class EmployeesService implements OnModuleInit {
     endTimestamp: number,
   ): string[] {
     const conflicts: string[] = [];
+    const describeSite = (entry: EmployeeJobHistoryRecord) =>
+      [entry.displayLabel || entry.siteLabel, entry.address]
+        .filter(Boolean)
+        .join(' · ');
     for (const employeeId of employeeIds) {
       const employee = this.requireEmployee(employeeId);
       if (employee.status === 'inactive') {
@@ -1590,7 +1594,7 @@ export class EmployeesService implements OnModuleInit {
       );
       if (activeRun) {
         conflicts.push(
-          `${employee.fullName} is active on "${activeRun.siteLabel}"`,
+          `${employee.fullName} is active on "${describeSite(activeRun)}"`,
         );
         continue;
       }
@@ -1609,7 +1613,7 @@ export class EmployeesService implements OnModuleInit {
 
       if (overlappingScheduled) {
         conflicts.push(
-          `${employee.fullName} overlaps "${overlappingScheduled.siteLabel}"`,
+          `${employee.fullName} overlaps "${describeSite(overlappingScheduled)}"`,
         );
       }
     }
