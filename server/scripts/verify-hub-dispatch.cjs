@@ -545,11 +545,15 @@ async function verifyHubDispatch(
           end: new Date(later[1] + 'Z').toISOString(),
         }),
         await write(path + '?expectedRevision=' + revision, 'DELETE'),
+        await write(path.replace(/\/calendar$/, '/sales-status'), 'PATCH', {
+          salesStatus: 'open', expectedSalesStatus: 'accepted',
+        }),
+        await write(path.replace(/\/calendar$/, ''), 'DELETE'),
       ];
     },
     { companyId, calendar, payload, later },
   );
-  assert.deepEqual(blocked, [409, 409, 409]);
+  assert.deepEqual(blocked, [409, 409, 409, 409, 404]);
   await expect(button('Start job')).toHaveCount(0);
   const history = await savedRecord(
     'SELECT id,assignment_id FROM crm_crew.history WHERE company_id=$1 AND job_id=$2 AND employee_id=$3',
@@ -791,5 +795,6 @@ async function verifyHubDispatch(
   // Receipts, duplicate and reversal, refund, supplier payment, transfer legs and shortage.
   assert.equal(Number(after.cash_entries) - Number(before.cash_entries), 9);
   assert.deepEqual({ ...after, cash_entries: before.cash_entries }, before);
+  return job;
 }
 module.exports = { verifyHubDispatch };

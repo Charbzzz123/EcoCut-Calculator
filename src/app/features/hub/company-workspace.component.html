@@ -53,7 +53,9 @@
                 ? 'jobs to schedule'
                 : work() === 'next'
                   ? 'next up'
-                  : 'all jobs'
+                  : work() === 'closed'
+                    ? 'opportunities not proceeding'
+                    : 'all jobs'
           }}
         </a>
       }
@@ -501,7 +503,9 @@
                     } @else if (job.execution?.status === 'completed') {
                       Completed
                     } @else {
-                      {{ job.salesStatus }}
+                      {{
+                        job.salesStatus === 'not-proceeding' ? 'Not proceeding' : job.salesStatus
+                      }}
                     }
                     · {{ job.jobValue }}
                   </span>
@@ -774,6 +778,13 @@
               @if (canAccept(record)) {
                 <button type="button" [disabled]="saving()" (click)="accept(entryId(record))">
                   Accept opportunity
+                </button>
+              }
+              @if (canChangeOutcome(record)) {
+                <button type="button" [disabled]="saving()" (click)="changeOutcome(record)">
+                  {{
+                    record['salesStatus'] === 'open' ? 'Mark not proceeding' : 'Reopen opportunity'
+                  }}
                 </button>
               }
             </li>
