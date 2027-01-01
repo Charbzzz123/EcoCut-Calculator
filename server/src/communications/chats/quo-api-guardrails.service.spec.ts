@@ -70,25 +70,28 @@ describe('QuoApiGuardrailsService', () => {
   });
 
   it('pauses before making a request at the configured monthly cap', async () => {
-    process.env.QUO_API_MONTHLY_REQUEST_LIMIT = '2';
-    process.env.QUO_API_AUTO_PAUSE_AT_LIMIT = 'true';
-    const guardrails = new QuoApiGuardrailsService(repository);
-    repository.reserveQuoApiRequest('2026-12', 2);
-    repository.reserveQuoApiRequest('2026-12', 2);
+    jest.useFakeTimers({ now: new Date('2026-12-01T00:00:00.000Z') });
+    try {
+      process.env.QUO_API_MONTHLY_REQUEST_LIMIT = '2';
+      process.env.QUO_API_AUTO_PAUSE_AT_LIMIT = 'true';
+      const guardrails = new QuoApiGuardrailsService(repository);
+      repository.reserveQuoApiRequest('2026-12', 2);
+      repository.reserveQuoApiRequest('2026-12', 2);
 
-    expect(
-      guardrails.getUsageSummary(new Date('2026-12-01T00:00:00.000Z')),
-    ).toMatchObject({
-      requests: 2,
-      percentUsed: 100,
-      warningLevel: 'limit-reached',
-      autoPauseEnabled: true,
-      paused: true,
-    });
-    await expect(guardrails.beginRequest()).rejects.toMatchObject({
-      status: 503,
-    });
-    expect(repository.getQuoApiUsage('2026-12').requests).toBe(2);
+      expect(guardrails.getUsageSummary()).toMatchObject({
+        requests: 2,
+        percentUsed: 100,
+        warningLevel: 'limit-reached',
+        autoPauseEnabled: true,
+        paused: true,
+      });
+      await expect(guardrails.beginRequest()).rejects.toMatchObject({
+        status: 503,
+      });
+      expect(repository.getQuoApiUsage('2026-12').requests).toBe(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('counts requests without pausing when no monthly cap is configured', async () => {
