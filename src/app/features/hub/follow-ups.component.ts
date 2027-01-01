@@ -36,6 +36,8 @@ interface EventRecord {
 }
 interface Page {
   records: FollowUp[];
+  today: string;
+  timeZone: string;
   nextCursor: string | null;
 }
 interface HistoryPage {
@@ -43,15 +45,6 @@ interface HistoryPage {
   nextBefore: number | null;
 }
 type Filter = 'queue' | 'today' | 'overdue' | 'history';
-function localToday() {
-  const d = new Date();
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0'),
-  ].join('-');
-}
-
 @Component({
   selector: 'app-follow-ups',
   standalone: true,
@@ -77,22 +70,23 @@ export class FollowUpsComponent {
   protected readonly history = signal<EventRecord[]>([]);
   protected readonly before = signal<number | null>(null);
   protected readonly historyOpen = signal(false);
-  protected readonly today = localToday();
-  protected readonly visible = computed(() =>
-    this.records().filter((r) => {
+  protected readonly companyDay = signal<Pick<Page, 'today' | 'timeZone'> | null>(null);
+  protected readonly visible = computed(() => {
+    const today = this.companyDay()?.today;
+    return this.records().filter((r) => {
       const active = !!r.kind && r.kind !== 'complete';
       switch (this.filter()) {
         case 'today':
-          return active && r.dueOn === this.today;
+          return active && r.dueOn === today;
         case 'overdue':
-          return active && !!r.dueOn && r.dueOn < this.today;
+          return active && !!today && !!r.dueOn && r.dueOn < today;
         case 'history':
           return r.revision !== null;
         default:
           return active || r.eligible;
       }
-    }),
-  );
+    });
+  });
   protected draft = { action: '', dueOn: '', notes: '' };
   private pending: { fingerprint: string; requestId: string } | null = null;
   private generation = 0;
@@ -105,6 +99,7 @@ export class FollowUpsComponent {
           this.generation++;
           this.company.set(company);
           this.identity.set(null);
+          this.companyDay.set(null);
           this.records.set([]);
           this.cursor.set(null);
           this.selected.set(null);
@@ -143,6 +138,7 @@ export class FollowUpsComponent {
   private applyPage(page: Page, append: boolean) {
     this.records.set(append ? [...this.records(), ...page.records] : page.records);
     this.cursor.set(page.nextCursor);
+    this.companyDay.set({ today: page.today, timeZone: page.timeZone });
     this.loading.set(false);
   }
   protected async load(more = false) {

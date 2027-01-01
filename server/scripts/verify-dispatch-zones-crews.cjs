@@ -118,6 +118,12 @@ async function verifyDispatchZonesAndCrews({
           timeZone,
         })
         .expect(200);
+      const dayIn = new Intl.DateTimeFormat('sv-SE', { timeZone });
+      const before = dayIn.format(new Date());
+      const { body: followUps } = await send('get', api('follow-ups', id) + '?limit=1').expect(200);
+      const after = dayIn.format(new Date());
+      assert.equal(followUps.timeZone, timeZone);
+      assert.ok([before, after].includes(followUps.today));
       await job(id, 'Zone late', {
         start: '2099-06-09T05:00:00.000Z',
         end: '2099-06-09T06:00:00.000Z',

@@ -18,6 +18,7 @@ test('mobile dispatch separates moving, confirming early starts and clocking in'
   const rows = [far, job('Mika', 70), job('Ash', -150), job('Dana', -30)];
   const writes: string[] = [];
   let started: unknown;
+  let readinessReads = 0;
   await page.route('**/api/**', (route) => {
     const request = route.request();
     const { pathname: path, searchParams } = new URL(request.url());
@@ -43,6 +44,8 @@ test('mobile dispatch separates moving, confirming early starts and clocking in'
       return route.fulfill({ json: { calendar: far.calendar, revision: far.calendarRevision } });
     }
     if (path.endsWith('/River')) return route.fulfill({ json: far });
+    if (path.endsWith('/readiness') && ++readinessReads === 1)
+      return route.fulfill({ status: 503 });
     if (path.endsWith('/readiness'))
       return route.fulfill({
         json: ['Available', 'Busy', 'Overlap', 'Inactive'].map((fullName, i) => ({
@@ -83,7 +86,12 @@ test('mobile dispatch separates moving, confirming early starts and clocking in'
   await button('Save booking').click();
   await expect(items).toContainText(['Later today']);
   expect(writes).toEqual(['PATCH']);
-  await button('Assign crew').click();
+  await button('Assign crew').press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Crew availability could not be loaded');
+  await expect(button('Start job')).toBeDisabled();
+  expect(writes).toEqual(['PATCH']);
+  await button('Retry crew availability').press('Enter');
+  await expect(page.getByRole('heading', { name: 'Start River' })).toBeFocused();
   await expect(page.getByLabel(/Overlap.*Oak Lane/)).toBeDisabled();
   await expect(page.getByLabel(/Busy/)).toBeDisabled();
   await expect(page.getByText('Inactive')).toHaveCount(0);

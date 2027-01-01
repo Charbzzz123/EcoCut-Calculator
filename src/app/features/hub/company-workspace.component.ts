@@ -604,7 +604,6 @@ export class CompanyWorkspaceComponent {
       this.error.set('Booking details are missing. Refresh before assigning crew.');
       return;
     }
-    this.cancelDraftLoad.next();
     this.booking.set(null);
     this.uncertainJob.set('');
     this.runDraft.set({
@@ -619,13 +618,24 @@ export class CompanyWorkspaceComponent {
     this.selectedCrew.set(new Set());
     this.startedJob.set('');
     this.early.set(false);
+    this.error.set('');
+    afterNextRender(() => this.crewHeading()?.nativeElement.focus(), { injector: this.injector });
+    this.loadCrew(company.id);
+  }
+  protected retryCrew() {
+    const company = this.company();
+    const draft = this.runDraft();
+    if (!company || !draft || !this.allowed(draft) || this.loadingCrew()) return;
+    this.crewHeading()?.nativeElement.focus();
+    this.loadCrew(company.id);
+  }
+  private loadCrew(companyId: string) {
+    this.cancelDraftLoad.next();
     this.readiness.set([]);
     this.loadingCrew.set(true);
     this.crewError.set(false);
-    this.error.set('');
-    afterNextRender(() => this.crewHeading()?.nativeElement.focus(), { injector: this.injector });
     this.api
-      .readiness(company.id)
+      .readiness(companyId)
       .pipe(
         takeUntil(this.cancelDraftLoad),
         takeUntil(this.cancel),

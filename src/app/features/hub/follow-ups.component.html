@@ -30,6 +30,9 @@
       History
     </button>
   </nav>
+  @if (companyDay(); as day) {
+    <p>Dates use {{ day.timeZone }}.</p>
+  }
   @if (error()) {
     <p role="alert">{{ error() }}</p>
   }
