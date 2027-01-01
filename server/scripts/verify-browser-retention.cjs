@@ -363,6 +363,7 @@ async function verifyBrowserRetention({
     await expect(reminderList.getByText('Browser bulk task')).toBeVisible();
     await require('./verify-callback-handoff.cjs').verifyCallbackHandoff({
       page,
+      browser,
       origin,
       scope,
       headers,

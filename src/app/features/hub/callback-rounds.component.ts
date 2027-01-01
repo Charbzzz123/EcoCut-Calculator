@@ -78,6 +78,7 @@ export class CallbackRoundsComponent {
   protected readonly detail = signal<RoundDetail | null>(null);
   private readonly injector = inject(Injector);
   private readonly alertMessage = viewChild<ElementRef<HTMLElement>>('alertMessage');
+  private readonly roundTitle = viewChild<ElementRef<HTMLElement>>('roundTitle');
   private readonly cardTitle = viewChild<ElementRef<HTMLElement>>('cardTitle');
   protected readonly nextCard = computed(
     () =>
@@ -100,6 +101,7 @@ export class CallbackRoundsComponent {
   protected readonly selected = signal<Member | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly refreshRequired = signal(false);
   protected draft = { name: '', from: '', to: '', service: '', retryDays: 3, maxRetries: 3 };
   protected outcome = 'no-answer';
   protected note = '';
@@ -125,6 +127,7 @@ export class CallbackRoundsComponent {
       this.rounds.set([]);
       this.draft = { name: '', from: '', to: '', service: '', retryDays: 3, maxRetries: 3 };
       this.detail.set(null);
+      this.refreshRequired.set(false);
       this.choose(null);
       this.pending = null;
       void this.load();
@@ -150,10 +153,20 @@ export class CallbackRoundsComponent {
         : null;
       if (gen !== this.generation) return;
       this.rounds.set(rounds);
+      const recovering = this.refreshRequired();
       this.detail.set(detail);
-      this.choose(this.nextCard());
+      this.refreshRequired.set(false);
+      const next = this.nextCard();
+      this.choose(next);
+      if (recovering && !next)
+        afterNextRender(() => this.roundTitle()?.nativeElement.focus(), {
+          injector: this.injector,
+        });
     } catch {
-      if (gen === this.generation) this.error.set('Callback rounds could not be loaded.');
+      if (gen === this.generation) {
+        this.error.set('Callback rounds could not be loaded.');
+        if (this.refreshRequired()) this.focusAlert();
+      }
     } finally {
       if (gen === this.generation) this.busy.set(false);
     }
@@ -310,7 +323,7 @@ export class CallbackRoundsComponent {
     );
   }
   private async write(path: string, body: Record<string, unknown>, roundId?: string) {
-    if (this.busy()) return;
+    if (this.busy() || this.refreshRequired()) return;
     const gen = this.generation,
       fingerprint = JSON.stringify([path, body]);
     if (this.pending?.fingerprint !== fingerprint)
@@ -339,17 +352,20 @@ export class CallbackRoundsComponent {
         error.status === 409
       ) {
         this.choose(null);
+        this.pending = null;
+        this.refreshRequired.set(true);
         this.error.set(
           'Contact permissions, the booking or the round changed. Refresh before continuing.',
         );
       } else
         this.error.set('Could not confirm the save. Retry the same details or refresh to check.');
-      afterNextRender(() => this.alertMessage()?.nativeElement.focus(), {
-        injector: this.injector,
-      });
+      this.focusAlert();
     } finally {
       if (gen === this.generation) this.busy.set(false);
     }
+  }
+  private focusAlert() {
+    afterNextRender(() => this.alertMessage()?.nativeElement.focus(), { injector: this.injector });
   }
   protected start() {
     void this.write('/:new', { ...this.draft, service: this.draft.service.trim() || null });
