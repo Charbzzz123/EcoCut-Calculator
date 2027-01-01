@@ -617,6 +617,9 @@
                       {{ clock().range(slot) }} · {{ clock().zone }}</span
                     >
                   }
+                  @if (hasLinkedBooking(record)) {
+                    <span>Calendar-linked booking. Manage changes in the linked calendar.</span>
+                  }
                 </div>
               } @else if (section() === 'runs') {
                 @let run = presentRun(record);
@@ -755,8 +758,6 @@
                     >
                       Move to today
                     </button>
-                  } @else {
-                    <span>Reschedule in the linked calendar before starting.</span>
                   }
                 }
               } @else if (section() === 'jobs' && jobStatus(record) === 'In progress') {

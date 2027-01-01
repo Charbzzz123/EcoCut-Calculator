@@ -8,6 +8,7 @@ const { Test } = require('@nestjs/testing');
 const { ModulesContainer, Reflector } = require('@nestjs/core');
 const { PATH_METADATA, METHOD_METADATA } = require('@nestjs/common/constants');
 const { RequestMethod } = require('@nestjs/common');
+const { CompanyCalendarService } = require('../src/calendar/company-calendar.service.ts');
 const { ProductionApiModule } = require('../src/production-api.module.ts');
 const { EntraTokenVerifier } = require('../src/auth/entra-token-verifier.ts');
 const {
@@ -112,6 +113,11 @@ async function verifyCompanyIsolation({
       .useValue(pool)
       .overrideProvider(EntraTokenVerifier)
       .useValue({ verifyAuthorization })
+      .overrideProvider(CompanyCalendarService)
+      .useValue({
+        verifyBooking: () => assert.fail('Calendar verification is disabled in deployment.'),
+        deleteVerifiedSyntheticBooking: () => assert.fail('Calendar deletion is disabled in deployment.'),
+      })
       .compile();
     app = module.createNestApplication({ logger: false });
     app.setGlobalPrefix('api');
@@ -438,6 +444,10 @@ async function verifyCompanyIsolation({
         });
         await require('./verify-opportunity-outcomes.cjs').verifyOpportunityOutcomes({
           page, call, admin, origin, ownerToken, completedJob,
+          company: scope.companyId, otherCompany: otherCompanyId,
+        });
+        await require('./verify-linked-booking-follow-up.cjs').verifyLinkedBookingFollowUp({
+          page, call, admin, origin, ownerToken,
           company: scope.companyId, otherCompany: otherCompanyId,
         });
         await require('./verify-dispatch-zones-crews.cjs').verifyDispatchZonesAndCrews({
