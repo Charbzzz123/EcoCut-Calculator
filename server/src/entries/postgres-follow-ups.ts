@@ -9,6 +9,7 @@ import {
   type CompanyScope,
   withOwnerCompanyTransaction,
 } from '../postgres/company-transaction';
+import { companyZone } from './postgres-dispatch';
 
 type Kind = 'create' | 'reschedule' | 'complete';
 interface Command {
@@ -137,8 +138,16 @@ export function listFollowUps(
        ORDER BY o.id LIMIT $3`,
       [scope.companyId, after, limit + 1],
     );
+    const {
+      rows: [clock],
+    } = await db.query<{ today: string; timeZone: string }>(
+      `SELECT timezone(zone, statement_timestamp())::date::text AS today,
+              zone AS "timeZone" FROM (SELECT ${companyZone} AS zone) AS company`,
+      [scope.companyId],
+    );
     const records = rows.slice(0, limit);
     return {
+      ...clock,
       records,
       nextCursor: rows.length > limit ? (records.at(-1)?.id ?? null) : null,
     };

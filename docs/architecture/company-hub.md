@@ -44,6 +44,8 @@ If someone changes the active crew in another tab, the original **Finish job** c
 
 The owner-only [review query](../../server/src/employees/postgres-run-review.ts) pages by assignment. Its job summary spans all pages. Completed assignment clocks must match history by company, worker, job, assignment, reciprocal record IDs, start, end and hours. The raw history and hours APIs remain available for other records. See [Finance](../finance-and-equipment.md#employee-pay-and-labor-cost) for the limits of these totals.
 
+If crew availability cannot be loaded, retry from the same start form. Clock-in still requires available crew and, for an early start, separate confirmation.
+
 An overnight window remains due after midnight until it ends. The booking date filter uses the local start date. Crew windows may touch at either end. A conflict in the picker shows the overlapping window and its site address when available.
 
 The [connected workflow checks](../runbooks/connected-workflows.md) describe the remaining dispatch gaps and test sequence. The [browser journey](../../server/scripts/verify-hub-dispatch.cjs) runs inside the company isolation rehearsal and follows the same job across scheduling, Finance and crew execution.
@@ -75,6 +77,8 @@ Current work uses responsive quick-stat cards based on the former hero metric de
 Saving a warm lead opens its scoped job detail even if its ID sorts onto another page. Retry unchanged details in the same form to reuse the submission key. The detail link retains the originating filter and page. Acceptance from Open opportunities and booking from To schedule keep the affected job visible while it leaves the filtered list. Confirm the customer and address in the editor, then review the saved time in the company reporting zone. The detail request opts into the booking revision for dispatch. The default response is unchanged.
 
 ## Client follow-ups
+
+Due today and Overdue use the company reporting date returned by the follow-up queue. Refresh to pick up a new company day.
 
 Owners can set one next action and due date per open opportunity or accepted job awaiting scheduling. Notes are optional. The queue offers due-today and overdue filters using the browser's local date. Load more opportunities to search additional pages. Completing or rescheduling a follow-up preserves its earlier details in the history. No messages are sent.
 

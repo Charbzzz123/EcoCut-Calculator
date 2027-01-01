@@ -228,9 +228,7 @@ async function verifyHubDispatch(
   await followUps();
   await button('Set next action', card).click();
   await field('Next action').fill('Confirm visit');
-  const today = await page.evaluate(() =>
-    new Date().toLocaleDateString('sv-SE'),
-  );
+  const { today } = await read('follow-ups/postgres/companies/' + companyId);
   await saveAction('2020-01-01');
   await button('Overdue').click();
   await expect(card).toBeVisible();

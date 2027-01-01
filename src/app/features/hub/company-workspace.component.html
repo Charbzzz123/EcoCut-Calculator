@@ -347,7 +347,8 @@
           } @else if (loadingCrew()) {
             <p role="status">Checking crew availability…</p>
           } @else if (crewError()) {
-            <p role="alert">Crew unavailable. Close and reopen to retry.</p>
+            <p role="alert">Crew availability could not be loaded.</p>
+            <button type="button" (click)="retryCrew()">Retry crew availability</button>
           } @else {
             <h4>Crew · {{ selectedCrew().size }} selected</h4>
             @for (member of crewOptions(); track member.id) {
