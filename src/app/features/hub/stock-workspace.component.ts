@@ -16,7 +16,16 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { combineLatest, Subject, takeUntil, catchError, EMPTY, from, switchMap } from 'rxjs';
+import {
+  combineLatest,
+  Subject,
+  takeUntil,
+  catchError,
+  EMPTY,
+  from,
+  switchMap,
+  type Observable,
+} from 'rxjs';
 import { HubApiService } from './hub-api.service';
 import { HubAuthService } from './hub-auth.service';
 
@@ -72,6 +81,7 @@ export class StockWorkspaceComponent {
   private readonly destroy = inject(DestroyRef);
   private readonly cancel = new Subject<void>();
   private readonly injector = inject(Injector);
+  private readonly recoveryAlert = viewChild<ElementRef<HTMLElement>>('recoveryAlert');
   protected readonly itemHeading = viewChild<ElementRef<HTMLElement>>('itemHeading');
   protected readonly movements = computed(
     () => new Map(this.data()?.movements.map((m) => [m.id, m])),
@@ -83,6 +93,7 @@ export class StockWorkspaceComponent {
   protected readonly error = signal('');
   protected readonly message = signal('');
   protected readonly busy = signal(false);
+  protected readonly recovering = signal(false);
   protected readonly fmt = format;
   protected form = {
     kind: 'setup',
@@ -97,13 +108,15 @@ export class StockWorkspaceComponent {
     expenseId: '',
     targetId: '',
   };
-  private pending: { payload: string; id: string } | null = null;
+  private pending: { key: string; id: string; kind: string; request: Observable<unknown> } | null =
+    null;
   constructor() {
     combineLatest([this.route.paramMap, this.route.queryParamMap])
       .pipe(
         switchMap(([p, query]) => {
           this.cancel.next();
           this.pending = null;
+          this.recovering.set(false);
           this.busy.set(false);
           this.message.set('');
           this.linkedJob.set(query.get('job') || '');
@@ -144,7 +157,7 @@ export class StockWorkspaceComponent {
     return this.data()?.jobs.find((j) => j.id === id)?.label;
   }
   protected select(id: string) {
-    if (this.busy()) return;
+    if (this.busy() || this.recovering()) return;
     afterNextRender(
       () => {
         const heading = this.itemHeading()?.nativeElement;
@@ -202,7 +215,7 @@ export class StockWorkspaceComponent {
     return i.minimum !== null && Number(i.balance) <= Number(i.minimum);
   }
   protected submit() {
-    if (this.busy() || !this.current()) return;
+    if (this.busy() || this.recovering() || !this.current()) return;
     this.error.set('');
     this.message.set('');
     const f = this.form,
@@ -234,30 +247,58 @@ export class StockWorkspaceComponent {
       targetId: ['return', 'reversal'].includes(f.kind) ? f.targetId : '',
     };
     const key = JSON.stringify({ item: this.selected(), ...payload });
-    if (this.pending?.payload !== key) this.pending = { payload: key, id: crypto.randomUUID() };
+    if (this.pending?.key !== key) {
+      const id = crypto.randomUUID();
+      this.pending = {
+        key,
+        id,
+        kind: f.kind,
+        request: this.api.post(this.base() + '/' + this.selected() + '/commands', {
+          ...payload,
+          id,
+        }),
+      };
+    }
+    this.savePending();
+  }
+  protected canCheckMovement() {
+    return this.pending?.kind !== 'setup';
+  }
+  protected retryOriginal() {
+    if (this.recovering()) this.savePending();
+  }
+  private savePending() {
+    if (!this.pending || this.busy()) return;
+    this.error.set('');
     this.busy.set(true);
-    this.api
-      .post(this.base() + '/' + this.selected() + '/commands', { ...payload, id: this.pending.id })
-      .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
-      .subscribe({
-        next: () => {
-          this.pending = null;
-          this.message.set('Stock saved.');
-          this.data.set(null);
-          this.reload();
-        },
-        error: (e: unknown) => {
-          this.busy.set(false);
-          const status = typeof e === 'object' && e !== null && 'status' in e ? e.status : null;
-          this.error.set(
-            status === 409
-              ? 'Stock changed or the quantity exceeds the available amount. Reload to check the history.'
-              : status === 400
-                ? 'Check the quantity, date and movement details.'
-                : 'Could not confirm the save. Check the details or retry the same request.',
-          );
-        },
-      });
+    this.pending.request.pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy)).subscribe({
+      next: () => {
+        this.pending = null;
+        this.recovering.set(false);
+        this.message.set('Stock saved.');
+        this.data.set(null);
+        this.busy.set(false);
+        this.reload();
+      },
+      error: (e: unknown) => {
+        this.busy.set(false);
+        const status = typeof e === 'object' && e !== null && 'status' in e ? e.status : null;
+        this.recovering.set(status !== 409 && status !== 400);
+        this.error.set(
+          status === 409
+            ? 'Stock changed or the quantity exceeds the available amount. Reload to check the history.'
+            : status === 400
+              ? 'Check the quantity, date and movement details.'
+              : this.canCheckMovement()
+                ? 'Could not confirm the stock save. Check movement history or retry the original save.'
+                : 'Could not confirm stock setup. Retry the original save.',
+        );
+        if (this.recovering())
+          afterNextRender(() => this.recoveryAlert()?.nativeElement.focus(), {
+            injector: this.injector,
+          });
+      },
+    });
   }
   private selectAfterSave() {
     const msg = this.message();
@@ -265,6 +306,7 @@ export class StockWorkspaceComponent {
     this.message.set(msg);
   }
   protected reload() {
+    if (this.busy()) return;
     this.busy.set(true);
     this.api
       .get<Register>(this.base())
@@ -274,6 +316,19 @@ export class StockWorkspaceComponent {
           this.busy.set(false);
           this.data.set(v);
           this.error.set('');
+          if (this.recovering()) {
+            const saved = v.movements.some(
+              (m) => m.id === this.pending?.id && m.itemId === this.selected(),
+            );
+            if (!saved) {
+              this.error.set(
+                'Movement is not visible in history. Retry the original save to verify.',
+              );
+              return;
+            }
+            this.recovering.set(false);
+            this.message.set('Movement found in history.');
+          }
           if (this.message()) this.selectAfterSave();
         },
         error: () => {
@@ -281,7 +336,9 @@ export class StockWorkspaceComponent {
           this.error.set(
             this.message()
               ? 'Saved, but balances could not refresh. Reload to see the latest stock.'
-              : 'Could not load stock.',
+              : this.recovering()
+                ? 'Could not load movement history. Check again or retry the original save.'
+                : 'Could not load stock.',
           );
         },
       });

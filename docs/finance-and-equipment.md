@@ -184,4 +184,6 @@ Open **Inventory → Stock movements** for quantity-tracked items. Set the unit 
 
 Stock cannot go below zero. Returns reference the original use and cannot exceed the remaining issued quantity. Reverse a mistaken movement with a reason, then record the correction. Reverse linked returns before reversing their original use. Dates must be on or after the latest movement for that item. The register shows low stock and preserves the movement history.
 
+If a stock save is interrupted, use **Check movement history** to look for the original movement and refresh the balance. **Retry original save** repeats the same request, including stock setup. The stock form is paused until the result is confirmed or the server rejects the request. After leaving the page, reopen the item and check its history before entering a movement again.
+
 Migration 040 and the disposable PostgreSQL rehearsal cover scoped writes, concurrent issues, retries, corrections and restored balances. The default application remains SQLite.
