@@ -44,7 +44,7 @@
             }
             <button
               type="button"
-              [disabled]="busy() || (!!linkedJob() && !jobLabel(linkedJob()))"
+              [disabled]="busy() || recovering() || (!!linkedJob() && !jobLabel(linkedJob()))"
               (click)="select(item.id)"
             >
               Open stock
@@ -59,131 +59,148 @@
       <section class="panel administration">
         <h2 #itemHeading tabindex="-1">{{ item.name }}</h2>
         @if (item.unit) {
-          <p>Available · {{ fmt(item.balance) }} {{ item.unit }}</p>
+          <p>
+            {{ recovering() ? 'Last loaded balance' : 'Available' }} · {{ fmt(item.balance) }}
+            {{ item.unit }}
+          </p>
         }
         @if (message()) {
           <p role="status">{{ message() }}</p>
         }
-        @if (error()) {
+        @if (recovering()) {
+          <p #recoveryAlert role="alert" tabindex="-1">
+            {{ error() || 'Checking the stock save…' }}
+          </p>
+          @if (canCheckMovement()) {
+            <button type="button" [disabled]="busy()" (click)="reload()">
+              Check movement history
+            </button>
+          }
+          <button type="button" [disabled]="busy()" (click)="retryOriginal()">
+            Retry original save
+          </button>
+        } @else if (error()) {
           <p role="alert">{{ error() }}</p>
           <button type="button" [disabled]="busy()" (click)="reload()">Reload</button>
         }
         <form class="lead-form" (ngSubmit)="submit()">
-          @if (!item.unit) {
-            <label
-              >Unit <input name="unit" required maxlength="30" [(ngModel)]="form.unit"
-            /></label>
-            <label
-              >Low stock level
-              <input name="minimum" required inputmode="decimal" [(ngModel)]="form.minimum"
-            /></label>
-            <button class="primary" [disabled]="busy()">Set up stock</button>
-          } @else {
-            <label
-              >Movement
-              <select
-                aria-label="Movement"
-                name="kind"
-                [(ngModel)]="form.kind"
-                (ngModelChange)="form.targetId = ''"
-              >
-                @if (!history().length) {
-                  <option value="opening">Opening</option>
-                }
-                @if (history().length) {
-                  @if (!linkedJob()) {
-                    <option value="receipt">Receipt</option>
-                  }
-                  <option value="use">Use</option>
-                  <option value="return">Return</option>
-                  @if (!linkedJob()) {
-                    <option value="adjustment">Adjustment</option>
-                  }
-                  <option value="reversal">Reverse a movement</option>
-                }
-              </select>
-            </label>
-            <label
-              >Date <input type="date" name="date" required [(ngModel)]="form.effectiveOn"
-            /></label>
-            @if (form.kind !== 'reversal') {
+          <fieldset [disabled]="recovering()" style="display: contents">
+            @if (!item.unit) {
               <label
-                >Quantity ({{ item.unit }})
-                <input name="quantity" required inputmode="decimal" [(ngModel)]="form.quantity"
+                >Unit <input name="unit" required maxlength="30" [(ngModel)]="form.unit"
               /></label>
-            }
-            @if (form.kind === 'adjustment') {
               <label
-                >Direction
-                <select name="direction" [(ngModel)]="form.direction">
-                  <option value="increase">Increase</option>
-                  <option value="decrease">Decrease</option>
-                </select></label
-              >
-            }
-            @if (form.kind === 'use') {
+                >Low stock level
+                <input name="minimum" required inputmode="decimal" [(ngModel)]="form.minimum"
+              /></label>
+              <button class="primary" [disabled]="busy()">Set up stock</button>
+            } @else {
               <label
-                >Job
+                >Movement
                 <select
-                  aria-label="Job"
-                  [disabled]="!!linkedJob() || !!form.repairId"
-                  name="job"
-                  [(ngModel)]="form.jobId"
+                  aria-label="Movement"
+                  name="kind"
+                  [(ngModel)]="form.kind"
+                  (ngModelChange)="form.targetId = ''"
                 >
-                  <option value="">None</option>
-                  @for (job of register.jobs; track job.id) {
-                    <option [value]="job.id">{{ job.label }}</option>
+                  @if (!history().length) {
+                    <option value="opening">Opening</option>
                   }
-                </select></label
-              >
-              @if (!linkedJob()) {
+                  @if (history().length) {
+                    @if (!linkedJob()) {
+                      <option value="receipt">Receipt</option>
+                    }
+                    <option value="use">Use</option>
+                    <option value="return">Return</option>
+                    @if (!linkedJob()) {
+                      <option value="adjustment">Adjustment</option>
+                    }
+                    <option value="reversal">Reverse a movement</option>
+                  }
+                </select>
+              </label>
+              <label
+                >Date <input type="date" name="date" required [(ngModel)]="form.effectiveOn"
+              /></label>
+              @if (form.kind !== 'reversal') {
                 <label
-                  >Repair
-                  <select [disabled]="!!form.jobId" name="repair" [(ngModel)]="form.repairId">
+                  >Quantity ({{ item.unit }})
+                  <input name="quantity" required inputmode="decimal" [(ngModel)]="form.quantity"
+                /></label>
+              }
+              @if (form.kind === 'adjustment') {
+                <label
+                  >Direction
+                  <select name="direction" [(ngModel)]="form.direction">
+                    <option value="increase">Increase</option>
+                    <option value="decrease">Decrease</option>
+                  </select></label
+                >
+              }
+              @if (form.kind === 'use') {
+                <label
+                  >Job
+                  <select
+                    aria-label="Job"
+                    [disabled]="!!linkedJob() || !!form.repairId"
+                    name="job"
+                    [(ngModel)]="form.jobId"
+                  >
                     <option value="">None</option>
-                    @for (repair of register.repairs; track repair.id) {
-                      <option [value]="repair.id">
-                        {{ repair.name }} · {{ repair.description }}
+                    @for (job of register.jobs; track job.id) {
+                      <option [value]="job.id">{{ job.label }}</option>
+                    }
+                  </select></label
+                >
+                @if (!linkedJob()) {
+                  <label
+                    >Repair
+                    <select [disabled]="!!form.jobId" name="repair" [(ngModel)]="form.repairId">
+                      <option value="">None</option>
+                      @for (repair of register.repairs; track repair.id) {
+                        <option [value]="repair.id">
+                          {{ repair.name }} · {{ repair.description }}
+                        </option>
+                      }
+                    </select></label
+                  >
+                }
+              }
+              @if (form.kind === 'receipt') {
+                <label
+                  >Existing expense
+                  <select name="expense" [(ngModel)]="form.expenseId">
+                    <option value="">None</option>
+                    @for (expense of register.expenses; track expense.id) {
+                      <option [value]="expense.id">{{ expense.description }}</option>
+                    }
+                  </select></label
+                >
+              }
+              @if (form.kind === 'return' || form.kind === 'reversal') {
+                <label
+                  >Original movement
+                  <select name="target" required [(ngModel)]="form.targetId">
+                    <option value="">
+                      {{ targets().length ? 'Select' : 'No eligible movements' }}
+                    </option>
+                    @for (m of targets(); track m.id) {
+                      <option [value]="m.id">
+                        {{ m.effectiveOn }} · {{ m.kind }} · {{ fmt(m.delta) }} · {{ m.reason }}
+                        @if (m.jobId) {
+                          · {{ jobLabel(m.jobId) }}
+                        }
                       </option>
                     }
                   </select></label
                 >
               }
-            }
-            @if (form.kind === 'receipt') {
               <label
-                >Existing expense
-                <select name="expense" [(ngModel)]="form.expenseId">
-                  <option value="">None</option>
-                  @for (expense of register.expenses; track expense.id) {
-                    <option [value]="expense.id">{{ expense.description }}</option>
-                  }
-                </select></label
-              >
+                >Reason <input name="reason" required maxlength="1000" [(ngModel)]="form.reason"
+              /></label>
+              <button class="primary" [disabled]="busy()">Save movement</button>
             }
-            @if (form.kind === 'return' || form.kind === 'reversal') {
-              <label
-                >Original movement
-                <select name="target" required [(ngModel)]="form.targetId">
-                  <option value="">
-                    {{ targets().length ? 'Select' : 'No eligible movements' }}
-                  </option>
-                  @for (m of targets(); track m.id) {
-                    <option [value]="m.id">
-                      {{ m.effectiveOn }} · {{ m.kind }} · {{ fmt(m.delta) }} · {{ m.reason }}
-                      @if (m.jobId) {
-                        · {{ jobLabel(m.jobId) }}
-                      }
-                    </option>
-                  }
-                </select></label
-              >
-            }
-            <label
-              >Reason <input name="reason" required maxlength="1000" [(ngModel)]="form.reason"
-            /></label>
-            <button class="primary" [disabled]="busy()">Save movement</button>
-          }
+          </fieldset>
         </form>
         <h3>Movement history</h3>
         <ul class="record-list">

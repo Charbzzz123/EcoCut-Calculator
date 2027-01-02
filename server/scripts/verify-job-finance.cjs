@@ -369,16 +369,40 @@ async function verifyJobFinance(
   await expect(field('Job')).toBeDisabled();
   await expect(field('Movement')).toHaveValue('use');
   await fits();
-  // Fail only the refresh after PostgreSQL acknowledges the issue.
+  const stockCommand = '**/api/' + inventory + '/stock/*/commands';
+  const attempts = [];
+  await page.route(stockCommand, (route) => {
+    const command = route.request().postDataJSON();
+    attempts.push(command);
+    if (attempts.length === 1) return route.abort('failed');
+    return route.fallback();
+  });
+  await field('Quantity (bags)').fill('3');
+  await field('Reason').fill('Mulch for beds');
+  await button('Save movement').click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Could not confirm the stock save',
+  );
+  await expect(page.getByRole('alert')).toBeFocused();
+  await button('Check movement history').click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Movement is not visible',
+  );
+  assert.equal((await stock(5, 0)).length, 1);
+  await expect(button('Save movement')).toBeDisabled();
+  // The exact retry commits successfully even when refreshing balances fails.
   await page.route(
     '**/api/' + inventory + '/stock',
     (route) => route.fulfill({ status: 503, body: 'Unavailable' }),
     { times: 1 },
   );
-  await movement('3', 'Mulch for beds');
+  await button('Retry original save').click();
   await expect(page.getByRole('alert')).toContainText('Saved, but balances');
+  assert.equal(attempts.length, 2);
+  assert.deepEqual(attempts[1], attempts[0]);
   await expect(button('Save movement')).toHaveCount(0);
   await button('Reload').click();
+  await page.unroute(stockCommand);
   const issued = await stock(2, 1);
   assert.deepEqual(
     issued.map((m) => m.jobId),
@@ -389,11 +413,51 @@ async function verifyJobFinance(
   const target = page.locator('[name=target]');
   await expect(target).toContainText('Mapleproof');
   await target.selectOption(issued[1].id);
-  await movement('2', 'Unopened bags');
+  let savedReturn;
+  await page.route(
+    stockCommand,
+    async (route) => {
+      savedReturn = route.request().postDataJSON();
+      const response = await route.fetch({
+        headers: {
+          ...route.request().headers(),
+          authorization: 'Bearer ' + ownerToken,
+        },
+      });
+      assert.equal(response.status(), 201, await response.text());
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  await field('Quantity (bags)').fill('2');
+  await field('Reason').fill('Unopened bags');
+  await button('Save movement').click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Could not confirm the stock save',
+  );
+  const committedReturn = await read(inventory + '/stock');
+  assert.equal(
+    committedReturn.movements.filter((m) => m.id === savedReturn.id).length,
+    1,
+  );
+  assert.equal(
+    Number(committedReturn.items.find((i) => i.name === 'Maple mulch').balance),
+    4000,
+  );
+  await expect(
+    page.getByText('Last loaded balance · 2 bags', { exact: true }),
+  ).toBeVisible();
+  await expect(item).toContainText('2 bags');
+  await button('Check movement history').click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Movement found in history' }),
+  ).toBeVisible();
   const returned = await stock(4, 0);
   await expect(row('Unopened bags')).toContainText(
     'Original use · ' + day + ' · Mulch for beds',
   );
+  assert.equal(returned.length, 3);
+  assert.equal(returned[2].id, savedReturn.id);
   assert.equal(returned[2].jobId, jobId);
   assert.equal(returned[2].targetId, issued[1].id);
   await expect(item).not.toContainText('Low stock');

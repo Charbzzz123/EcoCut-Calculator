@@ -119,12 +119,23 @@ async function verifyCompanyRecords({
       await expect(company.locator('option')).toHaveCount(1);
       const search = page.getByRole('textbox', { name: 'Search clients' });
       await search.fill(lastName);
-      await button('Apply filters').press('Enter');
+      const filtered = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname.endsWith('/clients/postgres/companies/' + own.company) &&
+          url.searchParams.get('q') === lastName
+        );
+      });
+      await button('Apply filters').click();
+      assert.equal((await filtered).status(), 200);
+      await expect(
+        page.getByRole('status').filter({ hasText: '1 matching clients' }),
+      ).toBeVisible();
       const entry = page.getByRole('listitem').filter({ hasText: name });
       await expect(entry).toHaveCount(1);
       await entry
         .getByRole('button', { name: 'View history', exact: true })
-        .press('Enter');
+        .click();
       const history = page.getByRole('region', { name: 'Client history' });
       await expect(history).toContainText(own.address);
       await expect(history).toContainText(own.email);

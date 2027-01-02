@@ -135,7 +135,7 @@ async function verifyAmbiguousClientWork({
   );
   await button('Save opportunity', history).click();
   const reply = await saved;
-  assert.equal(reply.status(), 201, await reply.text());
+  assert.equal(reply.status(), 201);
   assert.equal(reply.request().postDataJSON().clientId, b.clientId);
   await expect(
     page.getByRole('heading', { name: 'Lead saved', exact: true }),
@@ -168,7 +168,15 @@ async function verifyAmbiguousClientWork({
   async function correct(action, target, note) {
     await button(action).press('Enter');
     await field('Client name or contact').fill('Anaïs Rivière-Choix');
-    await button('Search').press('Enter');
+    const matchingClients = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === '/api' + api('clients') &&
+        url.searchParams.get('q') === 'Anaïs Rivière-Choix'
+      );
+    });
+    await button('Search').click();
+    assert.equal((await matchingClients).status(), 200);
     const choices = page
       .getByRole('listitem')
       .filter({ hasText: 'Anaïs Rivière-Choix' })
