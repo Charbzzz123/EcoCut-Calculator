@@ -156,6 +156,8 @@ For Quo messaging/API, email, Places, Entra and hosting, enter the provider invo
 
 For example, enter a CAD 40 Quo invoice against a CAD 35 estimate. Pay CAD 15 from a bank account. The bill has CAD 25 remaining, the cash activity shows CAD 15 out, and the estimate difference is CAD 5. Retrying the same payment leaves both totals unchanged. Reverse the payment with a reason to restore the balance and cash.
 
+After an interrupted bill or payment save, choose **Check expense register** to look for the original entry and update the balance. **Retry original save** repeats the same request and details. If a save was confirmed before the register failed to refresh, choose **Reload expense register**. After leaving the page, reopen the register and check the saved bill or payment history before entering it again.
+
 Migration 037 adds owner-scoped, append-only bills, settlements and retry records. Supplier references are unique within a company and supplier when supplied. Writes check company membership and linked records, and serialize competing payments. The default application still uses SQLite. PostgreSQL verification uses disposable databases and simulated identity.
 
 ## PostgreSQL daily cash

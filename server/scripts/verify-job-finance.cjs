@@ -271,18 +271,83 @@ async function verifyJobFinance(
   await field('Description').fill('Mulch bags');
   await field('Amount in CAD').fill('40');
   await fits();
-  await save('Save bill or expense');
+  const expenseRegister = '**/api/' + finance + '/expenses';
+  const expenseCommand = expenseRegister + '/commands';
+  const billAttempts = [];
+  await page.route(expenseCommand, (route) => {
+    billAttempts.push(route.request().postDataJSON());
+    return billAttempts.length === 1 ? route.abort('failed') : route.fallback();
+  });
+  await button('Save bill or expense').click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Could not confirm the expense save',
+  );
+  await expect(page.getByRole('alert')).toBeFocused();
+  await expect(button('Save bill or expense')).toBeDisabled();
+  await button('Check expense register').click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Original save is not visible',
+  );
+  assert.ok(
+    !(await read(finance + '/expenses')).bills.some(
+      (b) => b.id === billAttempts[0].id,
+    ),
+  );
+  await page.route(expenseRegister, (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  });
+  await save('Retry original save');
+  await expect(page.getByRole('alert')).toContainText(
+    'Saved, but the expense register could not refresh',
+  );
+  await expect(button('Save bill or expense')).toBeDisabled();
+  await button('Reload expense register').click();
+  assert.equal(billAttempts.length, 2);
+  assert.deepEqual(billAttempts[1], billAttempts[0]);
+  await page.unroute(expenseCommand);
   const bill = row('Mapleproof supplier');
   await expect(bill).toContainText('Remaining $40.00');
   await bill.getByRole('button', { name: 'Payments and history' }).click();
   await field('Payment amount in CAD').fill('15');
   await field('Account').selectOption({ label: 'Job bank' });
-  await save('Record payment');
+  let paymentRequest;
+  await page.route(
+    expenseCommand,
+    async (route) => {
+      paymentRequest = route.request().postDataJSON();
+      const reply = await route.fetch({
+        headers: {
+          ...route.request().headers(),
+          authorization: 'Bearer ' + ownerToken,
+        },
+      });
+      assert.equal(reply.status(), 201);
+      await route.abort('failed');
+    },
+    { times: 1 },
+  );
+  await button('Record payment').click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Could not confirm the expense save',
+  );
+  await expect(bill).toContainText('Remaining $40.00');
+  await expect(button('Record payment')).toBeDisabled();
+  await button('Check expense register').click();
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: 'Original save found in the register' }),
+  ).toBeVisible();
   await expect(bill).toContainText('Remaining $25.00');
   const bills = (await read(finance + '/expenses')).bills.filter(
     (b) => b.jobId === jobId,
   );
   assert.equal(bills.length, 1);
+  assert.equal(bills[0].id, billAttempts[0].id);
+  assert.deepEqual(
+    bills[0].history.map(({ id }) => id),
+    [paymentRequest.id],
+  );
   assert.equal(Number(bills[0].remainingCents), 2500);
   await bill.getByRole('link', { name: 'View job finance' }).click();
   await balance(32500, 5);
