@@ -1,7 +1,18 @@
 import { today } from './business-date';
 import { WorkspaceBrandComponent } from './workspace-brand.component';
 import type { HubCompany } from './hub-api.service';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -84,7 +95,9 @@ export class ExpensesWorkspaceComponent {
   private readonly auth = inject(HubAuthService);
   private readonly destroy = inject(DestroyRef);
   private readonly cancel = new Subject<void>();
-  private readonly keys = new Map<string, { payload: string; id: string }>();
+  private readonly injector = inject(Injector);
+  private readonly recoveryAlert = viewChild<ElementRef<HTMLElement>>('recoveryAlert');
+  private pending: { id: string; request: Observable<unknown>; done: () => void } | null = null;
   protected readonly linkedJob = signal('');
   protected readonly companyId = signal('');
   protected readonly register = signal<Register>({ categories: [], bills: [] });
@@ -95,6 +108,11 @@ export class ExpensesWorkspaceComponent {
   private linksLoaded = false;
   protected readonly ready = signal(false);
   protected readonly busy = signal(false);
+  protected readonly recovering = signal(false);
+  protected readonly registerStale = signal(false);
+  protected readonly writesBlocked = computed(
+    () => this.busy() || this.recovering() || this.registerStale(),
+  );
   protected readonly error = signal('');
   protected readonly message = signal('');
   protected readonly selected = signal<Bill | null>(null);
@@ -133,7 +151,9 @@ export class ExpensesWorkspaceComponent {
         tap(([, query]) => {
           this.linkedJob.set(query.get('job') || '');
           this.cancel.next();
-          this.keys.clear();
+          this.pending = null;
+          this.recovering.set(false);
+          this.registerStale.set(false);
           this.identity.set(null);
           this.ready.set(false);
           this.busy.set(false);
@@ -170,7 +190,8 @@ export class ExpensesWorkspaceComponent {
               }
               this.identity.set(company);
               this.ready.set(true);
-              this.reload();
+              this.refreshRegister();
+              this.loadAccounts();
               const job = this.linkedJob();
               if (job)
                 this.api
@@ -202,7 +223,8 @@ export class ExpensesWorkspaceComponent {
   private base() {
     return '/finance/postgres/companies/' + encodeURIComponent(this.companyId());
   }
-  private reload() {
+  private refreshRegister(checked?: () => void) {
+    this.busy.set(true);
     this.api
       .get<Register>(this.base() + '/expenses')
       .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
@@ -211,9 +233,24 @@ export class ExpensesWorkspaceComponent {
           this.register.set(r);
           const id = this.selected()?.id;
           if (id) this.selected.set(r.bills.find((b) => b.id === id) || null);
+          this.busy.set(false);
+          this.registerStale.set(false);
+          checked?.();
         },
-        error: () => this.error.set('Could not load the expense register.'),
+        error: () => {
+          this.busy.set(false);
+          this.registerStale.set(true);
+          this.error.set(
+            this.recovering()
+              ? 'Could not check the expense register. Check again or retry the original save.'
+              : this.message()
+                ? 'Saved, but the expense register could not refresh.'
+                : 'Could not load the expense register.',
+          );
+        },
       });
+  }
+  private loadAccounts() {
     this.api
       .get<Account[]>(this.base() + '/accounts')
       .pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy))
@@ -259,35 +296,76 @@ export class ExpensesWorkspaceComponent {
         ),
     );
   }
-  private send(kind: string, data: unknown, done: () => void) {
+  protected checkRegister() {
     if (this.busy()) return;
-    const payload = JSON.stringify(data);
-    const prior = this.keys.get(kind);
-    const id = prior?.payload === payload ? prior.id : crypto.randomUUID();
-    this.keys.set(kind, { payload, id });
+    this.error.set('');
+    this.refreshRegister(() => {
+      const id = this.pending?.id;
+      if (!this.recovering() || !id) return;
+      const register = this.register();
+      const bill = register.bills.find((b) => b.id === id || b.history.some((h) => h.id === id));
+      if (!bill && !register.categories.some((category) => category.id === id)) {
+        this.error.set(
+          'Original save is not visible in the register. Retry the original save to verify.',
+        );
+        return;
+      }
+      this.completeSave('Original save found in the register.');
+      if (bill) {
+        this.filter.set('all');
+        this.selected.set(bill);
+      }
+    });
+  }
+  protected retryOriginal() {
+    if (this.recovering()) this.savePending();
+  }
+  private send(kind: string, data: unknown, done: () => void) {
+    if (this.writesBlocked()) return;
+    const id = crypto.randomUUID();
+    this.pending = {
+      id,
+      done,
+      request: this.api.post(this.base() + '/expenses/commands', { id, kind, data }),
+    };
+    this.savePending();
+  }
+  private completeSave(message: string) {
+    this.pending?.done();
+    this.pending = null;
+    this.recovering.set(false);
+    this.message.set(message);
+  }
+  private savePending() {
+    if (!this.pending || this.busy()) return;
     this.busy.set(true);
     this.error.set('');
     this.message.set('');
-    const request: Observable<unknown> = this.api.post(this.base() + '/expenses/commands', {
-      id,
-      kind,
-      data,
-    });
-    request.pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy)).subscribe({
+    this.pending.request.pipe(takeUntil(this.cancel), takeUntilDestroyed(this.destroy)).subscribe({
       next: () => {
-        this.keys.delete(kind);
-        this.busy.set(false);
-        this.message.set('Saved.');
-        done();
-        this.reload();
+        this.completeSave('Saved.');
+        this.refreshRegister();
+        this.loadAccounts();
       },
       error: (e: unknown) => {
         this.busy.set(false);
+        const status = typeof e === 'object' && e !== null && 'status' in e ? e.status : null;
+        this.recovering.set(status !== 400 && status !== 409);
         this.error.set(
-          typeof e === 'object' && e !== null && 'status' in e && e.status === 409
+          status === 409
             ? 'Duplicate reference or conflicting payment. Check the register.'
-            : 'Could not save. Check the details and retry.',
+            : status === 400
+              ? 'Check the expense details before saving.'
+              : 'Could not confirm the expense save. Check the register or retry the original save.',
         );
+        if (this.recovering())
+          afterNextRender(() => this.recoveryAlert()?.nativeElement.focus(), {
+            injector: this.injector,
+          });
+        else {
+          this.pending = null;
+          this.registerStale.set(status === 409);
+        }
       },
     });
   }
@@ -326,6 +404,7 @@ export class ExpensesWorkspaceComponent {
     );
   }
   protected open(b: Bill) {
+    if (this.writesBlocked()) return;
     this.selected.set(b);
     this.payment = {
       amount: '',

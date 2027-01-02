@@ -4,8 +4,19 @@
     <a [routerLink]="['/hub/workspace', companyId(), 'finance']">Finance</a>
   </header>
   <h1>Supplier bills and expenses</h1>
-  @if (error()) {
+  @if (recovering()) {
+    <p #recoveryAlert role="alert" tabindex="-1">{{ error() || 'Checking the expense save…' }}</p>
+    <button type="button" [disabled]="busy()" (click)="checkRegister()">
+      Check expense register
+    </button>
+    <button type="button" [disabled]="busy()" (click)="retryOriginal()">Retry original save</button>
+  } @else if (error()) {
     <p role="alert">{{ error() }}</p>
+    @if (registerStale()) {
+      <button type="button" [disabled]="busy()" (click)="checkRegister()">
+        Reload expense register
+      </button>
+    }
   }
   @if (message()) {
     <p role="status">{{ message() }}</p>
@@ -18,7 +29,7 @@
           >Category name
           <input name="categoryName" [(ngModel)]="categoryName" maxlength="100" required
         /></label>
-        <button [disabled]="busy()">Add category</button>
+        <button [disabled]="writesBlocked()">Add category</button>
       </form>
     </section>
     <section class="panel">
@@ -126,13 +137,16 @@
             <p>Enter the usage estimate separately from the actual invoice amount.</p>
           }
         </details>
-        <button [disabled]="busy() || (!!linkedJob() && !linkedLabel())">
+        <button [disabled]="writesBlocked() || (!!linkedJob() && !linkedLabel())">
           Save bill or expense
         </button>
       </form>
     </section>
     <section class="panel">
       <h2>Bill register</h2>
+      @if (recovering() || registerStale()) {
+        <p>Showing last loaded balances.</p>
+      }
       <label
         >Show
         <select [ngModel]="filter()" (ngModelChange)="filter.set($event)">
@@ -176,7 +190,9 @@
                   >Equipment history</a
                 >
               }
-              <button type="button" (click)="open(b)">Payments and history</button>
+              <button type="button" [disabled]="writesBlocked()" (click)="open(b)">
+                Payments and history
+              </button>
             </li>
           }
         } @empty {
@@ -193,7 +209,13 @@
             <li>
               {{ s.kind }} · {{ dollars(s.cents) }} · {{ s.effectiveOn }} {{ s.note }}
               @if (canReverse(b, s)) {
-                <button type="button" (click)="payment.targetId = s.id">Correct payment</button>
+                <button
+                  type="button"
+                  [disabled]="writesBlocked()"
+                  (click)="payment.targetId = s.id"
+                >
+                  Correct payment
+                </button>
               }
             </li>
           } @empty {
@@ -207,8 +229,8 @@
               <input type="date" name="reverseDate" [(ngModel)]="payment.effectiveOn" required
             /></label>
             <label>Reason <input name="reason" [(ngModel)]="payment.note" required /></label>
-            <button [disabled]="busy()">Reverse payment</button>
-            <button type="button" (click)="open(b)">Cancel</button>
+            <button [disabled]="writesBlocked()">Reverse payment</button>
+            <button type="button" [disabled]="writesBlocked()" (click)="open(b)">Cancel</button>
           </form>
         } @else if (b.remainingCents !== '0') {
           <form (ngSubmit)="pay()">
@@ -240,7 +262,7 @@
               >Payment date
               <input type="date" name="paymentDate" [(ngModel)]="payment.effectiveOn" required
             /></label>
-            <button [disabled]="busy()">Record payment</button>
+            <button [disabled]="writesBlocked()">Record payment</button>
           </form>
         }
       </section>
