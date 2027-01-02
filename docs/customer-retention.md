@@ -60,7 +60,7 @@ The disposable PostgreSQL rehearsal checks owner access, replay, stale revisions
 
 ## Seasonal callback rounds
 
-Open Reminders → Seasonal callbacks. Start a named round with completion dates and an optional service. Starting freezes eligible clients. Overlapping rounds and existing restrictions are checked again when saving an outcome. Save a note and advance to the next available card. Open recorded outcomes to correct a result and inspect its history.
+Open Reminders → Seasonal callbacks. Start a named round with completion dates and an optional service. Starting freezes eligible clients. Overlapping rounds and existing restrictions are checked again when saving an outcome. Save a note and advance to the next available card. Open recorded outcomes to correct a result and inspect its history. If a save is rejected because the round, booking or contact permission changed, refresh the same round before opening a card again. A failed refresh keeps those actions unavailable.
 
 No-answer defaults to a retry after three days, with three retries before review. Adjust both settings when starting a round. Call-later creates a dated callback. A confirmed do-not-contact result also records the client restriction. Skipping all services applies to rounds with the same name. Changing the due date in Reminders keeps the callback in its original round. It becomes available on the revised date in the company time zone. Correcting an outcome preserves existing contact restrictions.
 

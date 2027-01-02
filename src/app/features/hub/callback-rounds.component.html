@@ -11,10 +11,14 @@
   @if (busy()) {
     <p role="status">Loading…</p>
   }
-  @if (detail(); as round) {
+  @if (refreshRequired()) {
+    @if (detail(); as round) {
+      <h2>{{ round.name }}</h2>
+    }
+  } @else if (detail(); as round) {
     <button [disabled]="busy()" (click)="back()">All rounds</button>
     <section>
-      <h2>{{ round.name }}</h2>
+      <h2 #roundTitle tabindex="-1">{{ round.name }}</h2>
       @if (selected(); as member) {
         <h3 #cardTitle tabindex="-1">{{ member.name }}</h3>
         <p>

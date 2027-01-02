@@ -89,8 +89,14 @@ async function verifyLinkedBookingFollowUp({
   await book(bookingPath, window);
 
   async function showFollowUp() {
-    await link('Dashboard').press('Enter');
-    await link('Follow-ups').press('Enter');
+    await link('Dashboard').click();
+    await expect(
+      page.getByRole('heading', { name: 'Company dashboard' }),
+    ).toBeVisible();
+    await link('Follow-ups').click();
+    await expect(page).toHaveURL(
+      origin + '/hub/workspace/' + company + '/follow-ups',
+    );
     const more = button('Load more opportunities');
     await expect(button('Refresh')).toBeEnabled();
     while (!(await card.count()) && (await more.count())) {
