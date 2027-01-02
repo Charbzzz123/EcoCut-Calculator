@@ -135,7 +135,7 @@ async function verifyAmbiguousClientWork({
   );
   await button('Save opportunity', history).click();
   const reply = await saved;
-  assert.equal(reply.status(), 201, await reply.text());
+  assert.equal(reply.status(), 201);
   assert.equal(reply.request().postDataJSON().clientId, b.clientId);
   await expect(
     page.getByRole('heading', { name: 'Lead saved', exact: true }),
